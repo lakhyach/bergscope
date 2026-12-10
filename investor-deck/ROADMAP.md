@@ -3,7 +3,7 @@
 | Month | Work | Release evidence |
 | --- | --- | --- |
 | 1 | Interview five teams and replay three historical cases | Known answers, hours and coverage errors recorded |
-| 2 | Convert two $999 pilots | Paid pilot agreements and defined evidence dates |
+| 2 | Convert two $299/month design-partner pilots | Paid pilot agreements and defined evidence dates |
 | 3 | Reconcile measured bytes to actual bills and audit review time | Eight hours/month saved at each paying pilot, with zero known false-purged proof |
 | 4 | Harden large inventories and capped background processing | Published multi-scale benchmarks and resource limits |
 | 5 | Add customer-owned evidence storage and key export | Restore run and reproducible trust documentation |

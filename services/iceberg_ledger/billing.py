@@ -14,7 +14,7 @@ import stripe
 from .db import transaction
 
 ProviderName = Literal["stripe", "paddle", "lemon", "dodo"]
-PLANS = ("platform", "enterprise")
+PLANS = ("design_partner", "platform", "enterprise")
 ACTIVE = {"active", "trialing", "on_trial", "trial"}
 MOR = {"paddle", "lemon", "dodo"}
 
@@ -243,7 +243,7 @@ def checkout(provider, plan, workspace, email):
 def limits(tx, workspace):
     account = tx.execute("SELECT plan,status FROM billing_accounts WHERE workspace_id=%s", (workspace,)).fetchone()
     if account and account["plan"] in PLANS and account["status"] in ACTIVE:
-        return {"platform": (30, 100), "enterprise": (150, 500)}[account["plan"]]
+        return {"design_partner": (10, 25), "platform": (30, 100), "enterprise": (150, 500)}[account["plan"]]
     return 3, 1
 
 

@@ -23,7 +23,7 @@ if ($env:GITHUB_CLIENT_ID -or $env:GITHUB_CLIENT_SECRET) { if (-not $env:GITHUB_
 switch ($env:BILLING_PROVIDER) {
   'stripe' { foreach ($n in @('STRIPE_SECRET_KEY','STRIPE_WEBHOOK_SECRET','STRIPE_PRICE_PLATFORM','STRIPE_PRICE_ENTERPRISE')) { $null = Need $n }; if ($env:STRIPE_SECRET_KEY -notlike 'sk_live_*') { Fail 'STRIPE_SECRET_KEY must be a live-mode key for production' } }
   'paddle' { foreach ($n in @('PADDLE_API_KEY','PADDLE_WEBHOOK_SECRET','PADDLE_PRICE_PLATFORM','PADDLE_PRICE_ENTERPRISE')) { $null = Need $n }; if ($env:PADDLE_SANDBOX -ne 'false') { Fail 'PADDLE_SANDBOX must be false for production' } }
-  'dodo' { foreach ($n in @('DODO_API_KEY','DODO_WEBHOOK_SECRET','DODO_PRICE_PLATFORM','DODO_PRICE_ENTERPRISE')) { $null = Need $n }; if ($env:DODO_SANDBOX -ne 'false') { Fail 'DODO_SANDBOX must be false for production' } }
+  'dodo' { foreach ($n in @('DODO_API_KEY','DODO_WEBHOOK_SECRET','DODO_PRICE_DESIGN_PARTNER','DODO_PRICE_PLATFORM','DODO_PRICE_ENTERPRISE')) { $null = Need $n }; if ($env:DODO_SANDBOX -ne 'false') { Fail 'DODO_SANDBOX must be false for production' } }
 }
 try { $key = [Convert]::FromBase64String($env:REPORT_SIGNING_KEY) } catch { Fail 'REPORT_SIGNING_KEY must be base64-encoded random Ed25519 private key material' }
 if ($key.Length -ne 32 -or (@($key | Sort-Object -Unique).Count -lt 16)) { Fail 'REPORT_SIGNING_KEY must decode to 32 bytes with adequate variation' }
@@ -42,6 +42,7 @@ foreach ($name in @('DATABASE_URL','REDIS_URL')) {
   $parts = $url.UserInfo -split ':',2
   if ($parts.Count -ne 2) { Fail "$name must contain a username and password credential" }
   $credential = [Uri]::UnescapeDataString($parts[1])
-  if ($credential.Length -lt 24 -or (@($credential.ToCharArray() | Sort-Object -Unique).Count -lt 12)) { Fail "The credential embedded in $name is too short or predictable" }
+  $classes = @([bool]($credential -cmatch '[A-Z]'), [bool]($credential -cmatch '[a-z]'), [bool]($credential -match '\d'), [bool]($credential -match '[^A-Za-z0-9]') | Where-Object { $_ }).Count
+  if ($credential.Length -lt 16 -or (@($credential.ToCharArray() | Sort-Object -Unique).Count -lt 12) -or $classes -lt 3) { Fail "The credential embedded in $name is too short or predictable" }
 }
 Write-Output 'PASS: production environment, TLS, CORS origin, OAuth pairing, billing configuration, and signing-key format. Secret values were not printed.'

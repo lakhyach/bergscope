@@ -17,6 +17,14 @@
 
 **Name screen:** On 2026-12-10, `bergscope.com` returned an available response from the Verisign RDAP registry endpoint and an exact-name public web search did not surface a software vendor. This is a point-in-time availability check only; no registration or trademark clearance was performed.
 
+## 2026-12-11 | Set evidence-led launch pricing
+
+**Decision:** Set public Platform pricing at **$499/month** and Enterprise starting at **$1,499/month**. Offer a limited-scope design-partner pilot at **$299/month** while validating willingness to pay. These are launch hypotheses, not measured conversion outcomes.
+
+- **Rationale.** S3-only savings cannot support these fees for small recoveries: at the illustrative US East S3 Standard rate of $0.023/GB-month, $499 corresponds to about 21.7 TB/month and $1,499 to about 65.2 TB/month of recoverable storage merely to equal the subscription fee. The product must also demonstrate repeatable audit-preparation and engineering time savings. The synthetic sandbox currently reports a small recovery example; that is for workflow demonstration, not evidence that the listed plans pay back on that fixture.
+- **Market anchors.** AWS provides Iceberg orphan-file cleanup paths and thus sets a low-cost native alternative; Bergscope's paid differentiation must be independent storage-version reconciliation and replayable bounded evidence. Vantage's public cloud-cost plans start at $30 and $200/month, so price the narrower product around verified risk/workflow value rather than broad cloud-spend visibility.
+- **Validation gate.** Measure recoverable bytes, labor saved, evidence acceptance, support cost, and renewal intent in paid pilots before increasing prices. Keep all economics assumptions separate from actuals.
+
 ## 2026-12-09 | Select an independent Stripe close-review workflow
 
 **Status:** Phase 1 recommendation awaiting approval.

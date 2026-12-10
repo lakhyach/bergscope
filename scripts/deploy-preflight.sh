@@ -20,7 +20,7 @@ fi
 case "$BILLING_PROVIDER" in
   stripe) for name in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_PRICE_PLATFORM STRIPE_PRICE_ENTERPRISE; do need "$name"; done; case "$STRIPE_SECRET_KEY" in sk_live_*) ;; *) fail 'STRIPE_SECRET_KEY must be a live-mode key for production';; esac ;;
   paddle) for name in PADDLE_API_KEY PADDLE_WEBHOOK_SECRET PADDLE_PRICE_PLATFORM PADDLE_PRICE_ENTERPRISE; do need "$name"; done; [ "${PADDLE_SANDBOX:-true}" = false ] || fail 'PADDLE_SANDBOX must be false for production' ;;
-  dodo) for name in DODO_API_KEY DODO_WEBHOOK_SECRET DODO_PRICE_PLATFORM DODO_PRICE_ENTERPRISE; do need "$name"; done; [ "${DODO_SANDBOX:-true}" = false ] || fail 'DODO_SANDBOX must be false for production' ;;
+  dodo) for name in DODO_API_KEY DODO_WEBHOOK_SECRET DODO_PRICE_DESIGN_PARTNER DODO_PRICE_PLATFORM DODO_PRICE_ENTERPRISE; do need "$name"; done; [ "${DODO_SANDBOX:-true}" = false ] || fail 'DODO_SANDBOX must be false for production' ;;
 esac
 
 PYTHON=$(command -v python3 || command -v python || true)
@@ -46,7 +46,9 @@ for name in secret_names:
     if not strong(os.environ[name]): sys.exit(f"FAIL: {name} does not meet the minimum secret length/variation check")
 for name in ("DATABASE_URL", "REDIS_URL"):
     password = unquote(urlsplit(os.environ[name]).password or "")
-    if not strong(password): sys.exit(f"FAIL: the credential embedded in {name} is too short or predictable")
+    classes = sum((any(c.isupper() for c in password), any(c.islower() for c in password), any(c.isdigit() for c in password), any(not c.isalnum() for c in password)))
+    if len(password) < 16 or len(set(password)) < 12 or classes < 3:
+        sys.exit(f"FAIL: the credential embedded in {name} is too short or predictable")
 try:
     key = base64.b64decode(os.environ["REPORT_SIGNING_KEY"], validate=True)
 except Exception:

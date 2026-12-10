@@ -352,7 +352,7 @@ function WorkspaceDetail({ current }: { current: Membership }) {
           void perform(async () => { const result = await api<{ url: string }>(root + "billing/checkout",
             jsonPost({ provider: value(data, "provider"), plan: value(data, "plan") })); window.location.assign(result.url); });
         }}><label>Billing provider<select name="provider">{billing.providers.map(provider => <option key={provider}>{provider}</option>)}</select></label>
-          <label>Plan<select name="plan"><option value="platform">Platform</option><option value="enterprise">Enterprise</option></select></label>
+          <label>Plan<select name="plan"><option value="design_partner">Design Partner</option><option value="platform">Platform</option><option value="enterprise">Enterprise</option></select></label>
           <button className="button solid compact">Open hosted checkout</button></form> : <p className="inline-note">Hosted checkout is available when a provider is configured.</p>}
         {billing.account?.provider === "stripe" && <button className="button outline-button compact" onClick={() =>
           void perform(async () => { const result = await api<{ url: string }>(root + "billing/portal", jsonPost({})); window.location.assign(result.url); })}>Open billing portal</button>}

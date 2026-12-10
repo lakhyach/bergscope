@@ -22,21 +22,21 @@ Provenance-backed reachability across retained snapshots and visible versions, l
 
 ## 6. Initial customer and go-to-market
 
-Head of Data Platform at a B2B data company with a repeat cleanup workflow and an S3-backed Iceberg estate. Technical community posts lead to the sandbox, local Inspector, private baseline audit, recurring monitor, then the paid workspace. Target five informed interviews, three labeled runs and two paid $999 pilots before broadening engineering. Test whether the independent evidence changes reviewer behavior in companies already using an optimizer.
+Head of Data Platform at a B2B data company with a repeat cleanup workflow and an S3-backed Iceberg estate. Technical community posts lead to the sandbox, local Inspector, private baseline audit, recurring monitor, then the paid workspace. Target five informed interviews, three labeled runs and two paid design-partner pilots at $299/month before broadening engineering. Test whether the independent evidence changes reviewer behavior in companies already using an optimizer.
 
 ## 7. Bottom-up market sizing
 
 | Model | Assumed eligible accounts | Annual revenue per account | Illustrative ARR |
 | --- | ---: | ---: | ---: |
-| TAM, global companies with repeat open-table storage verification needs | 4,000 | $11,988 | $47,952,000 |
-| SAM, English-language S3/Glue/Iceberg buyer with a qualifying recurring workflow | 800 | $11,988 | $9,590,400 |
-| 24-month SOM, supported paid accounts | 20 | $11,988 | $239,760 |
+| TAM, global companies with repeat open-table storage verification needs | 4,000 | $5,988 | $23,952,000 |
+| SAM, English-language S3/Glue/Iceberg buyer with a qualifying recurring workflow | 800 | $5,988 | $4,790,400 |
+| 24-month SOM, supported paid accounts | 20 | $5,988 | $119,760 |
 
-Every account count is an **unsourced scenario assumption**, including the market filters. Counts need validation through a deduplicated ICP sample and confirmed usage. The annualized rate uses Platform monthly pricing. The 24-month target assumes a solo operating capacity of 20 paid organizations. It is neither traction nor a probability-weighted forecast.
+Every account count is an **unsourced scenario assumption**, including the market filters. Counts need validation through a deduplicated ICP sample and confirmed usage. The annualized rate uses Platform monthly pricing of $499/month. The 24-month target assumes a solo operating capacity of 20 paid organizations. It is neither traction nor a probability-weighted forecast.
 
 ## 8. Business model
 
-Platform at $999/month and Enterprise at $2,499/month. Example contribution is based on directly measured worker, storage, support and provider costs once available. Use the [editable model](unit_economics.py) to test purchaser economics, CAC recovery, and churn sensitivity. Spend on acquisition only after task value and conversion become repeatable.
+Design-partner pilot at $299/month for a bounded initial scope; Platform at $499/month; Enterprise from $1,499/month for larger monitored scope, onboarding and support. These are launch hypotheses, not validated willingness-to-pay. Example contribution is based on directly measured worker, storage, support and provider costs once available. Use the [editable model](unit_economics.py) to test purchaser economics, CAC recovery, and churn sensitivity. Spend on acquisition only after task value and conversion become repeatable.
 
 ## 9. Evidence today
 

@@ -687,7 +687,7 @@ def analytics(workspace: UUID, request: Request):
 
 class Checkout(Model):
     provider: ProviderName
-    plan: Literal["platform", "enterprise"]
+    plan: Literal["design_partner", "platform", "enterprise"]
 
 
 class BillingProfile(Model):

@@ -1,5 +1,5 @@
 Scenario,Monthly ARPA,Infrastructure,Direct support,Payment/vendor cost,CAC,Monthly logo churn,Gross margin,CAC payback months,Gross profit LTV,LTV/CAC,Evidence status
-Conservative,999,180,350,125,8000,0.04,0.3443,23.26,8600.0,1.07,Assumption
-Base,999,90,200,90,4800,0.025,0.6196,7.75,24760.0,5.16,Assumption
-Upside,1299,120,190,100,3500,0.018,0.6844,3.94,49388.89,14.11,Assumption
+Conservative,299,70,60,30,8000,0.04,0.4649,57.55,3475.0,0.43,Assumption
+Base,499,90,100,55,4800,0.025,0.509,18.90,10160.0,2.12,Assumption
+Upside,1499,120,240,150,3500,0.018,0.6598,3.54,54944.44,15.70,Assumption
 Actuals,,,,,,,,,,,Unavailable; pre-revenue

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <radialGradient id="halo" cx="0" cy="0" r="1" gradientTransform="translate(765 248) rotate(132) scale(720)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#E9E2FF"/>
+      <stop offset="1" stop-color="#F8F7FC"/>
+    </radialGradient>
+    <linearGradient id="mark" x1="286" y1="202" x2="723" y2="646" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7253F3"/>
+      <stop offset="1" stop-color="#4930C5"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="80" fill="url(#halo)"/>
+  <circle cx="512" cy="406" r="260" fill="#fff" fill-opacity=".7"/>
+  <g transform="translate(380 270) scale(6.6)" stroke="url(#mark)" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 6.5h13.5c6.3 0 9.7 2.7 9.7 7.1 0 3.7-2.7 5.9-7.1 6.4 5.5.3 8.9 2.9 8.9 7.1 0 4.8-3.8 7.4-10.7 7.4H8V6.5Z"/>
+    <path d="M14 12.5v8h7.1c3.5 0 5.2-1.4 5.2-4s-1.9-4-5.6-4H14Zm0 13v3.8h8.2c3.5 0 5.3-.7 5.3-2.4 0-.9-.7-1.4-2.1-1.4H14Z"/>
+    <path d="M5 10v21"/>
+  </g>
+  <text x="512" y="770" text-anchor="middle" fill="#17132F" font-family="Inter, Manrope, Arial, sans-serif" font-size="94" font-weight="650" letter-spacing="-5">Bergscope</text>
+  <text x="512" y="834" text-anchor="middle" fill="#71698C" font-family="Inter, Arial, sans-serif" font-size="25" font-weight="600" letter-spacing="6">ICEBERG STORAGE EVIDENCE</text>
+</svg>

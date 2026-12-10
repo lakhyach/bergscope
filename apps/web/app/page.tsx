@@ -126,10 +126,11 @@ export default function Home({ productPage = false }: { productPage?: boolean })
     <section id="pricing" className="pricing-section">
       <div className="shell">
         <div className="section-head section-head-single"><div><p className="eyebrow">DESIGN-PARTNER PRICING</p><h2>Start with one prefix.</h2></div></div>
-        <p className="section-note">Try the sandbox and offline Inspector first. Plans track evidence runs and monitored scope.</p>
+        <p className="section-note">Try the sandbox and offline Inspector first. Design partners can start at $299/month; standard plans scale with monitored scope and evidence runs.</p>
         <div className="pricing-grid">
-          <article><h3>Platform</h3><p className="price">$999 <small>/ month</small></p><p>Up to 30 evidence runs per month · 100 monitored tables per capture</p><Link className="button outline-button" href="/workspace">Open a workspace <ArrowRight size={16}/></Link></article>
-          <article><h3>Enterprise</h3><p className="price">$2,499 <small>/ month</small></p><p>Up to 150 evidence runs per month · scoped catalog and onboarding review</p><Link className="button outline-button" href="/workspace">Explore Enterprise <ArrowRight size={16}/></Link></article>
+          <article><h3>Design Partner</h3><p className="price">$299 <small>/ month</small></p><p>Founding design-partner subscription for one Iceberg scope: up to 10 read-only evidence runs and 25 monitored tables per month, with onboarding feedback sessions. Early access during MVP development; scope validated jointly.</p><Link className="button outline-button" href="/workspace">Join the design-partner pilot <ArrowRight size={16}/></Link></article>
+          <article><h3>Platform</h3><p className="price">$499 <small>/ month</small></p><p>Monthly access for up to 30 Iceberg storage evidence runs and 100 monitored tables per capture. Read-only storage reconciliation and replayable deletion workpapers.</p><Link className="button outline-button" href="/workspace">Open a workspace <ArrowRight size={16}/></Link></article>
+          <article><h3>Enterprise</h3><p className="price">$1,499 <small>/ month</small></p><p>Monthly Bergscope service for larger monitored Iceberg scopes, up to 150 evidence runs, with scoped catalog onboarding review and enterprise support.</p><Link className="button outline-button" href="/workspace">Explore Enterprise <ArrowRight size={16}/></Link></article>
         </div>
       </div>
     </section>

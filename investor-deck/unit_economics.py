@@ -5,9 +5,9 @@ import sys
 from contextlib import nullcontext
 
 SCENARIOS = [
-    ("Conservative", 999, 180, 350, 125, 8000, 0.04),
-    ("Base", 999, 90, 200, 90, 4800, 0.025),
-    ("Upside", 1299, 120, 190, 100, 3500, 0.018),
+    ("Conservative", 299, 70, 60, 30, 8000, 0.04),
+    ("Base", 499, 90, 100, 55, 4800, 0.025),
+    ("Upside", 1499, 120, 240, 150, 3500, 0.018),
 ]
 
 
