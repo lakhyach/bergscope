@@ -1,0 +1,25 @@
+node_modules/
+.next/
+.venv/
+*.egg-info/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+*.pem
+*.key
+*.zip
+benchmark-output/
+launch-output/
+# Browser-review artifacts and reference screenshots at the repository root.
+/.playwright-mcp/
+/*.png
+showcase-output/
+playwright-report/
+test-results/

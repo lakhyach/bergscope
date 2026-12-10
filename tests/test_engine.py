@@ -1,0 +1,101 @@
+from datetime import timedelta
+from decimal import Decimal
+from io import BytesIO
+
+import pytest
+from fastavro import writer
+from iceberg_ledger.bundle import Selection, read_bundle, write_bundle
+from iceberg_ledger.demo import NOW, demo_bundle, fixture
+from iceberg_ledger.engine import INCONCLUSIVE, RETAINED, VERIFIED, analyze
+from iceberg_ledger.graph import iceberg_records
+from iceberg_ledger.model import AnalysisOptions
+from iceberg_ledger.signing import key_from_env, sign, verify
+
+
+@pytest.mark.parametrize(("scenario", "status", "count"), [
+    ("polaris", RETAINED, 3), ("versioning", RETAINED, 1), ("clean", VERIFIED, 0),
+])
+def test_sandbox_uses_avro_graph_and_versions(scenario, status, count):
+    report = analyze(read_bundle(demo_bundle(scenario)), AnalysisOptions())
+    assert report["verdict"] == status
+    assert len(report["findings"]) == count
+    assert report["summary"]["reachable"] == 6
+    assert {entry["kind"] for entry in report["lineage"]} >= {"manifest-list", "data-manifest", "data-file"}
+
+
+def test_versioning_storage_cost_is_exact():
+    report = analyze(read_bundle(demo_bundle("versioning")), AnalysisOptions(rates={"STANDARD": Decimal(".025")}))
+    assert report["summary"]["wastedBytes"] == 64_000_000_000
+    assert report["summary"]["monthlyUsd"] == "1.49011612"
+    assert report["findings"][0]["latest"] is False
+
+
+def test_missing_manifest_blocks_verified_and_recovery():
+    index, inventory, resources = fixture()
+    resources.pop(next(uri for uri in resources if uri.endswith("snap-2-data.avro")))
+    report = analyze(read_bundle(write_bundle(index, inventory, resources)), AnalysisOptions())
+    assert report["coverageIssues"]
+    assert report["summary"]["wastedBytes"] == 0
+    assert report["verdict"] == RETAINED
+
+
+def test_partial_inventory_cannot_prove_absence():
+    index, inventory, resources = fixture("clean")
+    inventory = inventory.model_copy(update={"coverage": "permission_denied"})
+    result = analyze(read_bundle(write_bundle(index, inventory, resources)), AnalysisOptions())
+    assert result["verdict"] == INCONCLUSIVE
+
+
+def test_recent_candidate_requires_safety_window():
+    index, inventory, resources = fixture("versioning")
+    inventory = inventory.model_copy(update={"captured_at": NOW - timedelta(days=31)})
+    result = analyze(read_bundle(write_bundle(index, inventory, resources)), AnalysisOptions())
+    assert result["summary"]["wastedBytes"] == 0
+    assert result["findings"][0]["eligibleEstimate"] is False
+
+
+def test_partition_selection_replays_baseline():
+    index, inventory, resources = fixture("clean")
+    narrowed = index.model_copy(update={"targets": [], "selection": Selection(partition={"day": "2026-10-01"})})
+    result = analyze(read_bundle(write_bundle(narrowed, inventory, resources)), AnalysisOptions())
+    assert result["verdict"] == VERIFIED
+    assert len(result["proof"]) == 2
+
+
+def test_incomplete_or_unmatched_selection_is_inconclusive():
+    index, inventory, resources = fixture("clean")
+    narrowed = index.model_copy(update={"targets": [], "selection": Selection(partition={"unknown": "x"})})
+    result = analyze(read_bundle(write_bundle(narrowed, inventory, resources)), AnalysisOptions())
+    assert result["verdict"] == INCONCLUSIVE
+
+
+def test_retained_tag_protects_historical_files():
+    import json
+    index, inventory, resources = fixture()
+    before = json.loads(resources[index.roots[1].metadata])
+    current = json.loads(resources[index.roots[0].metadata])
+    current["snapshots"] = before["snapshots"] + current["snapshots"]
+    current["refs"]["legal-hold"] = {"type": "tag", "snapshot-id": 1}
+    resources[index.roots[0].metadata] = json.dumps(current).encode()
+    report = analyze(read_bundle(write_bundle(index, inventory, resources)), AnalysisOptions())
+    assert report["summary"]["wastedBytes"] == 0
+    assert report["verdict"] == RETAINED
+
+
+def test_signature_commits_to_timestamp_and_body():
+    key = key_from_env()
+    report = sign({"value": "unaltered"}, key, issued_at=NOW)
+    assert verify(report, [key.public_key().public_bytes_raw()])["trustedIssuer"]
+    assert verify(report)["valid"] and not verify(report)["trustedIssuer"]
+    tampered = {**report, "issuedAt": (NOW + timedelta(seconds=1)).isoformat()}
+    assert not verify(tampered)["valid"]
+    report["payload"]["value"] = "changed"
+    assert not verify(report)["valid"]
+
+
+@pytest.mark.parametrize("codec", ["null", "deflate", "snappy", "zstandard"])
+def test_supported_manifest_codecs(codec):
+    file = BytesIO()
+    writer(file, {"name": "record", "type": "record", "fields": [{"name": "content", "type": "int"}]},
+           [{"content": 0}, {"content": 1}], codec=codec)
+    assert list(iceberg_records(file.getvalue())) == [{"content": 0}, {"content": 1}]

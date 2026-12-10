@@ -1,0 +1,154 @@
+import os
+from uuid import UUID, uuid4
+
+from celery import Celery
+from psycopg.types.json import Jsonb
+
+from .billing import charge_run, store_meter_event
+from .bundle import read_bundle
+from .db import transaction
+from .engine import analyze
+from .live import CaptureConfig, captured
+from .model import AnalysisOptions
+from .signing import key_from_env, sign
+
+queue = Celery("ledger", broker=os.environ.get("REDIS_URL", "redis://localhost:6379/0"))
+queue.conf.update(
+    task_ignore_result=True, task_serializer="json", accept_content=["json"], task_acks_late=True,
+    task_reject_on_worker_lost=True, worker_prefetch_multiplier=1, broker_connection_retry_on_startup=True,
+    broker_transport_options={"visibility_timeout": 900}, task_time_limit=330, task_soft_time_limit=300,
+    beat_schedule={"recover-and-dispatch": {"task": "ledger.recover", "schedule": 30}},
+)
+
+
+@queue.task(name="ledger.run", bind=True, max_retries=2)
+def run_scan(self, workspace, run_id):
+    workspace, run_id, attempt = UUID(workspace), UUID(run_id), uuid4()
+    with transaction(workspace) as tx:
+        job = tx.execute(
+            """UPDATE runs SET status='running', changed_at=now(), attempt_token=%s
+               WHERE workspace_id=%s AND id=%s AND status='queued'
+               RETURNING kind,bundle,config,monitor_id""", (attempt, workspace, run_id),
+        ).fetchone()
+    if not job:
+        return
+    try:
+        if job["kind"] == "offline":
+            data = bytes(job["bundle"])
+            options = AnalysisOptions.model_validate(job["config"] or {})
+        else:
+            configuration = CaptureConfig.model_validate(job["config"])
+            options = configuration.options
+            data = captured(workspace, configuration)
+        report = sign(analyze(read_bundle(data), options), key_from_env())
+        with transaction(workspace) as tx:
+            updated = tx.execute(
+                """UPDATE runs SET status='completed', changed_at=now(), report=%s, bundle=%s
+                   WHERE workspace_id=%s AND id=%s AND attempt_token=%s""",
+                (Jsonb(report), data, workspace, run_id, attempt),
+            )
+            if not updated.rowcount:
+                return
+            tx.execute("INSERT INTO telemetry(workspace_id,name) VALUES (%s,'scan_completed')", (workspace,))
+            if os.environ.get("STRIPE_USAGE_METER_ENABLED") == "true":
+                tx.execute("INSERT INTO meter_outbox(workspace_id,run_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
+                           (workspace, run_id))
+            if job["monitor_id"]:
+                record_monitor(tx, workspace, run_id, job["monitor_id"], report["payload"])
+    except (ValueError, KeyError, OSError, RuntimeError, TypeError, EOFError) as error:
+        fail_run(workspace, run_id, attempt, type(error).__name__)
+    except Exception as error:
+        if self.request.retries < 2:
+            with transaction(workspace) as tx:
+                tx.execute("""UPDATE runs SET status='queued', changed_at=now()
+                              WHERE workspace_id=%s AND id=%s AND attempt_token=%s""",
+                           (workspace, run_id, attempt))
+            raise self.retry(countdown=15 * (self.request.retries + 1)) from error
+        fail_run(workspace, run_id, attempt, type(error).__name__)
+
+
+def fail_run(workspace, run_id, attempt, category):
+    with transaction(workspace) as tx:
+        tx.execute("""UPDATE runs SET status='failed', changed_at=now(), error=%s
+                      WHERE workspace_id=%s AND id=%s AND attempt_token=%s""",
+                   (f"Scan failed ({category}). Check scope, read access and bundle format.", workspace, run_id, attempt))
+        tx.execute(
+            """INSERT INTO alerts(workspace_id,run_id,kind,detail)
+               SELECT workspace_id,id,'scan_failed',%s FROM runs
+               WHERE workspace_id=%s AND id=%s AND monitor_id IS NOT NULL AND attempt_token=%s
+               ON CONFLICT DO NOTHING""", (Jsonb({"category": category}), workspace, run_id, attempt),
+        )
+
+
+def record_monitor(tx, workspace, run_id, monitor_id, payload):
+    previous = tx.execute("SELECT last_policy FROM monitors WHERE workspace_id=%s AND id=%s FOR UPDATE",
+                          (workspace, monitor_id)).fetchone()["last_policy"]
+    policy = payload["policy"]
+    alerts = []
+    if payload["coverageIssues"]:
+        alerts.append(("coverage", {"issues": payload["coverageIssues"]}))
+    else:
+        if previous is not None:
+            changed = sorted(key for key in previous.keys() | policy.keys() if previous.get(key) != policy.get(key))
+            if changed:
+                alerts.append(("policy_drift", {"tables": changed}))
+        tx.execute("UPDATE monitors SET last_policy=%s WHERE workspace_id=%s AND id=%s",
+                   (Jsonb(policy), workspace, monitor_id))
+    if payload["summary"]["wastedBytes"]:
+        alerts.append(("storage_leak", payload["summary"]))
+    if payload["summary"]["danglingReferences"]:
+        alerts.append(("missing_referenced_object", {"paths": payload["danglingReferences"][:100]}))
+    if any(item["status"] == "Retained / Leaked" for item in payload["proof"]):
+        alerts.append(("deletion_retained", {"targets": len(payload["proof"])}))
+    for kind, detail in alerts:
+        tx.execute("INSERT INTO alerts(workspace_id,run_id,kind,detail) VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING",
+                   (workspace, run_id, kind, Jsonb(detail)))
+
+
+@queue.task(name="ledger.recover")
+def recover():
+    with transaction() as tx:
+        ids = tx.execute("SELECT id FROM workspaces ORDER BY id").fetchall()
+        tx.execute("DELETE FROM sessions WHERE expires_at < now()")
+        tx.execute("DELETE FROM invitations WHERE expires_at < now()")
+    for item in ids:
+        workspace = item["id"]
+        with transaction(workspace) as tx:
+            active = tx.execute(
+                """UPDATE monitors SET next_run=now() + (schedule_hours * interval '1 hour')
+                   WHERE workspace_id=%s AND enabled AND next_run<=now() RETURNING id,config""", (workspace,),
+            ).fetchall()
+            for monitor in active:
+                if not charge_run(tx, workspace):
+                    continue
+                tx.execute(
+                    """INSERT INTO runs(workspace_id,id,monitor_id,kind,status,config)
+                       VALUES (%s,%s,%s,'monitor','queued',%s)""",
+                    (workspace, uuid4(), monitor["id"], Jsonb(monitor["config"])),
+                )
+            tx.execute("""UPDATE runs SET status='queued', attempt_token=NULL, changed_at=now()
+                          WHERE workspace_id=%s AND status='running' AND changed_at < now()-interval '8 minutes'""",
+                       (workspace,))
+            jobs = tx.execute("""SELECT id FROM runs WHERE workspace_id=%s AND status='queued'
+                                 ORDER BY created_at LIMIT 30""", (workspace,)).fetchall()
+            usage = tx.execute("""SELECT run_id FROM meter_outbox WHERE workspace_id=%s AND status='pending'
+                                  ORDER BY created_at LIMIT 30""", (workspace,)).fetchall()
+        for job in jobs:
+            run_scan.delay(str(workspace), str(job["id"]))
+        if os.environ.get("STRIPE_USAGE_METER_ENABLED") == "true":
+            for entry in usage:
+                sync_meter.delay(str(workspace), str(entry["run_id"]))
+
+
+@queue.task(name="ledger.meter")
+def sync_meter(workspace, run_id):
+    workspace, run_id = UUID(workspace), UUID(run_id)
+    if os.environ.get("STRIPE_USAGE_METER_ENABLED") != "true":
+        return
+    with transaction(workspace) as tx:
+        entry = tx.execute("""SELECT status FROM meter_outbox WHERE workspace_id=%s AND run_id=%s FOR UPDATE""",
+                           (workspace, run_id)).fetchone()
+        if not entry or entry["status"] != "pending":
+            return
+        store_meter_event(tx, workspace, run_id)
+        tx.execute("UPDATE meter_outbox SET status='sent' WHERE workspace_id=%s AND run_id=%s", (workspace, run_id))

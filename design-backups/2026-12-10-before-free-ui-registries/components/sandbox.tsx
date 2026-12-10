@@ -1,0 +1,149 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowRight, Box, ChevronDown, Download, FileCode2, GitBranch, Play, ShieldCheck } from "lucide-react";
+import { api, Edge, leaf, number, Report, Scenario, scenarios, usd } from "@/lib/report";
+
+function Metric({ label, value, note }: { label: string; value: string; note: string }) {
+  return <div className="metric"><span>{label}</span><strong>{value}</strong><small>{note}</small></div>;
+}
+
+export function ReportView({ report, exportBase }: { report: Report; exportBase: string }) {
+  const { payload } = report;
+  const [tab, setTab] = useState<"findings" | "lineage" | "proof">("findings");
+  const [visible, setVisible] = useState(20);
+  const [filter, setFilter] = useState("");
+  const [selectedEdge, selectEdge] = useState<Edge>();
+  const rows = payload[tab].filter((row) => row.path.toLowerCase().includes(filter.toLowerCase()));
+  const chain: Edge[] = [];
+  if (selectedEdge) {
+    let node: Edge | undefined = selectedEdge;
+    for (let hop = 0; node && hop < 8; hop++) {
+      chain.unshift(node);
+      const via: string = node.via;
+      const snapshot: string = node.snapshot;
+      const root: string = node.metadata;
+      node = payload.lineage.find(edge => edge.path === via && edge.metadata === root &&
+        (edge.snapshot === snapshot || edge.kind === "table-metadata"));
+    }
+  }
+  const verdictClass = payload.verdict === "Verified Purged" ? "success" :
+    payload.verdict === "Retained / Leaked" ? "attention" : "muted";
+  return <div className="report-view">
+    <div className="metric-row">
+      <Metric label="Recoverable storage" value={number.format(Number(payload.summary.wastedGb)) + " GB"} note={number.format(payload.summary.wastedBytes) + " eligible bytes"}/>
+      <Metric label="Monthly storage cost" value={usd.format(Number(payload.summary.monthlyUsd))} note="Based on configured storage rates"/>
+      <Metric label="Evidence coverage" value={payload.coverageIssues.length ? "Partial" : "Observed"} note={number.format(payload.summary.versions) + " object versions inspected"}/>
+    </div>
+    <div className="report-header">
+      <span className={"verdict " + verdictClass}><ShieldCheck size={16}/>{payload.verdict}</span>
+      <div className="export-actions" aria-label="Report exports">
+        <Download size={15}/><a href={exportBase + "/json"}>JSON</a><a href={exportBase + "/html"}>HTML</a><a href={exportBase + "/pdf"}>PDF</a>
+      </div>
+    </div>
+    {payload.coverageIssues.length > 0 && <ul className="errors">{payload.coverageIssues.map((item) => <li key={item}>{item}</li>)}</ul>}
+    {payload.summary.unpricedBytes > 0 && <p className="inline-note">{number.format(payload.summary.unpricedBytes)} eligible bytes are missing a storage-class rate.</p>}
+    <div className="table-head">
+      <div className="segmented" aria-label="Report view">
+        {([["findings", "Findings"], ["lineage", "Lineage"], ["proof", "Deletion proof"]] as const).map(([key, label]) =>
+          <button type="button" key={key} aria-pressed={tab === key} onClick={() => { setTab(key); setVisible(20); }}>{label}</button>)}
+      </div>
+      <input type="search" aria-label="Filter by object path" placeholder="Filter by object path" value={filter} onChange={(event) => { setFilter(event.target.value); setVisible(20); }}/>
+    </div>
+    {tab === "lineage" && !!chain.length && <div className="lineage-chain" aria-label="Selected object lineage">
+      {chain.map((node, index) => <div key={node.path + index}>
+        {index > 0 && <ArrowRight size={14} aria-hidden="true"/>}
+        <span title={node.path}><small>{node.kind.replaceAll("-", " ")}</small>{leaf(node.path)}</span>
+      </div>)}
+    </div>}
+    {rows.length ? <div className="report-table" tabIndex={0} aria-label={tab + " report"}>
+      {tab === "lineage" ? <div className="lineage-list">{payload.lineage.filter((edge) => edge.path.toLowerCase().includes(filter.toLowerCase())).slice(0, visible).map((edge, index) =>
+        <button type="button" className="lineage-row" aria-pressed={selectedEdge === edge} onClick={() => selectEdge(edge)} key={edge.path + edge.snapshot + edge.via + index}>
+          <span><GitBranch size={15}/> {edge.table} / {edge.snapshot}</span><ArrowRight size={14}/><span title={edge.via}>{leaf(edge.via) || "Metadata root"}</span><ArrowRight size={14}/><strong title={edge.path}>{leaf(edge.path)}</strong>
+        </button>)}</div> : <table>
+        <thead>{tab === "findings" ? <tr><th>Object</th><th>Version</th><th>Finding</th><th>Storage</th></tr> : <tr><th>Target</th><th>Status</th><th>Observation</th></tr>}</thead>
+        <tbody>{tab === "findings" ? payload.findings.filter((item) => item.path.toLowerCase().includes(filter.toLowerCase())).slice(0, visible).map((item) =>
+          <tr key={item.path + item.version}><td title={item.path}>{leaf(item.path)}</td><td title={item.version}>{item.latest ? "Current" : "Noncurrent"}</td>
+            <td>{item.category.replaceAll("-", " ")}</td><td>{item.bytes < 1e6 ? number.format(item.bytes) + " B" : number.format(item.bytes / 1e9) + " GB"}</td></tr>) :
+          payload.proof.filter((item) => item.path.toLowerCase().includes(filter.toLowerCase())).slice(0, visible).map((item) =>
+            <tr key={item.path}><td title={item.path}>{leaf(item.path)}</td><td>{item.status}</td><td>{item.reason}</td></tr>)}</tbody>
+      </table>}
+    </div> : <div className="empty-table">{filter ? "No objects match that path." : "No records in this view."}</div>}
+    {rows.length > visible && <button className="button plain compact" onClick={() => setVisible(visible + 30)}>Show more <ChevronDown size={16}/></button>}
+    <div className="fingerprint"><FileCode2 size={15}/><span>SHA-256</span><code>{report.fingerprint}</code></div>
+  </div>;
+}
+
+export function SandboxTrigger() {
+  return <a className="button solid" href="#sandbox" onClick={() => window.dispatchEvent(new Event("bergscope-sandbox-run"))}>
+    Run the sandbox
+  </a>;
+}
+
+export function Sandbox({ initial = "polaris", listenForTrigger = false, autoRun = false }: { initial?: Scenario; listenForTrigger?: boolean; autoRun?: boolean }) {
+  const [scenario, setScenario] = useState<Scenario>(initial);
+  const [report, setReport] = useState<Report>();
+  const [busy, setBusy] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [error, setError] = useState("");
+  const inFlight = useRef(false);
+
+  const scan = useCallback(async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError("");
+    const start = performance.now();
+    try {
+      const next = await api<Report>("demo/" + scenario);
+      setReport(next);
+      setElapsed(performance.now() - start);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Scan failed.");
+    } finally {
+      setBusy(false);
+      inFlight.current = false;
+    }
+  }, [scenario]);
+
+  useEffect(() => {
+    if (!listenForTrigger) return;
+    const event = () => { void scan(); };
+    window.addEventListener("bergscope-sandbox-run", event);
+    return () => window.removeEventListener("bergscope-sandbox-run", event);
+  }, [listenForTrigger, scan]);
+
+  useEffect(() => {
+    if (!autoRun) return;
+    const timeout = window.setTimeout(() => void scan(), 0);
+    return () => window.clearTimeout(timeout);
+  }, [autoRun, scan]);
+
+  return <div className="sandbox">
+    <div className="sandbox-sidebar">
+      <div className="sandbox-label"><Box size={16}/> Scenario</div>
+      {scenarios.map((item) => <button type="button" className="scenario" aria-pressed={scenario === item.id} key={item.id}
+        disabled={busy} onClick={() => { setScenario(item.id); setReport(undefined); setError(""); }}>
+        <span className="scenario-number">{item.id === "clean" ? <ShieldCheck size={13}/> : item.id === "versioning" ? <GitBranch size={13}/> : <Box size={13}/>}</span>
+        <span><strong>{item.title}</strong><small>{item.description}</small></span>
+      </button>)}
+      <a className="bundle-link" href={"/api/demo/" + scenario + "/bundle"}><Download size={14}/> Download fixture</a>
+    </div>
+    <div className="sandbox-main">
+      <div className="lab-toolbar">
+        <div><span className="status-dot"/><strong>Lakehouse Inspector</strong><small>Synthetic scope</small></div>
+        <button type="button" className="button solid compact" disabled={busy} onClick={scan}><Play size={15}/>{busy ? "Scanning…" : "Run scan"}</button>
+      </div>
+      <div aria-live="polite">
+        {error && <p role="alert" className="errors">{error}</p>}
+        {report ? <><div className="run-note">Scan completed in {(elapsed / 1000).toFixed(2)} s</div>
+          <ReportView key={report.fingerprint} report={report} exportBase={"/api/demo/" + scenario + "/export"}/></>
+          : <div className="sandbox-ready">
+            <div className="ready-icon"><GitBranch size={29}/></div><h3>{busy ? "Reconciling object versions" : "Ready to inspect"}</h3>
+            <p>Parse real Avro manifests and compare their file references with a simulated bucket inventory.</p>
+            <div><span>metadata.json</span><ArrowRight size={13}/><span>Avro manifests</span><ArrowRight size={13}/><span>Object versions</span></div>
+          </div>}
+      </div>
+    </div>
+  </div>;
+}

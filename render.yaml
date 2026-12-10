@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: iceberg-ledger-api
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: REPORT_SIGNING_KEY
+        sync: false
+  - type: worker
+    name: iceberg-ledger-worker
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    dockerCommand: celery -A iceberg_ledger.worker:queue worker -B --schedule=/tmp/beat --concurrency=1 --loglevel=INFO
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: REPORT_SIGNING_KEY
+        sync: false

@@ -1,0 +1,44 @@
+from time import sleep
+
+import boto3
+from iceberg_ledger.bundle import read_bundle
+from iceberg_ledger.connectors import capture_bundle
+from iceberg_ledger.demo import fixture
+from iceberg_ledger.engine import RETAINED, analyze
+from iceberg_ledger.live import CaptureConfig, iam_policy
+from iceberg_ledger.model import AnalysisOptions
+from moto import mock_aws
+
+
+@mock_aws
+def test_readonly_capture_and_markers():
+    index, inventory, files = fixture("versioning")
+    scope = inventory.scope
+    s3 = boto3.client("s3", region_name="us-east-1")
+    s3.create_bucket(Bucket=scope.bucket)
+    s3.put_bucket_versioning(Bucket=scope.bucket, VersioningConfiguration={"Status": "Enabled"})
+    for uri, content in files.items():
+        s3.put_object(Bucket=scope.bucket, Key=uri.split("/", 3)[3], Body=content)
+    path = next(target for target in index.targets if "retired-" in target)
+    key = path.split("/", 3)[3]
+    s3.put_object(Bucket=scope.bucket, Key=key, Body=b"synthetic")
+    # Moto resolves same-second version timestamps ambiguously; let the real delete marker be later.
+    sleep(1.05)
+    s3.delete_object(Bucket=scope.bucket, Key=key)
+    bundle = read_bundle(capture_bundle(s3, scope, index.roots, targets=[path], ownership_complete=True))
+    marker = next(version for version in bundle.inventory.versions if version.key == key and version.latest)
+    assert marker.marker
+    report = analyze(bundle, AnalysisOptions(minimum_age_hours=0))
+    assert report["verdict"] == RETAINED
+    assert any(finding["path"] == path and not finding["latest"] for finding in report["findings"])
+
+
+def test_role_policy_is_readonly_and_scoped():
+    config = CaptureConfig(scope={"bucket": "audit-bucket", "prefix": "lake"}, catalog="123456789012",
+                           namespaces=["warehouse"])
+    content = iam_policy(config)
+    actions = {action for statement in content["Statement"] for action in statement["Action"]}
+    assert actions == {"s3:ListBucket", "s3:ListBucketVersions", "s3:GetBucketVersioning", "s3:GetObject",
+                       "s3:GetObjectVersion", "glue:GetTable", "glue:GetTables"}
+    assert content["Statement"][0]["Condition"]["StringLike"]["s3:prefix"] == ["lake/", "lake/*"]
+    assert all("/metadata/" in resource for resource in content["Statement"][2]["Resource"])

@@ -1,0 +1,118 @@
+import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+
+test("sandbox findings, lineage, export and signature verify", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Find hidden storage. Prove what was deleted." })).toBeVisible();
+  await page.locator("#product").getByRole("link", { name: "Run the sandbox" }).click();
+  await expect(page.getByText("Retained / Leaked", { exact: true })).toBeVisible();
+  await expect(page.getByText("96 GB", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Lineage", exact: true }).click();
+  await expect(page.getByText("demo.warehouse.events / 2").first()).toBeVisible();
+  await page.getByRole("button", { name: /part-00000.parquet/ }).click();
+  await expect(page.getByLabel("Selected object lineage")).toContainText("part-00000.parquet");
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "JSON", exact: true }).click()]);
+  const [html] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "HTML", exact: true }).click()]);
+  const [pdf] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "PDF", exact: true }).click()]);
+  expect((await readFile((await download.path())!)).toString()).toContain('"signature"');
+  expect((await readFile((await html.path())!)).toString()).toContain("workpaper");
+  expect((await readFile((await pdf.path())!)).subarray(0, 4).toString()).toBe("%PDF");
+  await page.goto("/verify");
+  await page.getByLabel("Report file").setInputFiles((await download.path())!);
+  await page.getByRole("button", { name: "Verify signature" }).click();
+  await expect(page.getByRole("heading", { name: "Signature valid" })).toBeVisible();
+});
+
+test("workspace invitations enforce recipient, role and revocation", async ({ playwright, baseURL }) => {
+  const owner = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL! } });
+  const member = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL! } });
+  const stranger = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL! } });
+  const seed = Date.now();
+  const memberAddress = "member-" + seed + "@example.test";
+  try {
+    const user = async (context: typeof owner, email: string) => context.post("/api/auth/signup", {
+      data: { email, password: "local-regression-test-passphrase", workspace: "RBAC test" },
+    });
+    const signedUp = await user(owner, "owner-" + seed + "@example.test");
+    expect(signedUp.status()).toBe(201);
+    const root = "/api/workspaces/" + (await signedUp.json()).workspace;
+    expect((await user(member, memberAddress)).status()).toBe(201);
+    expect((await user(stranger, "stranger-" + seed + "@example.test")).status()).toBe(201);
+    expect((await member.get(root + "/scans")).status()).toBe(403);
+    const invited = await owner.post(root + "/members", { data: { email: memberAddress, role: "member" } });
+    expect(invited.ok()).toBeTruthy();
+    const token = (await invited.json()).invitation;
+    expect((await stranger.post("/api/invitations/accept", { data: { token } })).status()).toBe(404);
+    expect((await member.post("/api/invitations/accept", { data: { token } })).ok()).toBeTruthy();
+    expect((await member.post("/api/invitations/accept", { data: { token } })).status()).toBe(404);
+    expect((await member.get(root + "/scans")).ok()).toBeTruthy();
+    expect((await member.post(root + "/keys", { data: { name: "Forbidden" } })).status()).toBe(403);
+    const roster = await (await owner.get(root + "/members")).json() as { id: string; email: string }[];
+    const enrolled = roster.find(entry => entry.email === memberAddress)!;
+    expect((await owner.delete(root + "/members/" + enrolled.id)).ok()).toBeTruthy();
+    expect((await member.get(root + "/scans")).status()).toBe(403);
+  } finally {
+    await Promise.all([owner.dispose(), member.dispose(), stranger.dispose()]);
+  }
+});
+
+test("versioning and clean cases run and the mobile calculator works", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: /Versioning trap/ }).click();
+  await page.getByRole("button", { name: "Run scan" }).click();
+  await expect(page.getByText("Noncurrent", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /Clean deletion/ }).click();
+  await page.getByRole("button", { name: "Run scan" }).click();
+  await expect(page.getByText("Verified Purged", { exact: true })).toBeVisible();
+  await page.goto("/calculator");
+  await expect(page.getByText("$27.37", { exact: false })).toBeVisible();
+  const widths = await page.evaluate(() => ({ screen: window.innerWidth, document: document.documentElement.scrollWidth }));
+  expect(widths.document).toBeLessThanOrEqual(widths.screen);
+});
+
+test("workspace offline scan queues, streams and publishes a receipt", async ({ page, request, baseURL }) => {
+  await page.goto("/workspace");
+  await page.getByRole("button", { name: "Create a workspace" }).click();
+  await page.getByLabel("Workspace name").fill("Browser regression");
+  await page.getByLabel("Email").fill("test-" + Date.now() + "@example.test");
+  await page.getByLabel("Password", { exact: true }).fill("test-password-42-in-local");
+  await page.getByRole("button", { name: "Create workspace", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Browser regression" })).toBeVisible();
+  const file = await request.get("/api/demo/clean/bundle");
+  expect(file.ok()).toBeTruthy();
+  await page.getByLabel("Metadata ZIP").setInputFiles({ name: "clean.zip", mimeType: "application/zip", buffer: await file.body() });
+  await page.getByRole("button", { name: "Queue analysis" }).click();
+  await expect(page.getByText("Verified Purged", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Publish fingerprint receipt" }).click();
+  await expect(page.getByText("Fingerprint receipt published.")).toBeVisible();
+  const fingerprint = await page.locator(".fingerprint code").textContent();
+  const ownWorkspace = await page.context().request.get("/api/auth/me").then(response => response.json()).then(person => person.workspaces[0].id as string);
+  await page.getByRole("button", { name: "Team & billing" }).click();
+  await page.getByLabel("Key label").fill("Browser isolation key");
+  await page.getByRole("button", { name: "Create key" }).click();
+  const key = await page.locator("code.wrap").filter({ hasText: "il_" }).last().textContent();
+  expect(key).toMatch(/^il_/);
+  const other = await request.post("/api/auth/signup", { headers: { Origin: baseURL! }, data: {
+    email: "isolated-" + Date.now() + "@example.test", password: "local-test-password-phrase", workspace: "Isolated workspace" } });
+  expect(other.status()).toBe(201);
+  const otherWorkspace = (await other.json()).workspace as string;
+  const authorization = { Authorization: "Bearer " + key };
+  const ownRuns = await (await request.get("/api/workspaces/" + ownWorkspace + "/scans", { headers: authorization })).json();
+  expect(ownRuns.length).toBeGreaterThan(0);
+  expect((await request.get("/api/workspaces/" + ownWorkspace + "/scans/" + ownRuns[0].id,
+    { headers: authorization })).status()).toBe(200);
+  expect((await request.get("/api/workspaces/" + otherWorkspace + "/scans", { headers: authorization })).status()).toBe(403);
+  expect((await request.get("/api/workspaces/" + otherWorkspace + "/scans/" + ownRuns[0].id,
+    { headers: authorization })).status()).toBe(403);
+  expect((await page.context().request.get("/api/workspaces/" + otherWorkspace + "/keys")).status()).toBe(403);
+  await expect(page.getByText("Hosted checkout is available when a provider is configured.")).toBeVisible();
+  const disabledCheckout = await page.context().request.post("/api/workspaces/" + ownWorkspace + "/billing/checkout", {
+    headers: { Origin: baseURL! }, data: { provider: "stripe", plan: "platform" },
+  });
+  expect(disabledCheckout.status()).toBe(503);
+  await page.goto("/verify");
+  await page.getByLabel("SHA-256 fingerprint").fill(fingerprint!);
+  await page.getByRole("button", { name: "Look up receipt" }).click();
+  await expect(page.getByRole("heading", { name: "Receipt found" })).toBeVisible();
+});

@@ -1,0 +1,11 @@
+# Metrics to use in a pilot
+
+- **Activation:** workspace created → first `scan_completed`. Time to value uses elapsed time between those records.
+- **Activity:** scan completions by calendar day and count of distinct active days and weeks in the workspace.
+- **Conversion:** `upgrade_started` on hosted checkout, `upgrade_completed` on an authoritative mapped active subscription transition.
+- **Retention:** group workspaces by signup week and count which have a completed scan in days 7–13 and 28–34. Treat any observation before the cohort closes as incomplete.
+- **Coverage:** report partial scans and complete sessions across observed scope. Separate offline operator-supplied bundles from live acquisitions.
+- **Cost value:** compare measured candidate bytes and region-specific rates against the actual monthly bill, then measure acknowledged recovery after the customer acts. Estimates in the scanner are prospective.
+- **Demo traffic:** synthetic scans and any browser test activity never count as paid traction.
+
+The workspace dashboard derives activity from PostgreSQL events. The investor room uses a separate actuals column with no inferred paid customers, revenue or retention.

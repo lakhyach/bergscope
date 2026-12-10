@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "iceberg-ledger-inspector"
+version = "0.1.0"
+description = "Read-only Apache Iceberg storage and retention evidence inspection"
+requires-python = ">=3.11"
+readme = "cli/README.md"
+license = "Apache-2.0"
+keywords = ["apache-iceberg", "s3", "data-engineering", "storage", "retention", "audit"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Database",
+  "Topic :: Security",
+]
+dependencies = ["boto3>=1.39,<2", "fastavro[snappy,zstandard]>=1.14,<2", "zstandard>=0.24,<1", "cryptography>=45,<50", "pydantic>=2.11,<3"]
+
+[project.optional-dependencies]
+server = [
+  "fastapi>=0.116,<1", "uvicorn>=0.35,<1", "psycopg[binary,pool]>=3.2,<4",
+  "celery[redis]>=5.5,<6", "argon2-cffi>=23,<26", "httpx>=0.28,<1",
+  "stripe>=12,<16", "reportlab>=4.4,<5", "prometheus-client>=0.22,<1",
+  "opentelemetry-sdk>=1.35,<2", "opentelemetry-exporter-otlp-proto-http>=1.35,<2",
+  "opentelemetry-instrumentation-fastapi>=0.56b0,<1",
+]
+dev = ["pytest>=8.4,<10", "ruff>=0.12,<1", "moto[s3]>=5.1,<6", "psutil>=7,<8", "build>=1.2,<2", "httpx2>=2.18,<3"]
+
+[project.scripts]
+iceberg-ledger = "iceberg_ledger.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["services"]
+
+[tool.setuptools.package-data]
+iceberg_ledger = ["migrations/*.sql"]
+
+[tool.ruff]
+line-length = 115
+target-version = "py311"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

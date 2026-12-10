@@ -1,0 +1,95 @@
+name: bergscope-production
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      APP_ORIGIN: ${APP_ORIGIN:?set the public HTTPS origin}
+      DATABASE_URL: ${DATABASE_URL:?set a TLS PostgreSQL URL}
+      REDIS_URL: ${REDIS_URL:?set a TLS Redis URL}
+      REPORT_SIGNING_KEY: ${REPORT_SIGNING_KEY:?set a persistent base64 Ed25519 key}
+      HISTORICAL_REPORT_PUBLIC_KEYS: ${HISTORICAL_REPORT_PUBLIC_KEYS:-}
+      RFC3161_TRUSTED_CA_PEM: ${RFC3161_TRUSTED_CA_PEM:-}
+      REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-true}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STRIPE_PRICE_PLATFORM: ${STRIPE_PRICE_PLATFORM:-}
+      STRIPE_PRICE_ENTERPRISE: ${STRIPE_PRICE_ENTERPRISE:-}
+      PADDLE_API_KEY: ${PADDLE_API_KEY:-}
+      PADDLE_WEBHOOK_SECRET: ${PADDLE_WEBHOOK_SECRET:-}
+      PADDLE_PRICE_PLATFORM: ${PADDLE_PRICE_PLATFORM:-}
+      PADDLE_PRICE_ENTERPRISE: ${PADDLE_PRICE_ENTERPRISE:-}
+      PADDLE_SANDBOX: ${PADDLE_SANDBOX:-true}
+      DODO_API_KEY: ${DODO_API_KEY:-}
+      DODO_WEBHOOK_SECRET: ${DODO_WEBHOOK_SECRET:-}
+      DODO_PRICE_PLATFORM: ${DODO_PRICE_PLATFORM:-}
+      DODO_PRICE_ENTERPRISE: ${DODO_PRICE_ENTERPRISE:-}
+      DODO_SANDBOX: ${DODO_SANDBOX:-true}
+      CUSTOMER_MINIO_SCOPE: ${CUSTOMER_MINIO_SCOPE:-}
+      CUSTOMER_MINIO_ENDPOINT: ${CUSTOMER_MINIO_ENDPOINT:-}
+      CUSTOMER_MINIO_ACCESS_KEY: ${CUSTOMER_MINIO_ACCESS_KEY:-}
+      CUSTOMER_MINIO_SECRET_KEY: ${CUSTOMER_MINIO_SECRET_KEY:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    expose: [8000]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 4
+      start_period: 40s
+    networks: [private]
+  worker:
+    build: .
+    command: ["celery", "-A", "iceberg_ledger.worker:queue", "worker", "--loglevel=INFO", "--concurrency=2"]
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      APP_ENV: production
+      APP_ORIGIN: ${APP_ORIGIN:?set the public HTTPS origin}
+    depends_on:
+      api: { condition: service_healthy }
+    networks: [private]
+  scheduler:
+    build: .
+    command: ["celery", "-A", "iceberg_ledger.worker:queue", "beat", "--loglevel=INFO", "--schedule=/tmp/ledger-beat"]
+    restart: unless-stopped
+    env_file: .env.production
+    environment: { APP_ENV: production }
+    depends_on:
+      api: { condition: service_healthy }
+    networks: [private]
+  web:
+    build:
+      context: ./apps/web
+      args:
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:?set the public HTTPS origin}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      ENGINE_URL: http://api:8000
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:?set the public HTTPS origin}
+    expose: [3000]
+    depends_on:
+      api: { condition: service_healthy }
+    networks: [private]
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set the public hostname}
+      TLS_EMAIL: ${TLS_EMAIL:?set the certificate contact email}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web]
+    networks: [private]
+networks:
+  private: {}
+volumes:
+  caddy_data: {}
+  caddy_config: {}

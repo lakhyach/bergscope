@@ -1,0 +1,10 @@
+.venv
+**/node_modules
+**/.next
+**/__pycache__
+.env*
+.git
+**/test-results
+**/playwright-report
+benchmark-output
+dist

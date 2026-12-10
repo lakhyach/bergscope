@@ -1,0 +1,117 @@
+name: iceberg-ledger
+x-app: &app
+  image: iceberg-ledger-engine:local
+  pull_policy: never
+  environment: &env
+    APP_ENV: development
+    DATABASE_URL: postgresql://ledger:ledger-local@postgres:5432/ledger
+    REDIS_URL: redis://redis:6379/0
+    APP_ORIGIN: "${APP_ORIGIN:-http://localhost:3000}"
+    REPORT_SIGNING_KEY: "${REPORT_SIGNING_KEY:-}"
+    RFC3161_TRUSTED_CA_PEM: "${RFC3161_TRUSTED_CA_PEM:-}"
+    CUSTOMER_MINIO_ENDPOINT: http://minio:9000
+    CUSTOMER_MINIO_ACCESS_KEY: "${MINIO_SCAN_KEY:-ledger-reader}"
+    CUSTOMER_MINIO_SECRET_KEY: "${MINIO_SCAN_SECRET:-ledger-local-reader}"
+    CUSTOMER_MINIO_SCOPE: "${CUSTOMER_MINIO_SCOPE:-}"
+    GITHUB_CLIENT_ID: "${GITHUB_CLIENT_ID:-}"
+    GITHUB_CLIENT_SECRET: "${GITHUB_CLIENT_SECRET:-}"
+    STRIPE_SECRET_KEY: "${STRIPE_SECRET_KEY:-}"
+    STRIPE_WEBHOOK_SECRET: "${STRIPE_WEBHOOK_SECRET:-}"
+    STRIPE_PRICE_PLATFORM: "${STRIPE_PRICE_PLATFORM:-}"
+    STRIPE_PRICE_ENTERPRISE: "${STRIPE_PRICE_ENTERPRISE:-}"
+    PADDLE_WEBHOOK_SECRET: "${PADDLE_WEBHOOK_SECRET:-}"
+    LEMON_WEBHOOK_SECRET: "${LEMON_WEBHOOK_SECRET:-}"
+    DODO_WEBHOOK_SECRET: "${DODO_WEBHOOK_SECRET:-}"
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ledger
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ledger-local-admin
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres-init.sql:/docker-entrypoint-initdb.d/01-ledger.sql:ro
+    ports: ["127.0.0.1:55432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -d ledger"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes: ["redisdata:/data"]
+    ports: ["127.0.0.1:56379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+  minio:
+    image: iceberg-ledger-minio:local
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.minio
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ledger-admin
+      MINIO_ROOT_PASSWORD: ledger-local-minio
+    ports: ["127.0.0.1:59000:9000", "127.0.0.1:59001:9001"]
+    volumes: ["miniodata:/data"]
+  minio-init:
+    image: iceberg-ledger-minio:local
+    pull_policy: never
+    entrypoint: ["/bin/sh", "/setup/minio-init.sh"]
+    volumes: ["./infra:/setup:ro"]
+    depends_on: ["minio"]
+  api:
+    <<: *app
+    build: .
+    ports: ["127.0.0.1:58000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 4s
+      timeout: 4s
+      retries: 30
+  seed:
+    <<: *app
+    command: ["python", "-m", "iceberg_ledger.seed"]
+    environment:
+      LOCAL_DEMO_SEED: "true"
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+  worker:
+    <<: *app
+    command: ["celery", "-A", "iceberg_ledger.worker:queue", "worker", "--loglevel=INFO", "--concurrency=2"]
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+  scheduler:
+    <<: *app
+    command: ["celery", "-A", "iceberg_ledger.worker:queue", "beat", "--loglevel=INFO", "--schedule=/tmp/ledger-beat"]
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+  web:
+    build: apps/web
+    environment:
+      ENGINE_URL: http://api:8000
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      api:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
+volumes:
+  pgdata: {}
+  redisdata: {}
+  miniodata: {}

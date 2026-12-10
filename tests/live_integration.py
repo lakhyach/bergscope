@@ -1,0 +1,87 @@
+"""Read-only MinIO and Celery monitor acceptance against the local Compose fixture."""
+import os
+from time import monotonic, sleep
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+from psycopg.types.json import Jsonb
+
+os.environ.setdefault("DATABASE_URL", "postgresql://ledger:ledger-local@127.0.0.1:55432/ledger")
+os.environ.setdefault("REDIS_URL", "redis://127.0.0.1:56379/0")
+
+from iceberg_ledger.api import app
+from iceberg_ledger.db import transaction
+from iceberg_ledger.worker import recover
+
+ORIGIN = {"Origin": "http://localhost:3000"}
+PREFIX = "warehouse/events/"
+S3 = "s3://ledger-demo/" + PREFIX
+CONFIG = {"connection": "minio", "scope": {"bucket": "ledger-demo", "prefix": PREFIX},
+          "metadata": [S3 + "metadata/00002.metadata.json"], "baseline": [S3 + "metadata/00001.metadata.json"],
+          "targets": [S3 + "data/day=2026-10-01/retired-00000.parquet"], "ownership_complete": True,
+          "options": {"minimum_age_hours": 0}}
+
+
+def wait_for(client, base, identity):
+    deadline = monotonic() + 30
+    while monotonic() < deadline:
+        response = client.get(base + "/scans/" + str(identity))
+        result = response.json()
+        if result["status"] in {"completed", "failed"}:
+            assert result["status"] == "completed", result
+            return result["report"]["payload"]
+        sleep(0.3)
+    raise TimeoutError("Timed out waiting for the local Celery worker")
+
+
+def monitor_run(client, base, known):
+    deadline = monotonic() + 25
+    while monotonic() < deadline:
+        for run in client.get(base + "/scans").json():
+            if run["id"] not in known and run["kind"] == "monitor":
+                wait_for(client, base, run["id"])
+                known.add(run["id"])
+                return
+        sleep(0.3)
+    raise TimeoutError("No monitor run was dispatched")
+
+
+def main():
+    with TestClient(app) as client:
+        signup = client.post("/api/auth/signup", headers=ORIGIN, json={
+            "email": "minio-" + uuid4().hex + "@example.test", "password": "local-fixture-test-phrase",
+            "workspace": "MinIO fixture",
+        })
+        assert signup.status_code == 201, signup.text
+        workspace = signup.json()["workspace"]
+        base = "/api/workspaces/" + workspace
+        os.environ["CUSTOMER_MINIO_SCOPE"] = workspace + ":ledger-demo/" + PREFIX
+        live = client.post(base + "/scans/live", headers=ORIGIN, json=CONFIG)
+        assert live.status_code == 202, live.text
+        report = wait_for(client, base, live.json()["id"])
+        assert not report["coverageIssues"], report["coverageIssues"]
+        assert report["verdict"] == "Retained / Leaked"
+        assert any(not finding["latest"] and finding["path"] == CONFIG["targets"][0] for finding in report["findings"])
+        monitor = client.post(base + "/monitors", headers=ORIGIN,
+                              json={"config": CONFIG, "name": "Local fixture monitor", "schedule_hours": 24})
+        assert monitor.status_code == 201, monitor.text
+        monitor_id = monitor.json()["id"]
+        known = {live.json()["id"]}
+        try:
+            recover.delay()
+            monitor_run(client, base, known)
+            with transaction(workspace) as tx:
+                tx.execute("""UPDATE monitors SET next_run=now(),last_policy=%s
+                              WHERE workspace_id=%s AND id=%s""",
+                           (Jsonb({"earlier.catalog.table": {"properties": {"history.expire.max-snapshot-age-ms":
+                                  "86400000"}}}), workspace, monitor_id))
+            recover.delay()
+            monitor_run(client, base, known)
+            assert any(alert["kind"] == "policy_drift" for alert in client.get(base + "/alerts").json())
+            print("Live MinIO scan observed noncurrent version; scheduled monitor emitted policy drift.")
+        finally:
+            client.delete(base + "/monitors/" + monitor_id, headers=ORIGIN)
+
+
+if __name__ == "__main__":
+    main()

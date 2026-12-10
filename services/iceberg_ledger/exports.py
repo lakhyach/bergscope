@@ -1,0 +1,66 @@
+import io
+from html import escape
+
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+
+
+def html_workpaper(report):
+    payload = report["payload"]
+    summary = payload["summary"]
+    rows = "".join(
+        f"<tr><td>{escape(item['path'])}</td><td>{escape(item['status'])}</td><td>{escape(item['reason'])}</td></tr>"
+        for item in payload["proof"]
+    )
+    findings = "".join(
+        f"<tr><td>{escape(item['path'])}</td><td>{escape(item['version'])}</td>"
+        f"<td>{item['bytes']:,}</td><td>{escape(item['category'])}</td></tr>"
+        for item in payload["findings"]
+    )
+    issues = "".join(f"<li>{escape(value)}</li>" for value in payload["coverageIssues"])
+    return f"""<!doctype html><html lang="en"><meta charset="utf-8"><title>Bergscope Workpaper</title>
+<style>body{{font:16px system-ui;margin:3rem auto;max-width:90rem;padding:0 2rem;color:#142425}}
+th,td{{text-align:left;padding:.5rem;border-bottom:1px solid #abc;overflow-wrap:anywhere}}
+code{{overflow-wrap:anywhere}}h1{{font-size:2.6rem}}</style>
+<h1>Retention &amp; storage workpaper</h1><h2>{escape(payload["verdict"])}</h2>
+<p>Scope: {escape(payload["scope"]["bucket"] + "/" + payload["scope"]["prefix"])}</p>
+<p>Selector: {escape(payload["selector"])} · Provenance: {escape(payload["source"])}</p>
+<p>Captured: {escape(payload["capturedAt"])} · Signed: {escape(report["issuedAt"])}</p>
+<p>Estimated recoverable storage: {summary["wastedBytes"]:,} bytes.
+Estimated monthly storage charge: USD {escape(summary["monthlyUsd"])}.</p>
+<p>Fingerprint: <code>{escape(report["fingerprint"])}</code></p>
+<p>Evidence is bounded by the supplied baseline, declared ownership, and observed object versions.
+Use the JSON envelope to verify the signature or replay the bundle.</p>
+<h3>Coverage issues</h3><ul>{issues or "<li>None reported within declared scope</li>"}</ul>
+<h3>Deletion targets</h3><table><tr><th>Object</th><th>Verdict</th><th>Reason</th></tr>{rows}</table>
+<h3>Storage findings</h3><table><tr><th>Object</th><th>Version</th><th>Bytes</th><th>Class</th></tr>{findings}</table>
+</html>"""
+
+
+def pdf_page(title, lines):
+    output = io.BytesIO()
+    styles = getSampleStyleSheet()
+    styles["Title"].textColor = colors.HexColor("#183c36")
+    story = [Paragraph(escape(title), styles["Title"]), Spacer(1, 14)]
+    for line in lines:
+        story.extend([Paragraph(escape(str(line)), styles["BodyText"]), Spacer(1, 8)])
+    SimpleDocTemplate(output, pagesize=A4, title=title).build(story)
+    return output.getvalue()
+
+
+def pdf_workpaper(report):
+    payload = report["payload"]
+    scope = payload["scope"]
+    summary = payload["summary"]
+    return pdf_page("Bergscope / Executive workpaper", [
+        payload["verdict"], f"Scope: {scope['bucket']}/{scope['prefix']}", f"Selector: {payload['selector']}",
+        f"Provenance: {payload['source']}", f"Captured: {payload['capturedAt']}", f"Signed: {report['issuedAt']}",
+        f"Estimated recoverable bytes: {summary['wastedBytes']:,}",
+        f"Estimated monthly storage charge: USD {summary['monthlyUsd']}",
+        f"Storage findings: {summary['findings']:,} | Deletion targets: {summary['proofTargets']:,}",
+        f"SHA-256: {report['fingerprint']}",
+        "Coverage: " + ("; ".join(payload["coverageIssues"]) or "Declared scope observed"),
+        "Use the signed JSON and original metadata bundle for file-level evidence and repeatable analysis.",
+    ])

@@ -1,0 +1,8 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {"Effect":"Allow","Action":["s3:GetBucketVersioning"],"Resource":["arn:aws:s3:::ledger-demo"]},
+    {"Effect":"Allow","Action":["s3:ListBucket","s3:ListBucketVersions"],"Resource":["arn:aws:s3:::ledger-demo"],"Condition":{"StringLike":{"s3:prefix":["warehouse/events/*"]}}},
+    {"Effect":"Allow","Action":["s3:GetObject","s3:GetObjectVersion"],"Resource":["arn:aws:s3:::ledger-demo/warehouse/events/metadata/*.json","arn:aws:s3:::ledger-demo/warehouse/events/metadata/*.avro"]}
+  ]
+}

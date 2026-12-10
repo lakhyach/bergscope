@@ -1,0 +1,42 @@
+export type ProofStatus = "Verified Purged" | "Retained / Leaked" | "Inconclusive (Permission / Lifecycle Pending)";
+export type Scope = { bucket: string; prefix: string };
+export type Finding = {
+  path: string; version: string; bytes: number; latest: boolean; category: string;
+  eligibleEstimate: boolean; monthlyUsd: string | null;
+};
+export type Edge = { path: string; table: string; snapshot: string; kind: string; via: string; metadata: string };
+export type Report = {
+  fingerprint: string; signature: string; publicKey: string; issuedAt: string;
+  payload: {
+    source: string; scope: Scope; selector: string; verdict: ProofStatus;
+    coverageIssues: string[]; findings: Finding[];
+    proof: { path: string; status: ProofStatus; reason: string }[];
+    lineage: Edge[];
+    summary: { wastedBytes: number; wastedGb: string; monthlyUsd: string; findings: number; reachable: number;
+      objects: number; versions: number; proofTargets: number; unpricedBytes: number };
+  };
+};
+
+export const scenarios = [
+  { id: "polaris", title: "Silent purge", description: "A catalog returns HTTP 204. Delete files survive in S3." },
+  { id: "versioning", title: "Versioning trap", description: "A delete marker hides a recoverable older version." },
+  { id: "clean", title: "Clean deletion", description: "Every targeted file is absent within the observed scope." },
+] as const;
+export type Scenario = typeof scenarios[number]["id"];
+
+export const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+export const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+export const leaf = (uri: string) => uri.split("/").at(-1) ?? uri;
+
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch("/api/" + path, { ...init, cache: "no-store" });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(typeof body.detail === "string" ? body.detail : "Check the input and try again.");
+  }
+  return body as T;
+}
+
+export function jsonPost(value: unknown): RequestInit {
+  return { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(value) };
+}
