@@ -29,6 +29,7 @@ test("public legal pages are linked and optional analytics respects consent", as
   await expect(page.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Terms", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Refunds & cancellation", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Grievance redressal", exact: true })).toBeVisible();
   await expect(page.locator('script[src*="googletagmanager.com/gtag/js"]')).toHaveCount(0);
   if (!measurementId) return;
   await expect(page.getByRole("complementary", { name: "Privacy and analytics settings" })).toBeVisible();
@@ -42,7 +43,7 @@ test("public legal pages are linked and optional analytics respects consent", as
   await page.getByRole("button", { name: "Privacy settings" }).click();
   await page.getByRole("button", { name: "Allow analytics" }).click();
   await expect(page.locator('script[src*="googletagmanager.com/gtag/js"]')).toHaveCount(1);
-  for (const route of ["/privacy", "/terms", "/refund-policy", "/cookies"]) {
+  for (const route of ["/privacy", "/terms", "/refund-policy", "/cookies", "/grievance"]) {
     const response = await page.goto(route);
     expect(response?.ok()).toBeTruthy();
     await expect(page.locator("h1")).toBeVisible();

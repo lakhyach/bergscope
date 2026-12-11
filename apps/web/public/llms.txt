@@ -21,6 +21,7 @@ Bergscope reconciles Iceberg metadata references with observable object-storage 
 - [Terms of service](https://bergscope.com/terms)
 - [Refunds and cancellation](https://bergscope.com/refund-policy)
 - [Cookies and analytics](https://bergscope.com/cookies)
+- [Grievance redressal](https://bergscope.com/grievance)
 
 ## Important limits
 - Public sandbox findings are synthetic, not customer results.

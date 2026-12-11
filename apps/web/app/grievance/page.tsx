@@ -1,0 +1,28 @@
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Grievance redressal",
+  description: "How to contact Bergscope about a service, privacy, billing, or consumer grievance.",
+  alternates: { canonical: "/grievance" },
+};
+
+export default function GrievancePage() {
+  return <article className="shell inner-page trust-content legal-content">
+    <p className="eyebrow">SUPPORT · LAST UPDATED 11 DECEMBER 2026</p>
+    <h1>Grievance redressal</h1>
+    <p className="page-intro">Contact Bergscope about a service issue, privacy request, billing concern, or consumer grievance. This channel is monitored by the independent operator.</p>
+
+    <h2>Grievance officer</h2>
+    <p><strong>Lakhyajit Changmai · Grievance Officer</strong><br />Email: <a href="mailto:hello@bergscope.com">hello@bergscope.com</a><br />Website: <a href="https://bergscope.com">bergscope.com</a></p>
+    <p>Include the email associated with your account, a short description, and any relevant report or invoice reference. Do not include passwords, API keys, payment-card details, cloud credentials, or table-row data. We aim to acknowledge a grievance within 48 hours and provide a resolution or status update within 30 days.</p>
+
+    <h2>What happens next</h2>
+    <ol>
+      <li>We acknowledge receipt and may ask for information needed to identify the account or issue.</li>
+      <li>We review the report, billing, privacy, or service concern and explain the outcome or next steps by email.</li>
+      <li>Where a payment merchant handles the transaction, we may direct you to the merchant shown on your receipt for payment-specific refunds or subscription management.</li>
+    </ol>
+
+    <p>For account deletion or privacy requests, see the <a href="/privacy">Privacy notice</a>. For subscriptions and refunds, see <a href="/refund-policy">Refunds and cancellation</a>. Nothing here limits rights available under applicable law.</p>
+  </article>;
+}

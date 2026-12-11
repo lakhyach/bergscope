@@ -7,7 +7,7 @@ export default function TermsPage() {
     <p className="eyebrow">LEGAL · LAST UPDATED 11 DECEMBER 2026</p>
     <h1>Terms of service</h1>
     <p className="page-intro">These terms govern access to Bergscope, including the public tools, synthetic sandbox, workspace, CLI, and reports. By using the service, you agree to these terms.</p>
-    <p><strong>Provider and contact.</strong> Bergscope is operated by Lakhyajit Changmai in India as an independent software service. For questions about these terms, write to <a href="mailto:hello@bergscope.com">hello@bergscope.com</a>. This public email is the correspondence channel; a street address is not published.</p>
+    <p><strong>Provider and contact.</strong> Bergscope is operated by Lakhyajit Changmai in India as an independent software service. For questions about these terms, write to <a href="mailto:hello@bergscope.com">hello@bergscope.com</a>. For a formal service or consumer grievance, see <a href="/grievance">Grievance redressal</a>.</p>
 
     <h2>What the service does</h2>
     <p>Bergscope analyzes Apache Iceberg metadata and observable object-storage versions to identify possible storage leaks and produce bounded deletion evidence. The public sandbox uses synthetic data. A report is an engineering observation of the scope, permissions, source data, and time stated in that report; it is not a legal opinion, certification, guarantee of complete deletion, or substitute for your own controls and audit.</p>
