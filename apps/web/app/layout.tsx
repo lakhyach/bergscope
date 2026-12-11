@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight, ArrowUpRight, BadgeCheck, Fingerprint, ShieldCheck } from "lucide-react";
 import { SiteNavigation } from "@/components/site-navigation";
 import { BergscopeMark } from "@/components/brand-mark";
+import { AnalyticsConsent } from "@/components/analytics-consent";
 import "./globals.css";
 
 const origin = process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXT_PUBLIC_SITE_URL ?? "https://bergscope.com";
@@ -28,11 +29,11 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return <html lang="en">
     <head>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({ "@context": "https://schema.org", "@type": "WebSite", name: "Bergscope", alternateName: ["Bergscope Iceberg Storage Intelligence"], url: origin }) }} />
-      {measurementId ? <>
-        <script async src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`} />
-        <script dangerouslySetInnerHTML={{ __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config',${JSON.stringify(measurementId)},{anonymize_ip:true});` }} />
-      </> : null}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify([
+        { "@context": "https://schema.org", "@type": "WebSite", name: "Bergscope", alternateName: ["Bergscope Iceberg Storage Intelligence"], url: origin },
+        { "@context": "https://schema.org", "@type": "Organization", name: "Bergscope", url: origin, logo: new URL("/favicon-256.png", origin).href, contactPoint: { "@type": "ContactPoint", email: "hello@bergscope.com", contactType: "customer support" } },
+        { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Bergscope", applicationCategory: "BusinessApplication", operatingSystem: "Web", url: origin, description: "Iceberg storage leak detection and bounded deletion evidence with object-version reconciliation." },
+      ]) }} />
       <link rel="preconnect" href="https://fonts.googleapis.com" />
       <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
     </head>
@@ -58,10 +59,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           </div>
           <nav aria-label="Product links"><strong>Product</strong><Link href="/#architecture">Reference architecture</Link><Link href="/#solutions">Solutions</Link><Link href="/#in-product">In the product</Link><Link href="/#sandbox">Interactive sandbox</Link></nav>
           <nav aria-label="Tools and evidence"><strong>Tools &amp; evidence</strong><Link href="/calculator">Storage cost calculator</Link><Link href="/reports/polaris">Sample audit report</Link><Link href="/verify">Report verifier</Link><Link href="/workspace">Workspace console</Link></nav>
-          <nav aria-label="Trust and company"><strong>Trust</strong><Link href="/trust">Security boundary</Link><Link href="/verify"><Fingerprint size={14}/> Public verification</Link><Link href="/workspace">Connect a workspace <ArrowUpRight size={13}/></Link></nav>
+          <nav aria-label="Trust and company"><strong>Trust &amp; company</strong><Link href="/trust">Security boundary</Link><Link href="/verify"><Fingerprint size={14}/> Public verification</Link><Link href="/workspace">Connect a workspace <ArrowUpRight size={13}/></Link><Link href="/privacy">Privacy</Link><Link href="/cookies">Cookies &amp; analytics</Link><Link href="/terms">Terms</Link><Link href="/refund-policy">Refunds &amp; cancellation</Link><Link href="mailto:hello@bergscope.com">Contact</Link></nav>
         </div>
-        <div className="shell footer-bottom"><span>© {new Date().getFullYear()} Bergscope</span><span>Apache Iceberg is an Apache Software Foundation project. Bergscope is independent.</span><Link href="/#sandbox">Run the sandbox <ArrowRight size={14}/></Link></div>
+        <div className="shell footer-bottom"><span>© {new Date().getFullYear()} Bergscope</span><span>Apache Iceberg is an Apache Software Foundation project. Bergscope is independent.</span><button className="footer-privacy-button" type="button" data-open-analytics-preferences>Privacy settings</button><Link href="/#sandbox">Run the sandbox <ArrowRight size={14}/></Link></div>
       </footer>
+      {measurementId ? <AnalyticsConsent measurementId={measurementId} /> : null}
     </body>
   </html>;
 }

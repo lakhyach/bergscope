@@ -23,6 +23,25 @@ test("sandbox findings, lineage, export and signature verify", async ({ page }) 
   await expect(page.getByRole("heading", { name: "Signature valid" })).toBeVisible();
 });
 
+test("public legal pages are linked and optional analytics respects consent", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Terms", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Refunds & cancellation", exact: true })).toBeVisible();
+  await expect(page.locator('script[src*="googletagmanager.com/gtag/js"]')).toHaveCount(0);
+  await expect(page.getByRole("complementary", { name: "Privacy and analytics settings" })).toBeVisible();
+  await page.getByRole("button", { name: "Reject optional" }).click();
+  await expect(page.locator('script[src*="googletagmanager.com/gtag/js"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "Privacy settings" }).click();
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect(page.locator('script[src*="googletagmanager.com/gtag/js"]')).toHaveCount(1);
+  for (const route of ["/privacy", "/terms", "/refund-policy", "/cookies"]) {
+    const response = await page.goto(route);
+    expect(response?.ok()).toBeTruthy();
+    await expect(page.locator("h1")).toBeVisible();
+  }
+});
+
 test("workspace invitations enforce recipient, role and revocation", async ({ playwright, baseURL }) => {
   const owner = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL! } });
   const member = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL! } });

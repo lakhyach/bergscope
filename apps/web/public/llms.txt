@@ -1,0 +1,25 @@
+# Bergscope
+
+> Bergscope helps data platform teams find Apache Iceberg storage leaks and create bounded, replayable evidence of deletion checks.
+
+Bergscope reconciles Iceberg metadata references with observable object-storage versions. It is designed for storage recovery reviews, deletion evidence, and recurring catalog/storage drift monitoring.
+
+## Public product pages
+- [Product overview](https://bergscope.com/product): product workflows, architecture, solutions, and pricing.
+- [Interactive sandbox](https://bergscope.com/#sandbox): synthetic Iceberg scenarios; no production credentials required.
+- [Storage cost calculator](https://bergscope.com/calculator): estimate possible storage recovery from user-supplied assumptions.
+- [Sample report](https://bergscope.com/reports/polaris): synthetic example report and bounded findings.
+- [Report verifier](https://bergscope.com/verify): verify report integrity and supported signatures.
+- [Security and evidence boundaries](https://bergscope.com/trust): read-only design and observation limits.
+
+## Policies
+- [Privacy notice](https://bergscope.com/privacy)
+- [Terms of service](https://bergscope.com/terms)
+- [Refunds and cancellation](https://bergscope.com/refund-policy)
+- [Cookies and analytics](https://bergscope.com/cookies)
+
+## Important limits
+- Public sandbox findings are synthetic, not customer results.
+- A report only describes the declared scope, permissions, inputs, and observation time; it is not a legal certification or a guarantee of complete deletion.
+- Bergscope is independent and is not affiliated with or endorsed by the Apache Software Foundation.
+- Contact: hello@bergscope.com

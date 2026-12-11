@@ -1,0 +1,39 @@
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Privacy notice", description: "How Bergscope handles account, workspace, Iceberg metadata, and site analytics data.", alternates: { canonical: "/privacy" } };
+
+export default function PrivacyPage() {
+  return <article className="shell inner-page trust-content legal-content">
+    <p className="eyebrow">LEGAL · LAST UPDATED 11 DECEMBER 2026</p>
+    <h1>Privacy notice</h1>
+    <p className="page-intro">This notice explains how Bergscope handles information when you visit bergscope.com, use the Iceberg storage and deletion evidence service, or contact us.</p>
+    <p><strong>Operator and contact.</strong> Bergscope is operated as an independent software service. For privacy questions, access or deletion requests, contact <a href="mailto:hello@bergscope.com">hello@bergscope.com</a>. Please do not send passwords, cloud credentials, or table-row data by email.</p>
+
+    <h2>Information we handle</h2>
+    <ul>
+      <li><strong>Account and workspace data:</strong> email address, password hash or GitHub account identifier, workspace name, roles, invitations, API-key labels and hashed API-key values, sign-in/session records, and account activity.</li>
+      <li><strong>Scan inputs and evidence:</strong> Iceberg metadata, manifests, object keys and version inventories, scan scope and configuration, findings, and generated reports. Object paths and metadata can reveal business-sensitive names. Do not upload table-row contents. The Inspector is designed to read metadata and list versions rather than read Parquet row data, but the permissions you grant and the contents of metadata determine what is observable.</li>
+      <li><strong>Billing records:</strong> plan, subscription status, invoice references, and business/tax details needed for billing. Checkout and payment-card handling are provided by the payment provider shown during checkout; Bergscope does not receive full card numbers.</li>
+      <li><strong>Support and operational data:</strong> messages you send us, service logs, security events, rate-limit events, and basic request/device information needed to operate and protect the service.</li>
+      <li><strong>Optional analytics:</strong> if you choose “Allow analytics,” Google Analytics receives site-use events and identifiers under its own terms. If you reject or have not chosen, the analytics tag is not loaded.</li>
+    </ul>
+
+    <h2>How we use information</h2>
+    <p>We use information to provide scans, workspaces, signed reports, authentication, customer support, billing, service security, reliability, and product improvement. We do not sell personal information or use customer scan content to train general-purpose AI models.</p>
+
+    <h2>Where data goes</h2>
+    <p>Service data is hosted on the Bergscope production infrastructure and database providers configured for the service. Depending on the feature you use, information may also be processed by Google Analytics (only after opt-in), GitHub (if you choose GitHub sign-in), Resend (service email), and the payment merchant/provider displayed at checkout. Customer-controlled AWS or MinIO storage is accessed only for a scan you initiate and within its configured scope. Providers process information under their applicable terms and privacy notices.</p>
+
+    <h2>Retention and deletion</h2>
+    <p>We retain account, workspace, scan, report, and billing records while needed to provide the service, protect its integrity, resolve disputes, and meet legal/accounting obligations. Session credentials expire and API keys are stored as digests so the original key cannot be retrieved. You may request account or data deletion at <a href="mailto:hello@bergscope.com">hello@bergscope.com</a>; we will verify the request and explain any records that must be retained. The product does not currently promise an automatic deletion deadline for every data category.</p>
+
+    <h2>Security and international processing</h2>
+    <p>We use access controls, hashed credentials, scoped workspace authorization, encrypted transport, and read-only cloud-access patterns. No internet service can promise absolute security. Providers may process information in countries other than yours; applicable safeguards and legal rights depend on your location and the provider involved.</p>
+
+    <h2>Your choices and rights</h2>
+    <p>You can reject optional analytics, change that choice through “Privacy settings” in the footer, and contact us to request access, correction, deletion, or other rights available under applicable law. If you are in India, we will handle requests under applicable Indian data-protection law and rules as they become effective. You may also complain to the relevant data-protection authority where applicable.</p>
+
+    <h2>Children and changes</h2>
+    <p>Bergscope is a business service and is not directed to children. We may update this notice as the service or legal requirements change; the date above identifies the current version.</p>
+  </article>;
+}

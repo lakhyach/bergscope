@@ -464,6 +464,22 @@ input[type="checkbox"] { width: 18px; min-height: 18px; accent-color: var(--ds-v
 .trust-content h2 { margin: 33px 0 10px; padding-top: 22px; border-top: 1px solid var(--ds-border); font-size: 1.55rem; }
 .trust-content p, .trust-content li { color: var(--ds-body); }
 .trust-content a { color: var(--ds-violet-deep); text-decoration: underline; text-underline-offset: 3px; }
+.legal-content { max-width: 920px; }
+.legal-content h2 { scroll-margin-top: 110px; }
+.legal-content ul { display: grid; gap: 10px; padding-left: 22px; }
+.legal-content li { line-height: 1.7; }
+.footer-privacy-button { padding: 0; color: var(--ds-muted); background: none; border: 0; cursor: pointer; font: inherit; }
+.footer-privacy-button:hover { color: var(--ds-violet); text-decoration: underline; text-underline-offset: 3px; }
+.consent-panel { position: fixed; z-index: 100; right: 22px; bottom: 20px; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 20px; width: min(720px,calc(100vw - 32px)); padding: 20px 22px; border: 1px solid #ddd4ff; border-radius: 18px; background: rgba(255,255,255,.97); box-shadow: 0 18px 60px rgba(24,16,59,.2); backdrop-filter: blur(16px); }
+.consent-panel strong { color: var(--ds-ink); font: 650 1rem var(--font-heading); }
+.consent-panel p { margin: 6px 0 0; color: var(--ds-body); font-size: .84rem; line-height: 1.55; }
+.consent-panel a { color: var(--ds-violet-deep); text-decoration: underline; text-underline-offset: 2px; }
+.consent-actions { display: flex; gap: 8px; }
+.consent-actions .button { min-height: 42px; padding-inline: 13px; white-space: nowrap; font-size: .78rem; }
+@media (max-width: 720px) {
+  .consent-panel { right: 12px; bottom: 12px; grid-template-columns: 1fr; gap: 12px; padding: 17px; }
+  .consent-actions { justify-content: flex-end; flex-wrap: wrap; }
+}
 
 /* Reference architecture and product chrome tuned to the Datastrato page structure. */
 .product-shot { padding-left: 42px; }
