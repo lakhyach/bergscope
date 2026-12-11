@@ -1000,6 +1000,14 @@ input[type="checkbox"] { width: 18px; min-height: 18px; accent-color: var(--ds-v
 .trust-boundary a { display: inline-flex; align-items: center; gap: 7px; color: #d9ccff; font-size: .82rem; font-weight: 650; white-space: nowrap; }
 .trust-boundary a:hover { color: #fff; }
 
+.about-links {
+  display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 24px; padding: 18px 0 0;
+  border-top: 1px solid var(--ds-border);
+}
+.about-links a { display: inline-flex; align-items: center; gap: 6px; color: var(--ds-violet-deep); font-size: .88rem; font-weight: 620; }
+.about-links a:hover { color: var(--ds-ink); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 700px) { .about-links { display: grid; grid-template-columns: 1fr; gap: 14px; } }
+
 .entry-grid > div { align-self: center; padding: 24px 0; }
 .entry-grid > div .page-intro { max-width: 490px; }
 .entry-grid > .surface { position: relative; overflow: hidden; background: radial-gradient(ellipse at 100% 0%,rgba(101,75,210,.08),transparent 40%),linear-gradient(145deg,#fff,#faf9ff); }
