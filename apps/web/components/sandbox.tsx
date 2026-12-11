@@ -121,6 +121,10 @@ export function Sandbox({ initial = "polaris", listenForTrigger = false, autoRun
     if (!listenForTrigger) return;
     const event = () => { void scan(); };
     window.addEventListener("bergscope-sandbox-run", event);
+    if (window.location.hash === "#sandbox" && window.sessionStorage.getItem("bergscope-run-sandbox") === "1") {
+      window.sessionStorage.removeItem("bergscope-run-sandbox");
+      window.setTimeout(event, 0);
+    }
     return () => window.removeEventListener("bergscope-sandbox-run", event);
   }, [listenForTrigger, scan]);
 

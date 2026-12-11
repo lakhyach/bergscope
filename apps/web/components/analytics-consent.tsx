@@ -29,7 +29,7 @@ function subscribe(callback: () => void) {
   };
 }
 
-export function AnalyticsConsent({ measurementId }: { measurementId: string }) {
+export function AnalyticsConsent({ measurementId }: { measurementId?: string }) {
   const choice = useSyncExternalStore(subscribe, readChoice, () => null);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -44,6 +44,7 @@ export function AnalyticsConsent({ measurementId }: { measurementId: string }) {
   }, []);
 
   useEffect(() => {
+    if (!measurementId) return;
     const gaDisabled = window as unknown as Record<string, unknown>;
     const disableFlag = `ga-disable-${measurementId}`;
     if (choice !== "accepted") {
@@ -78,9 +79,9 @@ export function AnalyticsConsent({ measurementId }: { measurementId: string }) {
   }
 
   return <>
-    {choice === null || settingsOpen ? <aside className="consent-panel" aria-label="Privacy and analytics settings" aria-live="polite">
+    {(Boolean(measurementId) && choice === null) || settingsOpen ? <aside className="consent-panel" aria-label="Privacy and analytics settings" aria-live="polite">
       <div><strong>{settingsOpen ? "Privacy settings" : "Your privacy choices"}</strong>
-        <p>Essential storage keeps sign-in and security working. Optional Google Analytics helps us understand aggregate site use. Analytics stays off unless you allow it. Read the <a href="/cookies">cookies notice</a> and <a href="/privacy">privacy notice</a>.</p>
+        <p>Essential storage keeps sign-in and security working. {measurementId ? "Optional Google Analytics helps us understand aggregate site use. Analytics stays off unless you allow it." : "Google Analytics is not currently configured for this site."} Read the <a href="/cookies">cookies notice</a> and <a href="/privacy">privacy notice</a>.</p>
       </div>
       <div className="consent-actions">
         <button type="button" className="button outline" onClick={() => choose("rejected")}>Reject optional</button>

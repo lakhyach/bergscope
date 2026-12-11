@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Fingerprint, ShieldCheck } from "lucide-react";
+import { ArrowRight, ShieldCheck } from "lucide-react";
 import { SiteNavigation } from "@/components/site-navigation";
 import { BergscopeMark } from "@/components/brand-mark";
 import { AnalyticsConsent } from "@/components/analytics-consent";
+import { SandboxNavAction } from "@/components/sandbox-nav-action";
 import "./globals.css";
 
 const origin = process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXT_PUBLIC_SITE_URL ?? "https://bergscope.com";
@@ -44,7 +45,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <Brand />
           <SiteNavigation />
           <div className="nav-actions">
-            <Link className="nav-action" href="/contact">Contact us <ArrowRight size={14}/></Link>
+            <SandboxNavAction />
           </div>
         </div>
       </header>
@@ -56,13 +57,16 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <p>Storage accountability and deletion evidence for Apache Iceberg.</p>
             <span className="footer-assurance"><ShieldCheck size={14}/> Read-only observation · Replayable reports</span>
           </div>
-          <nav aria-label="Product"><strong>Product</strong><Link href="/product">Platform overview</Link><Link href="/#architecture">Reference architecture</Link><Link href="/#solutions">Solutions</Link><Link href="/#in-product">In the product</Link><Link href="/#sandbox">Interactive sandbox</Link><Link href="/workspace/signup">Create a workspace</Link></nav>
-          <nav aria-label="Resources"><strong>Resources</strong><Link href="/docs">Documentation</Link><Link href="/blog">Field notes</Link><Link href="/events">Events &amp; office hours</Link><Link href="/calculator">Storage cost calculator</Link><Link href="/reports/polaris">Sample audit report</Link><Link href="/verify">Report verifier</Link><a href="https://github.com/lakhyach/bergscope/tree/main/cli" target="_blank" rel="noreferrer">Open-source CLI</a></nav>
-          <nav aria-label="Trust and company"><strong>Trust &amp; company</strong><Link href="/about">About Bergscope</Link><Link href="/trust">Security boundary</Link><Link href="/verify"><Fingerprint size={14}/> Public verification</Link><Link href="/workspace">Connect a workspace</Link><Link href="/privacy">Privacy</Link><Link href="/cookies">Cookies &amp; analytics</Link><Link href="/terms">Terms</Link><Link href="/refund-policy">Refunds &amp; cancellation</Link><Link href="/grievance">Grievance redressal</Link><Link href="/contact">Contact</Link></nav>
+          <nav aria-label="Product"><strong>Product</strong><Link href="/product">Platform overview</Link><a href="https://github.com/lakhyach/bergscope/tree/main/cli" target="_blank" rel="noreferrer">Open-source CLI</a></nav>
+          <nav aria-label="Company"><strong>Company</strong><Link href="/about">About Bergscope</Link><Link href="/trust">Security boundary</Link></nav>
         </div>
-        <div className="shell footer-bottom"><span>© {new Date().getFullYear()} Bergscope</span><span>Apache Iceberg is an Apache Software Foundation project. Bergscope is independent and is not affiliated with the Apache Software Foundation.</span><button className="footer-privacy-button" type="button" data-open-analytics-preferences>Privacy settings</button><Link href="/#sandbox">Run the sandbox <ArrowRight size={14}/></Link></div>
+        <div className="shell footer-bottom">
+          <span>© {new Date().getFullYear()} Bergscope</span>
+          <span className="footer-disclaimer">Apache Iceberg is an Apache Software Foundation project. Bergscope is independent and is not affiliated with the Apache Software Foundation.</span>
+          <div className="footer-utilities"><button className="footer-privacy-button" type="button" data-open-analytics-preferences>Privacy settings</button><Link href="/contact">Contact us <ArrowRight size={14}/></Link></div>
+        </div>
       </footer>
-      {measurementId ? <AnalyticsConsent measurementId={measurementId} /> : null}
+      <AnalyticsConsent measurementId={measurementId} />
     </body>
   </html>;
 }

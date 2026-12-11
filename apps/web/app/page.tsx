@@ -49,7 +49,6 @@ export default function Home({ productPage = false }: { productPage?: boolean })
         <h1>{productPage ? <>Trace every Iceberg file.<br/><em>Prove what remains.</em></> : <>Find hidden storage.<br/> <em>Prove what was deleted.</em></>}</h1>
         <p>{productPage ? "Reconcile catalog metadata with live and retained object versions. Recover eligible storage and produce bounded, replayable deletion evidence." : "Trace orphan files and hidden S3 versions back to Iceberg metadata. Recover storage spend and give auditors signed, replayable evidence."}</p>
         <div className="hero-actions">
-          <SandboxTrigger/>
           <Link className="button solid" href="/workspace/signup">Create a workspace <ArrowRight size={17}/></Link>
           <Link className="button plain" href="/reports/polaris">Explore a sample report <ArrowRight size={17}/></Link>
         </div>
