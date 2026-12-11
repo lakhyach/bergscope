@@ -13,11 +13,12 @@ const items = [
   { href: "/workspace", icon: Boxes, title: "Workspace monitor", detail: "Track scopes and policy drift" },
 ];
 
-export function ProductMenu({ isCurrent = false }: { isCurrent?: boolean }) {
+export function ProductMenu({ isCurrent = false, onNavigate }: { isCurrent?: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const lastPointer = useRef<"mouse" | "touch" | "pen">("mouse");
+  const navigate = () => { setOpen(false); onNavigate?.(); };
 
   useEffect(() => {
     const dismiss = (event: PointerEvent) => {
@@ -49,11 +50,11 @@ export function ProductMenu({ isCurrent = false }: { isCurrent?: boolean }) {
       Product <ChevronDown size={14} aria-hidden="true" />
     </button>
     <div className="nav-dropdown-menu" id="product-menu" aria-label="Product menu" aria-hidden={!open}>
-      <Link className="mega-intro" href="/product#product" aria-label="Explore the Bergscope platform" onClick={() => setOpen(false)}><span className="mega-kicker">BERGSCOPE PLATFORM</span><span className="mega-brand-lockup"><BergscopeMark/><span>Berg<span>scope</span></span></span><h2>Storage certainty, from catalog to evidence.</h2><p>Read-only visibility for Iceberg data teams and their auditors.</p><span className="mega-intro-action">Explore the platform <ArrowRight size={14}/></span></Link>
-      <div className="mega-links">{items.map(({href, icon: Icon, title, detail}) => <Link key={title} href={pathname === "/product" ? href.replace("/#", "/product#") : href} onClick={() => setOpen(false)}><span><Icon size={18}/></span><span><strong>{title}</strong><small>{detail}</small></span><ArrowUpRight className="mega-arrow" size={14}/></Link>)}
-        <div className="mega-wide-tools"><span className="mega-tools-icon"><Calculator size={19}/></span><span className="mega-tools-copy"><strong>Recovery estimates &amp; report verification</strong><small>Estimate recoverable S3 spend or independently check an audit fingerprint.</small></span><span className="mega-tools-actions"><Link href="/calculator" onClick={() => setOpen(false)}>Cost calculator <ArrowUpRight size={13}/></Link><Link href="/verify" onClick={() => setOpen(false)}>Public verifier <ArrowUpRight size={13}/></Link></span></div>
+      <Link className="mega-intro" href="/product#product" aria-label="Explore the Bergscope platform" onClick={navigate}><span className="mega-kicker">BERGSCOPE PLATFORM</span><span className="mega-brand-lockup"><BergscopeMark/><span>Berg<span>scope</span></span></span><h2>Storage certainty, from catalog to evidence.</h2><p>Read-only visibility for Iceberg data teams and their auditors.</p><span className="mega-intro-action">Explore the platform <ArrowRight size={14}/></span></Link>
+      <div className="mega-links">{items.map(({href, icon: Icon, title, detail}) => <Link key={title} href={pathname === "/product" ? href.replace("/#", "/product#") : href} onClick={navigate}><span><Icon size={18}/></span><span><strong>{title}</strong><small>{detail}</small></span><ArrowUpRight className="mega-arrow" size={14}/></Link>)}
+        <div className="mega-wide-tools"><span className="mega-tools-icon"><Calculator size={19}/></span><span className="mega-tools-copy"><strong>Recovery estimates &amp; report verification</strong><small>Estimate recoverable S3 spend or independently check an audit fingerprint.</small></span><span className="mega-tools-actions"><Link href="/calculator" onClick={navigate}>Cost calculator <ArrowUpRight size={13}/></Link><Link href="/verify" onClick={navigate}>Public verifier <ArrowUpRight size={13}/></Link></span></div>
       </div>
-      <div className="mega-footer"><span><ShieldCheck size={15}/> Read-only by design · no row data copied</span><Link className="mega-footer-cta" href="/#sandbox" onClick={() => setOpen(false)}>Try the sandbox <ArrowRight size={13}/></Link></div>
+      <div className="mega-footer"><span><ShieldCheck size={15}/> Read-only by design · no row data copied</span><Link className="mega-footer-cta" href="/#sandbox" onClick={navigate}>Try the sandbox <ArrowRight size={13}/></Link></div>
     </div>
   </div>;
 }
