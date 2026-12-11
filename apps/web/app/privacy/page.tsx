@@ -31,7 +31,7 @@ export default function PrivacyPage() {
     <p>We use access controls, hashed credentials, scoped workspace authorization, encrypted transport, and read-only cloud-access patterns. No internet service can promise absolute security. Providers may process information in countries other than yours; applicable safeguards and legal rights depend on your location and the provider involved.</p>
 
     <h2>Your choices and rights</h2>
-    <p>You can reject optional analytics, change that choice through “Privacy settings” in the footer, and contact us to request access, correction, deletion, or other rights available under applicable law. If you are in India, we will handle requests under applicable Indian data-protection law and rules as they become effective. You may also complain to the relevant data-protection authority where applicable.</p>
+    <p>You can reject optional analytics, change that choice through “Privacy settings” in the footer, and contact us to request access, correction, deletion, or other rights available under applicable law. India’s Digital Personal Data Protection Act, 2023 and its 2025 Rules have a phased commencement schedule. The Government notification schedules the main data-fiduciary provisions for 18 months after 13 November 2025 (13 May 2027), while specified provisions commence earlier. We will apply the provisions that are in force and update this notice as additional provisions take effect. You may also complain to the relevant data-protection authority where applicable.</p>
 
     <h2>Children and changes</h2>
     <p>Bergscope is a business service and is not directed to children. We may update this notice as the service or legal requirements change; the date above identifies the current version.</p>
