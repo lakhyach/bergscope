@@ -27,7 +27,8 @@ export default function DocsPage() {
       <strong>PRODUCT &amp; TOOLS</strong>
       <Link href="/product">Product overview</Link><Link href="/#architecture">Reference architecture</Link><Link href="/#solutions">Solutions</Link><Link href="/calculator">Storage cost calculator</Link><Link href="/reports/polaris">Sample audit report</Link><Link href="/verify">Report verifier</Link><Link href="/workspace">Workspace</Link>
       <strong>LEARN &amp; TRUST</strong>
-      <Link href="/blog">Field notes</Link><Link href="/events">Events &amp; office hours</Link><Link href="/about">About Bergscope</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><Link href="/contact">Contact</Link>
+      <Link href="/blog">Field notes</Link><Link href="/events">Events &amp; office hours</Link><Link href="/about">About Bergscope</Link><Link href="/trust">Security boundary</Link>
+      <Link href="/privacy">Privacy</Link><Link href="/cookies">Cookies &amp; analytics</Link><Link href="/terms">Terms</Link><Link href="/refund-policy">Refunds &amp; cancellation</Link><Link href="/grievance">Grievance redressal</Link><Link href="/contact">Contact</Link>
     </aside>
 
     <main className="docs-main">

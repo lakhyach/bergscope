@@ -26,10 +26,12 @@ test("sandbox findings, lineage, export and signature verify", async ({ page }) 
 test("public legal pages are linked and optional analytics respects consent", async ({ page }) => {
   const measurementId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
   await page.goto("/");
-  await expect(page.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Terms", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Refunds & cancellation", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Grievance redressal", exact: true })).toBeVisible();
+  await page.goto("/docs");
+  const documentationNavigation = page.getByRole("complementary", { name: "Documentation navigation" });
+  for (const label of ["Privacy", "Cookies & analytics", "Terms", "Refunds & cancellation", "Grievance redressal"]) {
+    await expect(documentationNavigation.getByRole("link", { name: label, exact: true })).toBeVisible();
+  }
+  await page.goto("/");
   await expect(page.locator('script[src*="googletagmanager.com/gtag/js"]')).toHaveCount(0);
   if (!measurementId) return;
   await expect(page.getByRole("complementary", { name: "Privacy and analytics settings" })).toBeVisible();
