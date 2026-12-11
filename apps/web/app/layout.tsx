@@ -18,15 +18,17 @@ function Brand() {
 export const metadata: Metadata = {
   metadataBase: new URL(origin),
   alternates: { canonical: "/" },
+  icons: { icon: [{ url: "/favicon.ico", sizes: "any" }, { url: "/favicon-256.png", type: "image/png", sizes: "256x256" }, { url: "/favicon.svg", type: "image/svg+xml" }], apple: [{ url: "/apple-touch-icon.png", type: "image/png", sizes: "180x180" }] },
   title: { default: "Bergscope | Iceberg storage intelligence", template: "%s | Bergscope" },
   description: "Find Iceberg storage leaks and verify deletion with file-level lineage and signed, replayable evidence.",
-  openGraph: { type: "website", url: origin, title: "Bergscope", description: "See what remains in your Iceberg lakehouse. Prove what was deleted." },
+  openGraph: { type: "website", url: origin, siteName: "Bergscope", title: "Bergscope", description: "See what remains in your Iceberg lakehouse. Prove what was deleted." },
   twitter: { card: "summary_large_image", title: "Bergscope", description: "See what remains in your Iceberg lakehouse. Prove what was deleted.", images: ["/og/polaris"] },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return <html lang="en">
     <head>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({ "@context": "https://schema.org", "@type": "WebSite", name: "Bergscope", alternateName: ["Bergscope Iceberg Storage Intelligence"], url: origin }) }} />
       {measurementId ? <>
         <script async src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`} />
         <script dangerouslySetInnerHTML={{ __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config',${JSON.stringify(measurementId)},{anonymize_ip:true});` }} />
