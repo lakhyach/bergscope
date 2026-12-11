@@ -1,5 +1,7 @@
 # Bergscope Inspector CLI
 
+Project: [bergscope.com](https://bergscope.com) · [GitHub](https://github.com/lakhyach/bergscope) · [Sample signed report](https://bergscope.com/reports/polaris) · [Report verifier](https://bergscope.com/verify)
+
 Read-only inspection for Apache Iceberg storage. The CLI follows metadata references, compares the resulting file graph with an S3-compatible object-version inventory, and emits replayable findings. It never reads table-row contents or deletes objects.
 
 ## Try it in seconds

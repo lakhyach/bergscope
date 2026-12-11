@@ -5,7 +5,8 @@ import { SiteNavigation } from "@/components/site-navigation";
 import { BergscopeMark } from "@/components/brand-mark";
 import "./globals.css";
 
-const origin = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+const origin = process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXT_PUBLIC_SITE_URL ?? "https://bergscope.com";
+const measurementId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
 
 function Brand() {
   return <Link className="brand" href="/" aria-label="Bergscope home">
@@ -16,14 +17,20 @@ function Brand() {
 
 export const metadata: Metadata = {
   metadataBase: new URL(origin),
+  alternates: { canonical: "/" },
   title: { default: "Bergscope | Iceberg storage intelligence", template: "%s | Bergscope" },
   description: "Find Iceberg storage leaks and verify deletion with file-level lineage and signed, replayable evidence.",
-  openGraph: { type: "website", title: "Bergscope", description: "See what remains in your Iceberg lakehouse. Prove what was deleted." },
+  openGraph: { type: "website", url: origin, title: "Bergscope", description: "See what remains in your Iceberg lakehouse. Prove what was deleted." },
+  twitter: { card: "summary_large_image", title: "Bergscope", description: "See what remains in your Iceberg lakehouse. Prove what was deleted.", images: ["/og/polaris"] },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return <html lang="en">
     <head>
+      {measurementId ? <>
+        <script async src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`} />
+        <script dangerouslySetInnerHTML={{ __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config',${JSON.stringify(measurementId)},{anonymize_ip:true});` }} />
+      </> : null}
       <link rel="preconnect" href="https://fonts.googleapis.com" />
       <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
     </head>
