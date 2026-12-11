@@ -22,8 +22,8 @@ export const metadata: Metadata = {
   icons: { icon: [{ url: "/favicon.ico", sizes: "any" }, { url: "/favicon-256.png", type: "image/png", sizes: "256x256" }, { url: "/favicon.svg", type: "image/svg+xml" }], apple: [{ url: "/apple-touch-icon.png", type: "image/png", sizes: "180x180" }] },
   title: { default: "Bergscope | Iceberg storage intelligence", template: "%s | Bergscope" },
   description: "Find Iceberg storage leaks and verify deletion with file-level lineage and signed, replayable evidence.",
-  openGraph: { type: "website", url: origin, siteName: "Bergscope", title: "Bergscope", description: "Read-only evidence for Iceberg storage.", images: [{ url: "/og/home-v3", width: 1200, height: 630, alt: "Bergscope — Read-only evidence for Iceberg storage" }] },
-  twitter: { card: "summary_large_image", title: "Bergscope", description: "Read-only evidence for Iceberg storage.", images: ["/og/home-v3"] },
+  openGraph: { type: "website", url: origin, siteName: "Bergscope", title: "Bergscope", description: "Read-only evidence for Iceberg storage.", images: [{ url: "/og/home-v4", width: 1200, height: 630, alt: "Bergscope — Read-only evidence for Iceberg storage" }] },
+  twitter: { card: "summary_large_image", title: "Bergscope", description: "Read-only evidence for Iceberg storage.", images: ["/og/home-v4"] },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
