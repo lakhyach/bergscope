@@ -4,10 +4,10 @@ export const metadata: Metadata = { title: "Terms of service", description: "Ter
 
 export default function TermsPage() {
   return <article className="shell inner-page trust-content legal-content">
-    <p className="eyebrow">LEGAL · LAST UPDATED 11 DECEMBER 2026</p>
+    <p className="eyebrow">LEGAL · LAST UPDATED 12 DECEMBER 2026</p>
     <h1>Terms of service</h1>
     <p className="page-intro">These terms govern access to Bergscope, including the public tools, synthetic sandbox, workspace, CLI, and reports. By using the service, you agree to these terms.</p>
-    <p><strong>Provider and contact.</strong> Bergscope is operated by Lakhyajit Changmai in India as an independent software service. For questions about these terms, write to <a href="mailto:hello@bergscope.com">hello@bergscope.com</a>. For a formal service or consumer grievance, see <a href="/grievance">Grievance redressal</a>.</p>
+    <p><strong>Provider and contact.</strong> Bergscope is operated by Lakhyajit Changmai in India as an independent software service. For questions about these terms, write to <a href="mailto:hello@bergscope.com">hello@bergscope.com</a>. For a formal service or consumer grievance, see <a href="/grievance">Grievance redressal</a>. The legal and payment merchant shown on a Dodo Payments checkout or receipt is Dodo Payments, acting as merchant of record for that transaction; Bergscope remains responsible for operating the service described here.</p>
 
     <h2>What the service does</h2>
     <p>Bergscope analyzes Apache Iceberg metadata and observable object-storage versions to identify possible storage leaks and produce bounded deletion evidence. The public sandbox uses synthetic data. A report is an engineering observation of the scope, permissions, source data, and time stated in that report; it is not a legal opinion, certification, guarantee of complete deletion, or substitute for your own controls and audit.</p>
@@ -19,7 +19,7 @@ export default function TermsPage() {
     <p>You retain rights to data you provide and reports generated from it. You grant Bergscope the limited permission needed to process those materials to provide, secure, and support the service. You are responsible for removing report contents and object paths from copies you share. Reports are signed evidence artifacts; their conclusions remain bounded by the source and permissions recorded in each report.</p>
 
     <h2>Plans, billing, and cancellation</h2>
-    <p>Plan features, limits, price, taxes, billing currency, and renewal interval are shown at checkout. Payment and tax processing are handled by the merchant/provider identified at checkout, which may be Dodo Payments or another enabled provider. A subscription renews according to the checkout terms until canceled. For a merchant-of-record subscription, use the subscription-management link supplied in the payment receipt or contact that merchant; the Bergscope workspace currently offers a self-service billing portal only for supported Stripe subscriptions. Cancellation generally stops future renewals; any remaining access, refunds, or statutory rights are governed by the checkout terms, the <a href="/refund-policy">refund and cancellation policy</a>, and applicable law.</p>
+    <p>Plan features, limits, price, taxes, billing currency, and renewal interval are shown at checkout. Dodo Payments processes the configured Bergscope subscriptions as merchant of record. A subscription renews according to the terms displayed at checkout until canceled. Use the subscription-management link in the Dodo receipt or contact <a href="mailto:hello@bergscope.com">hello@bergscope.com</a> for help locating it. Cancellation generally stops future renewals; any remaining access, refunds, or statutory rights are governed by the checkout terms, the <a href="/refund-policy">refund and cancellation policy</a>, and applicable law.</p>
 
     <h2>Availability and changes</h2>
     <p>The service is evolving. Features may be changed, limited, or discontinued, and no uptime commitment applies unless we separately agree to one in writing. We may suspend access to protect the service, investigate abuse, comply with law, or address a security incident. We will use reasonable efforts to provide notice when practical.</p>

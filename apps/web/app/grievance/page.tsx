@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function GrievancePage() {
   return <article className="shell inner-page trust-content legal-content">
-    <p className="eyebrow">SUPPORT · LAST UPDATED 11 DECEMBER 2026</p>
+    <p className="eyebrow">SUPPORT · LAST UPDATED 12 DECEMBER 2026</p>
     <h1>Grievance redressal</h1>
     <p className="page-intro">Contact Bergscope about a service issue, privacy request, billing concern, or consumer grievance. This channel is monitored by the independent operator.</p>
 
