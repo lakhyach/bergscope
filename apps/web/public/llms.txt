@@ -12,6 +12,10 @@ Bergscope reconciles Iceberg metadata references with observable object-storage 
 - [Report verifier](https://bergscope.com/verify): verify report integrity and supported signatures.
 - [Security and evidence boundaries](https://bergscope.com/trust): read-only design and observation limits.
 
+## Apache Iceberg operations guides
+- [Investigating Iceberg orphan files safely](https://bergscope.com/guides/iceberg-orphan-files): reachability, failed writes, versioned S3 objects, and cleanup guardrails.
+- [Iceberg snapshot retention and storage cleanup](https://bergscope.com/guides/iceberg-snapshot-retention): time travel, rollback, expiration, and noncurrent object versions.
+
 ## Policies
 - [Privacy notice](https://bergscope.com/privacy)
 - [Terms of service](https://bergscope.com/terms)

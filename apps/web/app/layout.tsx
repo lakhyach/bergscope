@@ -22,8 +22,8 @@ export const metadata: Metadata = {
   icons: { icon: [{ url: "/favicon.ico", sizes: "any" }, { url: "/favicon-256.png", type: "image/png", sizes: "256x256" }, { url: "/favicon.svg", type: "image/svg+xml" }], apple: [{ url: "/apple-touch-icon.png", type: "image/png", sizes: "180x180" }] },
   title: { default: "Bergscope | Iceberg storage intelligence", template: "%s | Bergscope" },
   description: "Find Iceberg storage leaks and verify deletion with file-level lineage and signed, replayable evidence.",
-  openGraph: { type: "website", url: origin, siteName: "Bergscope", title: "Bergscope", description: "See what remains in your Iceberg lakehouse. Prove what was deleted." },
-  twitter: { card: "summary_large_image", title: "Bergscope", description: "See what remains in your Iceberg lakehouse. Prove what was deleted.", images: ["/og/polaris"] },
+  openGraph: { type: "website", url: origin, siteName: "Bergscope", title: "Bergscope", description: "See what remains in your Iceberg lakehouse. Prove what was deleted.", images: [{ url: "/og/home", width: 1200, height: 630, alt: "Bergscope — Iceberg storage accountability and evidence" }] },
+  twitter: { card: "summary_large_image", title: "Bergscope", description: "See what remains in your Iceberg lakehouse. Prove what was deleted.", images: ["/og/home"] },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -58,7 +58,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <span className="footer-assurance"><ShieldCheck size={14}/> Read-only observation · Replayable reports</span>
           </div>
           <nav aria-label="Product links"><strong>Product</strong><Link href="/#architecture">Reference architecture</Link><Link href="/#solutions">Solutions</Link><Link href="/#in-product">In the product</Link><Link href="/#sandbox">Interactive sandbox</Link></nav>
-          <nav aria-label="Tools and evidence"><strong>Tools &amp; evidence</strong><Link href="/calculator">Storage cost calculator</Link><Link href="/reports/polaris">Sample audit report</Link><Link href="/verify">Report verifier</Link><Link href="/workspace">Workspace console</Link></nav>
+          <nav aria-label="Tools and evidence"><strong>Tools &amp; evidence</strong><Link href="/calculator">Storage cost calculator</Link><Link href="/reports/polaris">Sample audit report</Link><Link href="/verify">Report verifier</Link><Link href="/workspace">Workspace console</Link><Link href="/guides/iceberg-orphan-files">Iceberg orphan files</Link><Link href="/guides/iceberg-snapshot-retention">Snapshot retention</Link></nav>
           <nav aria-label="Trust and company"><strong>Trust &amp; company</strong><Link href="/trust">Security boundary</Link><Link href="/verify"><Fingerprint size={14}/> Public verification</Link><Link href="/workspace">Connect a workspace <ArrowUpRight size={13}/></Link><Link href="/privacy">Privacy</Link><Link href="/cookies">Cookies &amp; analytics</Link><Link href="/terms">Terms</Link><Link href="/refund-policy">Refunds &amp; cancellation</Link><Link href="mailto:hello@bergscope.com">Contact</Link></nav>
         </div>
         <div className="shell footer-bottom"><span>© {new Date().getFullYear()} Bergscope</span><span>Apache Iceberg is an Apache Software Foundation project. Bergscope is independent.</span><button className="footer-privacy-button" type="button" data-open-analytics-preferences>Privacy settings</button><Link href="/#sandbox">Run the sandbox <ArrowRight size={14}/></Link></div>

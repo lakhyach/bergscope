@@ -121,6 +121,17 @@ export default function Home({ productPage = false }: { productPage?: boolean })
       </div>
     </section>
 
+    <section className="guides-section">
+      <div className="shell">
+        <div className="section-head section-head-single"><div><p className="eyebrow">ICEBERG FIELD NOTES</p><h2>Practical guides for storage and retention reviews.</h2></div></div>
+        <p className="section-note">Start with the metadata rules and cleanup cautions behind a careful Iceberg storage audit.</p>
+        <div className="guide-cards">
+          <Link href="/guides/iceberg-orphan-files"><span>OPERATIONS · ORPHAN FILES</span><h3>How to investigate Apache Iceberg orphan files safely</h3><p>Reachability, failed writes, S3 versions, and cleanup guardrails.</p><ArrowRight size={17}/></Link>
+          <Link href="/guides/iceberg-snapshot-retention"><span>RETENTION · SNAPSHOTS</span><h3>Iceberg snapshot expiration and retained object versions</h3><p>Time travel, rollback, noncurrent bytes, and deletion evidence.</p><ArrowRight size={17}/></Link>
+        </div>
+      </div>
+    </section>
+
     {productPage && <RoadmapSection/>}
 
     <section id="pricing" className="pricing-section">
