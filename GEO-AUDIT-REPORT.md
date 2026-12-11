@@ -13,6 +13,8 @@ Scope: public production website at https://bergscope.com, search console signal
 - A non-destructive live Playwright journey passed for the synthetic sandbox: findings, lineage, signed JSON/HTML/PDF exports, and report verification. No real customer data, payment, or email send was used.
 - The required production app, database, cache, Dodo, email, and GA configuration keys were present in the ignored production environment file. Secret values were not printed. Optional unused providers and customer-supplied MinIO settings remain unset.
 - `/llms.txt` is live, valid Markdown, and links to product, docs, operational guides, policies, sample evidence, and verification. It describes scope limits and the synthetic nature of public examples.
+- The homepage and product pages now use separate brand-only Open Graph images. Both production image routes return 1200×630 PNGs; the homepage preview canvas was visually checked after a rendering fix so the logo and tagline fill the complete image.
+- Commit `ba3baf0` is deployed to the Bergscope web container. The final GitHub Actions run passed Python, lint, typecheck, production build, integration, and full Playwright checks.
 
 ## Content and crawler checks
 
@@ -23,7 +25,7 @@ Scope: public production website at https://bergscope.com, search console signal
 
 ## Next actions
 
-1. Publish the current verified code and policy changes, then recheck the live homepage H1 and privacy/grievance text.
+1. Keep the live site, legal disclosures, and public product claims aligned as product capabilities change.
 2. Keep requesting indexing only for important URLs that remain excluded after Google/Bing recrawl; do not treat URL inspection as a ranking control.
 3. Publish original Iceberg operational material with reproducible examples, clear scope and limitations, author/date metadata, and links to source code/benchmarks.
 4. Monitor GA4 consented traffic and Search Console/Bing query and page reports over time. A single realtime snapshot is not an engagement baseline.
