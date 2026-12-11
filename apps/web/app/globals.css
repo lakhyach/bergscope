@@ -730,6 +730,15 @@ input[type="checkbox"] { width: 18px; min-height: 18px; accent-color: var(--ds-v
   .workspace-rail .page-tabs button { width: auto; flex: 0 0 auto; }
 }
 @media (max-width: 520px) {
+  /* Closed fixed-position mega-menu children can still expand document scroll
+     width on narrow utility pages. Remove the closed menu from layout, then
+     constrain its two-column cards when the menu is opened on mobile. */
+  .nav-dropdown-menu { display: none; }
+  .nav-dropdown.is-open .nav-dropdown-menu { display: grid; }
+  .mega-links { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .mega-wide-tools { min-width: 0; grid-template-columns: 32px minmax(0, 1fr); }
+  .mega-tools-actions { grid-column: 1 / -1; flex-flow: row wrap; }
+  .nav-content .mega-tools-actions a { white-space: normal; }
   .solution-path { grid-template-columns: 1fr; gap: 10px; }
   .solution-diagram-caption { display: none; }
   .solution-path-step { min-height: 70px; }

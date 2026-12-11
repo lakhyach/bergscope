@@ -23,3 +23,5 @@ launch-output/
 showcase-output/
 playwright-report/
 test-results/
+
+apps/web/.next-preflight/

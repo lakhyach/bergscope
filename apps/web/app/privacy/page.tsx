@@ -7,7 +7,7 @@ export default function PrivacyPage() {
     <p className="eyebrow">LEGAL · LAST UPDATED 11 DECEMBER 2026</p>
     <h1>Privacy notice</h1>
     <p className="page-intro">This notice explains how Bergscope handles information when you visit bergscope.com, use the Iceberg storage and deletion evidence service, or contact us.</p>
-    <p><strong>Operator and contact.</strong> Bergscope is operated as an independent software service. For privacy questions, access or deletion requests, contact <a href="mailto:hello@bergscope.com">hello@bergscope.com</a>. Please do not send passwords, cloud credentials, or table-row data by email.</p>
+    <p><strong>Operator and contact.</strong> Bergscope is operated by Lakhyajit Changmai in India as an independent software service. For privacy questions, access or deletion requests, contact <a href="mailto:hello@bergscope.com">hello@bergscope.com</a>. This public email is the correspondence channel; a street address is not published. Please do not send passwords, cloud credentials, or table-row data by email.</p>
 
     <h2>Information we handle</h2>
     <ul>
