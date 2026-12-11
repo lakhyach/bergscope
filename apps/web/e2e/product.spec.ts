@@ -24,12 +24,19 @@ test("sandbox findings, lineage, export and signature verify", async ({ page }) 
 });
 
 test("public legal pages are linked and optional analytics respects consent", async ({ page }) => {
+  const measurementId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Terms", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Refunds & cancellation", exact: true })).toBeVisible();
   await expect(page.locator('script[src*="googletagmanager.com/gtag/js"]')).toHaveCount(0);
+  if (!measurementId) return;
   await expect(page.getByRole("complementary", { name: "Privacy and analytics settings" })).toBeVisible();
+  await page.route("https://www.googletagmanager.com/gtag/js**", route => route.fulfill({
+    status: 200,
+    contentType: "application/javascript",
+    body: "",
+  }));
   await page.getByRole("button", { name: "Reject optional" }).click();
   await expect(page.locator('script[src*="googletagmanager.com/gtag/js"]')).toHaveCount(0);
   await page.getByRole("button", { name: "Privacy settings" }).click();
