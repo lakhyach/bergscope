@@ -11,8 +11,8 @@ export function socialPreview(theme: SocialPreviewProps["theme"]) {
   return new ImageResponse(
     <div
       style={{
-        width: "100%",
-        height: "100%",
+        width: 1200,
+        height: 630,
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
@@ -20,6 +20,7 @@ export function socialPreview(theme: SocialPreviewProps["theme"]) {
         padding: "72px 96px",
         boxSizing: "border-box",
         color: foreground,
+        backgroundColor: dark ? "#15112c" : "#fbfaff",
         background: dark
           ? "radial-gradient(ellipse at 82% 8%, #3e2a78 0%, #211744 40%, #15112c 82%)"
           : "radial-gradient(ellipse at 86% 8%, #ddd2ff 0%, #f4f1ff 34%, #ffffff 82%)",
