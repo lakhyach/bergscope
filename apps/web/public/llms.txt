@@ -6,6 +6,10 @@ Bergscope reconciles Iceberg metadata references with observable object-storage 
 
 ## Public product pages
 - [Product overview](https://bergscope.com/product): product workflows, architecture, solutions, and pricing.
+- [Contact Bergscope](https://bergscope.com/contact): request a product, security, billing, or design-partner conversation.
+- [Documentation](https://bergscope.com/docs): product evidence model, review workflow, exports, and report-verification resources.
+- [Events and office hours](https://bergscope.com/events): request a walkthrough or technical conversation; no public dates are currently scheduled.
+- [Bergscope field notes](https://bergscope.com/blog): practical technical articles for Iceberg storage and retention reviews.
 - [Interactive sandbox](https://bergscope.com/#sandbox): synthetic Iceberg scenarios; no production credentials required.
 - [Storage cost calculator](https://bergscope.com/calculator): estimate possible storage recovery from user-supplied assumptions.
 - [Sample report](https://bergscope.com/reports/polaris): synthetic example report and bounded findings.
@@ -15,6 +19,9 @@ Bergscope reconciles Iceberg metadata references with observable object-storage 
 ## Apache Iceberg operations guides
 - [Investigating Iceberg orphan files safely](https://bergscope.com/guides/iceberg-orphan-files): reachability, failed writes, versioned S3 objects, and cleanup guardrails.
 - [Iceberg snapshot retention and storage cleanup](https://bergscope.com/guides/iceberg-snapshot-retention): time travel, rollback, expiration, and noncurrent object versions.
+- [Investigating Iceberg orphan files without guessing](https://bergscope.com/blog/investigating-iceberg-orphan-files): reachability, object versions, scope, and cleanup review.
+- [Snapshot retention and S3 object versions](https://bergscope.com/blog/snapshot-retention-and-s3-versions): separate table history from physical object retention.
+- [What a replayable workpaper proves](https://bergscope.com/blog/what-a-replayable-workpaper-proves): report fingerprints, signatures, and evidence limits.
 
 ## Policies
 - [Privacy notice](https://bergscope.com/privacy)

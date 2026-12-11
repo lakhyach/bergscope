@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Activity, ArrowRight, BookOpenCheck, Cloud, KeyRound, Layers3, LogOut, Upload } from "lucide-react";
+import { Activity, ArrowRight, BookOpenCheck, Cloud, Github, KeyRound, Layers3, LogOut, ShieldCheck, Upload } from "lucide-react";
 import { api, jsonPost, Report } from "@/lib/report";
 import { ReportView } from "./sandbox";
 
@@ -45,8 +45,8 @@ function Login({ reload }: { reload: () => Promise<void> }) {
   }
 
   return <div className="entry-grid">
-    <div><p className="eyebrow">PRIVATE WORKSPACE</p><h1>{signup ? "Create your workspace." : "Review the lake."}</h1>
-      <p className="page-intro">Upload a metadata-only bundle, connect read-only monitoring, and keep your evidence in one place.</p></div>
+    <div className="entry-visual"><div className="entry-visual-content"><p className="eyebrow"><span className="status-dot"/> PRIVATE WORKSPACE</p><h1>{signup ? "Bring your Iceberg evidence into focus." : "Review the lake."}</h1>
+      <p className="page-intro">Upload a metadata-only bundle, connect read-only monitoring, and keep your evidence in one place.</p><div className="entry-visual-diagram"><span>ICEBERG METADATA</span><i/><span>OBSERVED OBJECTS</span><i/><span>SIGNED WORKPAPER</span></div><small><ShieldCheck size={14}/> Scoped inspection · replayable results</small></div></div>
     <form className="surface form-stack" onSubmit={submit}>
       <h2>{signup ? "Create an account" : "Sign in"}</h2>
       {signup && <label>Workspace name<input name="workspace" minLength={2} maxLength={100} required/></label>}
@@ -57,7 +57,7 @@ function Login({ reload }: { reload: () => Promise<void> }) {
       <button className="button solid" disabled={busy}>{signup ? "Create workspace" : "Sign in"} <ArrowRight size={17}/></button>
       {github && <button type="button" className="button outline-button" onClick={() => {
         window.location.assign(new URL("/api/auth/github", window.location.origin).href);
-      }}>Continue with GitHub</button>}
+      }}><Github size={17} aria-hidden="true"/> Continue with GitHub</button>}
       <button className="button plain compact" type="button" onClick={() => { setSignup(!signup); setError(""); }}>
         {signup ? "Already have an account? Sign in" : "Create a workspace"}</button>
       {error && <p className="errors" role="alert">{error}</p>}

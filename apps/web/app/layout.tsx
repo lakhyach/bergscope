@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, BadgeCheck, Fingerprint, ShieldCheck } from "lucide-react";
+import { ArrowRight, Fingerprint, ShieldCheck } from "lucide-react";
 import { SiteNavigation } from "@/components/site-navigation";
 import { BergscopeMark } from "@/components/brand-mark";
 import { AnalyticsConsent } from "@/components/analytics-consent";
@@ -44,8 +44,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <Brand />
           <SiteNavigation />
           <div className="nav-actions">
-            <Link className="nav-icon-link" href="/verify" aria-label="Verify an audit report" title="Verify a report"><BadgeCheck size={18}/></Link>
-            <Link className="solid nav-action" href="/#sandbox">Run a free scan</Link>
+            <Link className="nav-action" href="/contact">Contact us <ArrowRight size={14}/></Link>
           </div>
         </div>
       </header>
@@ -57,9 +56,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <p>Storage accountability and deletion evidence for Apache Iceberg.</p>
             <span className="footer-assurance"><ShieldCheck size={14}/> Read-only observation · Replayable reports</span>
           </div>
-          <nav aria-label="Product links"><strong>Product</strong><Link href="/#architecture">Reference architecture</Link><Link href="/#solutions">Solutions</Link><Link href="/#in-product">In the product</Link><Link href="/#sandbox">Interactive sandbox</Link></nav>
-          <nav aria-label="Tools and evidence"><strong>Tools &amp; evidence</strong><Link href="/calculator">Storage cost calculator</Link><Link href="/reports/polaris">Sample audit report</Link><Link href="/verify">Report verifier</Link><Link href="/workspace">Workspace console</Link><Link href="/guides/iceberg-orphan-files">Iceberg orphan files</Link><Link href="/guides/iceberg-snapshot-retention">Snapshot retention</Link></nav>
-          <nav aria-label="Trust and company"><strong>Trust &amp; company</strong><Link href="/about">About Bergscope</Link><Link href="/trust">Security boundary</Link><Link href="/verify"><Fingerprint size={14}/> Public verification</Link><Link href="/workspace">Connect a workspace <ArrowUpRight size={13}/></Link><Link href="/grievance">Grievance redressal</Link><Link href="/privacy">Privacy</Link><Link href="/cookies">Cookies &amp; analytics</Link><Link href="/terms">Terms</Link><Link href="/refund-policy">Refunds &amp; cancellation</Link><Link href="mailto:hello@bergscope.com">Contact</Link></nav>
+          <nav aria-label="Trust and company"><strong>Trust &amp; company</strong><Link href="/about">About Bergscope</Link><Link href="/trust">Security boundary</Link><Link href="/verify"><Fingerprint size={14}/> Public verification</Link><Link href="/workspace">Connect a workspace</Link><Link href="/privacy">Privacy</Link><Link href="/cookies">Cookies &amp; analytics</Link><Link href="/terms">Terms</Link><Link href="/refund-policy">Refunds &amp; cancellation</Link><Link href="/grievance">Grievance redressal</Link><Link href="/contact">Contact</Link></nav>
         </div>
         <div className="shell footer-bottom"><span>© {new Date().getFullYear()} Bergscope</span><span>Apache Iceberg is an Apache Software Foundation project. Bergscope is independent.</span><button className="footer-privacy-button" type="button" data-open-analytics-preferences>Privacy settings</button><Link href="/#sandbox">Run the sandbox <ArrowRight size={14}/></Link></div>
       </footer>
