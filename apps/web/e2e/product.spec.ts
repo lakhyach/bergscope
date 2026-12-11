@@ -43,11 +43,33 @@ test("public legal pages are linked and optional analytics respects consent", as
   await page.getByRole("button", { name: "Privacy settings" }).click();
   await page.getByRole("button", { name: "Allow analytics" }).click();
   await expect(page.locator('script[src*="googletagmanager.com/gtag/js"]')).toHaveCount(1);
+  await page.getByRole("button", { name: "Privacy settings" }).click();
+  await expect(page.getByRole("complementary", { name: "Privacy and analytics settings" })).toBeVisible();
+  await page.getByRole("button", { name: "Reject optional" }).click();
+  await expect(page.locator('script[src*="googletagmanager.com/gtag/js"]')).toHaveCount(0);
+  await expect.poll(() => page.evaluate((id) => (window as unknown as Record<string, unknown>)[`ga-disable-${id}`], measurementId)).toBe(true);
   for (const route of ["/privacy", "/terms", "/refund-policy", "/cookies", "/grievance"]) {
     const response = await page.goto(route);
     expect(response?.ok()).toBeTruthy();
     await expect(page.locator("h1")).toBeVisible();
   }
+});
+
+test("contact form sends a scoped support request and confirms success", async ({ page }) => {
+  let submitted: Record<string, unknown> | undefined;
+  await page.route("**/api/contact", async route => {
+    submitted = route.request().postDataJSON() as Record<string, unknown>;
+    await route.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ accepted: true }) });
+  });
+  await page.goto("/contact");
+  await page.getByLabel("How can we help?").selectOption({ label: "Iceberg storage review" });
+  await page.getByLabel("Name", { exact: true }).fill("Taylor Engineer");
+  await page.getByLabel("Work email").fill("taylor@example.com");
+  await page.getByLabel("Company (optional)").fill("Example Data");
+  await page.getByLabel("What are you working through?").fill("We need to review noncurrent versions under a specific Iceberg prefix.");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.getByRole("status")).toContainText("Message sent");
+  expect(submitted).toMatchObject({ topic: "Iceberg storage review", email: "taylor@example.com", website: "" });
 });
 
 test("consented GA4 bootstrap preserves Google Tag command arguments", async ({ page }) => {

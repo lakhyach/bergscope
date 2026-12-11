@@ -216,6 +216,69 @@ class TimestampSubmission(Model):
     response: str = Field(max_length=90_000)
 
 
+class ContactSubmission(Model):
+    name: str = Field(min_length=2, max_length=120)
+    email: str = Field(max_length=254)
+    company: str = Field(default="", max_length=160)
+    topic: Literal["Iceberg storage review", "Design-partner pilot", "Security and evidence boundary",
+                   "Workspace or billing support", "Other product question"]
+    message: str = Field(min_length=12, max_length=3000)
+    website: str = Field(default="", max_length=200)
+
+    @field_validator("name", "company", "message")
+    @classmethod
+    def trim_contact_text(cls, value):
+        return value.strip()
+
+    @field_validator("name")
+    @classmethod
+    def require_contact_name(cls, value):
+        if len(value.strip()) < 2:
+            raise ValueError("Enter your name")
+        return value.strip()
+
+    @field_validator("message")
+    @classmethod
+    def require_useful_contact_message(cls, value):
+        if len(value.strip()) < 12:
+            raise ValueError("Please add a little more detail")
+        return value.strip()
+
+    @field_validator("email")
+    @classmethod
+    def clean_contact_email(cls, value):
+        value = value.strip().lower()
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
+            raise ValueError("Enter a valid email")
+        return value
+
+
+@api.post("/contact", status_code=202)
+def contact(request: Request, data: ContactSubmission):
+    check_origin(request)
+    rate("contact", 5, 3600, request=request)
+    if data.website:
+        return {"accepted": True}
+    api_key = os.environ.get("RESEND_API_KEY")
+    sender = os.environ.get("EMAIL_FROM")
+    if not api_key or not sender:
+        raise HTTPException(503, "The contact form is temporarily unavailable. Email hello@bergscope.com instead.")
+    message = "\n".join((f"Name: {data.name}", f"Work email: {data.email}",
+                          f"Company: {data.company or 'Not provided'}", f"Topic: {data.topic}", "",
+                          data.message))
+    try:
+        response = httpx.post("https://api.resend.com/emails", headers={
+            "Authorization": "Bearer " + api_key,
+            "Content-Type": "application/json",
+        }, json={"from": sender, "to": ["hello@bergscope.com"], "reply_to": data.email,
+                "subject": "Bergscope contact: " + data.topic, "text": message}, timeout=10)
+        response.raise_for_status()
+    except httpx.HTTPError:
+        log.warning("Contact message delivery failed")
+        raise HTTPException(503, "We could not send your message. Please email hello@bergscope.com.") from None
+    return {"accepted": True}
+
+
 @api.post("/verify-timestamp")
 def public_timestamp(data: TimestampSubmission, request: Request):
     rate("timestamp", 30, request=request)

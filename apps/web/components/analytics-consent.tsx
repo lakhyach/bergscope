@@ -12,8 +12,12 @@ declare global {
 }
 
 function readChoice(): "accepted" | "rejected" | null {
-  const value = window.localStorage.getItem(CONSENT_KEY);
-  return value === "accepted" || value === "rejected" ? value : null;
+  try {
+    const value = window.localStorage.getItem(CONSENT_KEY);
+    return value === "accepted" || value === "rejected" ? value : null;
+  } catch {
+    return null;
+  }
 }
 
 function subscribe(callback: () => void) {
@@ -30,17 +34,25 @@ export function AnalyticsConsent({ measurementId }: { measurementId: string }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
-    const openPreferences = () => setSettingsOpen(true);
-    document.querySelectorAll("[data-open-analytics-preferences]").forEach((button) => {
-      button.addEventListener("click", openPreferences);
-    });
-    return () => document.querySelectorAll("[data-open-analytics-preferences]").forEach((button) => {
-      button.removeEventListener("click", openPreferences);
-    });
+    const openPreferences = (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest("[data-open-analytics-preferences]")) {
+        setSettingsOpen(true);
+      }
+    };
+    document.addEventListener("click", openPreferences, true);
+    return () => document.removeEventListener("click", openPreferences, true);
   }, []);
 
   useEffect(() => {
-    if (choice !== "accepted" || document.getElementById("bergscope-gtag")) return;
+    const gaDisabled = window as unknown as Record<string, unknown>;
+    const disableFlag = `ga-disable-${measurementId}`;
+    if (choice !== "accepted") {
+      gaDisabled[disableFlag] = true;
+      document.getElementById("bergscope-gtag")?.remove();
+      return;
+    }
+    gaDisabled[disableFlag] = false;
+    if (document.getElementById("bergscope-gtag")) return;
     window.dataLayer = window.dataLayer || [];
     // Google Tag expects the Arguments objects used by its standard snippet.
     // Pushing a rest-parameter array can leave the queue empty and suppress page_view.
@@ -56,7 +68,11 @@ export function AnalyticsConsent({ measurementId }: { measurementId: string }) {
   }, [choice, measurementId]);
 
   function choose(value: "accepted" | "rejected") {
-    window.localStorage.setItem(CONSENT_KEY, value);
+    try {
+      window.localStorage.setItem(CONSENT_KEY, value);
+    } catch {
+      // The choice still applies for this page view when browser storage is disabled.
+    }
     window.dispatchEvent(new Event("bergscope-analytics-consent"));
     setSettingsOpen(false);
   }
