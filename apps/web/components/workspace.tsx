@@ -23,8 +23,8 @@ type Analytics = { events: { name: string; count: number }[]; timeToValueSeconds
 const value = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 const lines = (form: FormData, key: string) => value(form, key).split(/\r?\n/).filter(Boolean);
 
-function Login({ reload }: { reload: () => Promise<void> }) {
-  const [signup, setSignup] = useState(false);
+function Login({ reload, initialSignup = false }: { reload: () => Promise<void>; initialSignup?: boolean }) {
+  const [signup, setSignup] = useState(initialSignup);
   const [github, setGithub] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -65,7 +65,7 @@ function Login({ reload }: { reload: () => Promise<void> }) {
   </div>;
 }
 
-export function Workspace() {
+export function Workspace({ initialSignup = false }: { initialSignup?: boolean }) {
   const [user, setUser] = useState<Person | null | undefined>(undefined);
   const reload = useCallback(async () => {
     try { setUser(await api<Person>("auth/me")); }
@@ -77,7 +77,7 @@ export function Workspace() {
     return () => { active = false; };
   }, []);
   if (user === undefined) return <p role="status">Loading workspace…</p>;
-  if (!user) return <Login reload={reload}/>;
+  if (!user) return <Login reload={reload} initialSignup={initialSignup}/>;
   return <Account user={user} reload={reload}/>;
 }
 

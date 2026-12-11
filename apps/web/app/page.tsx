@@ -50,6 +50,7 @@ export default function Home({ productPage = false }: { productPage?: boolean })
         <p>{productPage ? "Reconcile catalog metadata with live and retained object versions. Recover eligible storage and produce bounded, replayable deletion evidence." : "Trace orphan files and hidden S3 versions back to Iceberg metadata. Recover storage spend and give auditors signed, replayable evidence."}</p>
         <div className="hero-actions">
           <SandboxTrigger/>
+          <Link className="button solid" href="/workspace/signup">Create a workspace <ArrowRight size={17}/></Link>
           <Link className="button plain" href="/reports/polaris">Explore a sample report <ArrowRight size={17}/></Link>
         </div>
         <div className="hero-proof-grid" aria-label="Bergscope evidence characteristics">

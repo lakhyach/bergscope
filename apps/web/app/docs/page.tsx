@@ -24,6 +24,10 @@ export default function DocsPage() {
       <strong>REFERENCE</strong>
       <a href="#reading-a-result">Reading a result</a><a href="#limits">Scope and limitations</a>
       <Link href="/trust">Security boundary</Link><Link href="/guides/iceberg-orphan-files">Orphan-file guide</Link><Link href="/guides/iceberg-snapshot-retention">Snapshot retention</Link><Link href="/contact">Get help</Link>
+      <strong>PRODUCT &amp; TOOLS</strong>
+      <Link href="/product">Product overview</Link><Link href="/#architecture">Reference architecture</Link><Link href="/#solutions">Solutions</Link><Link href="/calculator">Storage cost calculator</Link><Link href="/reports/polaris">Sample audit report</Link><Link href="/verify">Report verifier</Link><Link href="/workspace">Workspace</Link>
+      <strong>LEARN &amp; TRUST</strong>
+      <Link href="/blog">Field notes</Link><Link href="/events">Events &amp; office hours</Link><Link href="/about">About Bergscope</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><Link href="/contact">Contact</Link>
     </aside>
 
     <main className="docs-main">
