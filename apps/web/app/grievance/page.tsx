@@ -14,7 +14,7 @@ export default function GrievancePage() {
 
     <h2>Grievance officer</h2>
     <p><strong>Lakhyajit Changmai · Grievance Officer</strong><br />Email: <a href="mailto:hello@bergscope.com">hello@bergscope.com</a><br />Website: <a href="https://bergscope.com">bergscope.com</a></p>
-    <p>Include the email associated with your account, a short description, and any relevant report or invoice reference. Do not include passwords, API keys, payment-card details, cloud credentials, or table-row data. We aim to acknowledge a grievance within 48 hours and provide a resolution or status update within 30 days.</p>
+    <p>Include the email associated with your account, a short description, and any relevant report or invoice reference. Do not include passwords, API keys, payment-card details, cloud credentials, or table-row data. We will acknowledge a consumer grievance within 48 hours, provide you with a copy of the complaint as recorded, and redress it within one month of receipt. If we need more information, we will contact you promptly; a request for information does not replace the grievance response.</p>
 
     <h2>What happens next</h2>
     <ol>
