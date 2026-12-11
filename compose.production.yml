@@ -98,7 +98,8 @@ services:
     networks: [private, proxy]
 
 networks:
-  private:
-    internal: true
+  # The API and workers must reach the managed Neon and Upstash services.
+  # Keep this stack isolated by project network, while allowing outbound egress.
+  private: {}
   proxy:
     external: true
