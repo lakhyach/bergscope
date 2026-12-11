@@ -42,6 +42,30 @@ test("public legal pages are linked and optional analytics respects consent", as
   }
 });
 
+test("consented GA4 bootstrap preserves Google Tag command arguments", async ({ page }) => {
+  const measurementId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+  test.skip(!measurementId, "Configure the public GA4 measurement ID to exercise the tag bootstrap.");
+  await page.addInitScript(() => localStorage.setItem("bergscope.analytics-consent.v1", "accepted"));
+  // Keep this test from sending artificial page views to the production property.
+  await page.route("https://www.googletagmanager.com/gtag/js**", route => route.fulfill({
+    status: 200,
+    contentType: "application/javascript",
+    body: "",
+  }));
+  await page.goto("/");
+  const tag = page.locator('script#bergscope-gtag');
+  await expect(tag).toHaveAttribute("src", new RegExp(encodeURIComponent(measurementId!)));
+  const commands = await page.evaluate(() => {
+    const layer = (window as Window & { dataLayer?: unknown[] }).dataLayer ?? [];
+    return layer
+      .filter(entry => Object.prototype.toString.call(entry) === "[object Arguments]")
+      .map(entry => Array.from(entry as unknown as ArrayLike<unknown>, value => value instanceof Date ? "Date" : String(value)));
+  });
+  expect(commands[0]?.[0]).toBe("js");
+  expect(commands[1]?.[0]).toBe("config");
+  expect(commands[1]?.[1]).toBe(measurementId);
+});
+
 test("workspace invitations enforce recipient, role and revocation", async ({ playwright, baseURL }) => {
   const owner = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL! } });
   const member = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL! } });

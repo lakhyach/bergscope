@@ -6,7 +6,7 @@ const CONSENT_KEY = "bergscope.analytics-consent.v1";
 
 declare global {
   interface Window {
-    dataLayer: unknown[][];
+    dataLayer: IArguments[];
     gtag?: (...args: unknown[]) => void;
   }
 }
@@ -42,7 +42,10 @@ export function AnalyticsConsent({ measurementId }: { measurementId: string }) {
   useEffect(() => {
     if (choice !== "accepted" || document.getElementById("bergscope-gtag")) return;
     window.dataLayer = window.dataLayer || [];
-    window.gtag = window.gtag || function gtag(...args: unknown[]) { window.dataLayer.push(args); };
+    // Google Tag expects the Arguments objects used by its standard snippet.
+    // Pushing a rest-parameter array can leave the queue empty and suppress page_view.
+    // eslint-disable-next-line prefer-rest-params -- required by Google's dataLayer bootstrap contract
+    window.gtag = window.gtag || function gtag() { window.dataLayer.push(arguments); };
     window.gtag("js", new Date());
     window.gtag("config", measurementId, { anonymize_ip: true });
     const script = document.createElement("script");
