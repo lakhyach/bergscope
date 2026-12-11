@@ -22,8 +22,8 @@ export const metadata: Metadata = {
   icons: { icon: [{ url: "/favicon.ico", sizes: "any" }, { url: "/favicon-256.png", type: "image/png", sizes: "256x256" }, { url: "/favicon.svg", type: "image/svg+xml" }], apple: [{ url: "/apple-touch-icon.png", type: "image/png", sizes: "180x180" }] },
   title: { default: "Bergscope | Iceberg storage intelligence", template: "%s | Bergscope" },
   description: "Find Iceberg storage leaks and verify deletion with file-level lineage and signed, replayable evidence.",
-  openGraph: { type: "website", url: origin, siteName: "Bergscope", title: "Bergscope", description: "See what remains in your Iceberg lakehouse. Prove what was deleted.", images: [{ url: "/og/home?v=2", width: 1200, height: 630, alt: "Bergscope — Iceberg storage accountability and evidence" }] },
-  twitter: { card: "summary_large_image", title: "Bergscope", description: "See what remains in your Iceberg lakehouse. Prove what was deleted.", images: ["/og/home?v=2"] },
+  openGraph: { type: "website", url: origin, siteName: "Bergscope", title: "Bergscope", description: "See what remains in your Iceberg lakehouse. Prove what was deleted.", images: [{ url: "/og/home-v2", width: 1200, height: 630, alt: "Bergscope — Iceberg storage accountability and evidence" }] },
+  twitter: { card: "summary_large_image", title: "Bergscope", description: "See what remains in your Iceberg lakehouse. Prove what was deleted.", images: ["/og/home-v2"] },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
