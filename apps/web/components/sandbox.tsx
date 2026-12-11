@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Box, ChevronDown, Download, FileCode2, GitBranch, Play, ShieldCheck } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { api, Edge, leaf, number, Report, Scenario, scenarios, usd } from "@/lib/report";
+import { trackAnalyticsEvent } from "@/lib/analytics";
 
 function Metric({ label, value, note }: { label: string; value: string; note: string }) {
   const reduceMotion = useReducedMotion();
@@ -44,7 +45,8 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
     <div className="report-header">
       <span className={"verdict " + verdictClass}><ShieldCheck size={16}/>{payload.verdict}</span>
       <div className="export-actions" aria-label="Report exports">
-        <Download size={15}/><a href={exportBase + "/json"}>JSON</a><a href={exportBase + "/html"}>HTML</a><a href={exportBase + "/pdf"}>PDF</a>
+        <Download size={15}/>{(["json", "html", "pdf"] as const).map(format => <a key={format} href={exportBase + "/" + format}
+          onClick={() => trackAnalyticsEvent("report_export", { format })}>{format.toUpperCase()}</a>)}
       </div>
     </div>
     {payload.coverageIssues.length > 0 && <ul className="errors">{payload.coverageIssues.map((item) => <li key={item}>{item}</li>)}</ul>}
@@ -108,7 +110,9 @@ export function Sandbox({ initial = "polaris", listenForTrigger = false, autoRun
     try {
       const next = await api<Report>("demo/" + scenario);
       setReport(next);
-      setElapsed(performance.now() - start);
+      const durationMs = Math.round(performance.now() - start);
+      setElapsed(durationMs);
+      trackAnalyticsEvent("sandbox_scan_completed", { scenario, duration_ms: durationMs, findings_count: next.payload.findings.length });
     } catch (error) {
       setError(error instanceof Error ? error.message : "Scan failed.");
     } finally {

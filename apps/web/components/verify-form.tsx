@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowRight, ShieldCheck } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { api } from "@/lib/report";
+import { trackAnalyticsEvent } from "@/lib/analytics";
 
 type Result = { valid?: boolean; trustedIssuer?: boolean; registered?: boolean; issuedAt?: string; observedAt?: string | null;
   source?: string; fingerprint?: string };
@@ -24,6 +25,7 @@ export function VerifyForm() {
       const checked = mode === "hash" ? await api<Result>("verify/" + encodeURIComponent(fingerprint.trim().toLowerCase())) :
         await api<Result>("verify", { method: "POST", headers: { "content-type": "application/json" }, body: file });
       setResult(checked);
+      trackAnalyticsEvent("report_verification", { mode, outcome: checked.valid ? "valid" : checked.valid === false ? "invalid" : checked.registered ? "receipt_found" : "not_found" });
       if (mode === "file" && timestamp && checked.valid && checked.fingerprint) {
         if (timestamp.size > 65536) throw new Error("Timestamp responses must be smaller than 64 KiB.");
         const bytes = new Uint8Array(await timestamp.arrayBuffer());

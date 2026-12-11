@@ -98,6 +98,39 @@ test("consented GA4 bootstrap preserves Google Tag command arguments", async ({ 
   expect(commands[1]?.[1]).toBe(measurementId);
 });
 
+test("consented analytics records aggregate sandbox events without report identifiers", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("bergscope.analytics-consent.v1", "accepted"));
+  await page.route("https://www.googletagmanager.com/gtag/js**", route => route.fulfill({
+    status: 200, contentType: "application/javascript", body: "",
+  }));
+  await page.route("**/api/demo/polaris", route => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      fingerprint: "a".repeat(64), signature: "test-signature", publicKey: "test-key", issuedAt: "2026-12-12T00:00:00Z",
+      payload: { source: "demo", scope: { bucket: "synthetic", prefix: "demo/" }, selector: "synthetic",
+        verdict: "Retained / Leaked", coverageIssues: [],
+        findings: [{ path: "demo/object.parquet", version: "v1", bytes: 1024, latest: false,
+          category: "orphan", eligibleEstimate: true, monthlyUsd: "0.01" }], proof: [], lineage: [],
+        summary: { wastedBytes: 1024, wastedGb: "0.00", monthlyUsd: "0.01", findings: 1, reachable: 0,
+          objects: 1, versions: 1, proofTargets: 0, unpricedBytes: 0 } },
+    }),
+  }));
+  await page.goto("/");
+  await page.locator("#sandbox").getByRole("button", { name: "Run scan" }).click();
+  await expect(page.getByText("Retained / Leaked", { exact: true })).toBeVisible();
+  const events = await page.evaluate(() => {
+    const layer = (window as Window & { dataLayer?: IArguments[] }).dataLayer ?? [];
+    return layer.filter(entry => Object.prototype.toString.call(entry) === "[object Arguments]")
+      .map(entry => Array.from(entry, value => value));
+  });
+  const scan = events.find(entry => entry[0] === "event" && entry[1] === "sandbox_scan_completed");
+  expect(scan).toBeDefined();
+  expect(scan?.[2]).toMatchObject({ scenario: "polaris", findings_count: 1 });
+  expect(JSON.stringify(scan)).not.toContain("fingerprint");
+  expect(JSON.stringify(scan)).not.toContain("demo/object.parquet");
+});
+
 test("workspace invitations enforce recipient, role and revocation", async ({ playwright, baseURL }) => {
   const owner = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL! } });
   const member = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL! } });

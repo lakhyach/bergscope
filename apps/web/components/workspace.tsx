@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Activity, ArrowRight, BookOpenCheck, Cloud, Github, KeyRound, Layers3, LogOut, ShieldCheck, Upload } from "lucide-react";
 import { api, jsonPost, Report } from "@/lib/report";
+import { trackAnalyticsEvent } from "@/lib/analytics";
 import { ReportView } from "./sandbox";
 
 type Membership = { id: string; name: string; role: "owner" | "admin" | "member" };
@@ -39,6 +40,7 @@ function Login({ reload, initialSignup = false }: { reload: () => Promise<void>;
       const credentials = { email: value(data, "email"), password: String(data.get("password") ?? "") };
       await api("auth/" + (signup ? "signup" : "login"), jsonPost(signup ?
         { ...credentials, workspace: value(data, "workspace"), website: value(data, "website") } : credentials));
+      if (signup) trackAnalyticsEvent("workspace_signup_completed");
       await reload();
     } catch (error) { setError(error instanceof Error ? error.message : "Unable to sign in."); }
     finally { setBusy(false); }
@@ -350,7 +352,9 @@ function WorkspaceDetail({ current }: { current: Membership }) {
         {billing.providers.length ? <form className="form-stack" onSubmit={event => {
           event.preventDefault(); const data = new FormData(event.currentTarget);
           void perform(async () => { const result = await api<{ url: string }>(root + "billing/checkout",
-            jsonPost({ provider: value(data, "provider"), plan: value(data, "plan") })); window.location.assign(result.url); });
+            jsonPost({ provider: value(data, "provider"), plan: value(data, "plan") }));
+            trackAnalyticsEvent("checkout_started", { provider: value(data, "provider"), plan: value(data, "plan"), transport_type: "beacon" });
+            window.location.assign(result.url); });
         }}><label>Billing provider<select name="provider">{billing.providers.map(provider => <option key={provider}>{provider}</option>)}</select></label>
           <label>Plan<select name="plan"><option value="design_partner">Design Partner</option><option value="platform">Platform</option><option value="enterprise">Enterprise</option></select></label>
           <button className="button solid compact">Open hosted checkout</button></form> : <p className="inline-note">Hosted checkout is available when a provider is configured.</p>}

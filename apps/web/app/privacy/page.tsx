@@ -4,7 +4,7 @@ export const metadata: Metadata = { title: "Privacy notice", description: "How B
 
 export default function PrivacyPage() {
   return <article className="shell inner-page trust-content legal-content">
-    <p className="eyebrow">LEGAL · LAST UPDATED 11 DECEMBER 2026</p>
+    <p className="eyebrow">LEGAL · LAST UPDATED 12 DECEMBER 2026</p>
     <h1>Privacy notice</h1>
     <p className="page-intro">This notice explains how Bergscope handles information when you visit bergscope.com, use the Iceberg storage and deletion evidence service, or contact us.</p>
     <p><strong>Operator and contact.</strong> Bergscope is operated by Lakhyajit Changmai in India as an independent software service. For privacy questions, access or deletion requests, contact <a href="mailto:hello@bergscope.com">hello@bergscope.com</a>. The same address reaches the Grievance Officer; see <a href="/grievance">Grievance redressal</a> for the process and response target. Please do not send passwords, cloud credentials, or table-row data by email.</p>
@@ -15,7 +15,7 @@ export default function PrivacyPage() {
       <li><strong>Scan inputs and evidence:</strong> Iceberg metadata, manifests, object keys and version inventories, scan scope and configuration, findings, and generated reports. Object paths and metadata can reveal business-sensitive names. Do not upload table-row contents. The Inspector is designed to read metadata and list versions rather than read Parquet row data, but the permissions you grant and the contents of metadata determine what is observable.</li>
       <li><strong>Billing records:</strong> plan, subscription status, invoice references, and business/tax details needed for billing. Checkout and payment-card handling are provided by the payment provider shown during checkout; Bergscope does not receive full card numbers.</li>
       <li><strong>Support and operational data:</strong> messages you send us, service logs, security events, rate-limit events, and basic request/device information needed to operate and protect the service. If you submit the contact form, your message and contact details are sent to Resend for delivery to Bergscope’s support inbox.</li>
-      <li><strong>Optional analytics:</strong> if you choose “Allow analytics,” Google Analytics receives site-use events and identifiers under its own terms. If you reject or have not chosen, the analytics tag is not loaded.</li>
+      <li><strong>Optional analytics:</strong> if you choose “Allow analytics,” Google Analytics receives page views and product-usage events, plus technical identifiers under its own terms. Events may include a public sandbox scenario and aggregate scan duration/count, export format, report-verification outcome, successful workspace creation, and checkout plan/provider. We do not include report fingerprints, object paths, email addresses, workspace IDs, or scan inputs in these custom events. If you reject or have not chosen, the analytics tag and these events are not sent.</li>
     </ul>
 
     <h2>How we use information</h2>
