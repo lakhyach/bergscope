@@ -56,7 +56,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           </div>
           <nav aria-label="Product"><strong>Product</strong><Link href="/product">Platform overview</Link><a href="https://github.com/lakhyach/bergscope/tree/main/cli" target="_blank" rel="noreferrer">Open-source CLI</a></nav>
           <nav aria-label="Resources"><strong>Resources</strong><Link href="/docs">Documentation</Link><Link href="/blog">Field notes</Link><Link href="/events">Events and office hours</Link><Link href="/calculator">Storage cost calculator</Link><Link href="/reports/polaris">Sample audit report</Link><Link href="/verify">Report verifier</Link></nav>
-          <nav aria-label="Company"><strong>Company</strong><Link href="/about">About Bergscope</Link><Link href="/trust">Security boundary</Link><Link href="/contact">Contact Bergscope</Link></nav>
+          <nav aria-label="Company"><strong>Company</strong><Link href="/about">About Bergscope</Link><Link href="/trust">Security boundary</Link><Link href="/trust#verification">Public verification</Link><Link href="/workspace">Connect a workspace</Link><Link href="/privacy">Privacy</Link><Link href="/cookies">Cookies &amp; analytics</Link><Link href="/terms">Terms</Link><Link href="/refund-policy">Refunds &amp; cancellation</Link><Link href="/grievance">Grievance redressal</Link><Link href="/contact">Contact</Link></nav>
         </div>
         <div className="shell footer-bottom">
           <span>© {new Date().getFullYear()} Bergscope</span>

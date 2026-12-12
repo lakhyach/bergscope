@@ -27,9 +27,9 @@ test("public legal pages are linked and optional analytics respects consent", as
   const measurementId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
   await page.goto("/");
   await page.goto("/docs");
-  const documentationNavigation = page.getByRole("complementary", { name: "Documentation navigation" });
+  const companyNavigation = page.getByRole("navigation", { name: "Company" });
   for (const label of ["Privacy", "Cookies & analytics", "Terms", "Refunds & cancellation", "Grievance redressal"]) {
-    await expect(documentationNavigation.getByRole("link", { name: label, exact: true })).toBeVisible();
+    await expect(companyNavigation.getByRole("link", { name: label, exact: true })).toBeVisible();
   }
   await page.goto("/");
   await expect(page.locator('script[src*="googletagmanager.com/gtag/js"]')).toHaveCount(0);
