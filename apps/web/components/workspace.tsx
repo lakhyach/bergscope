@@ -25,7 +25,10 @@ type Analytics = { events: { name: string; count: number }[]; timeToValueSeconds
 const value = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 const lines = (form: FormData, key: string) => value(form, key).split(/\r?\n/).filter(Boolean);
 
-function Login({ reload, initialSignup = false }: { reload: () => Promise<void>; initialSignup?: boolean }) {
+type PlanId = "design_partner" | "platform" | "enterprise";
+const planNames: Record<PlanId, string> = { design_partner: "Design Partner", platform: "Platform", enterprise: "Enterprise" };
+
+function Login({ reload, initialSignup = false, initialPlan }: { reload: () => Promise<void>; initialSignup?: boolean; initialPlan?: PlanId }) {
   const [signup, setSignup] = useState(initialSignup);
   const [github, setGithub] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -52,11 +55,13 @@ function Login({ reload, initialSignup = false }: { reload: () => Promise<void>;
       <p className="page-intro">Upload a metadata-only bundle, connect read-only monitoring, and keep your evidence in one place.</p><div className="entry-visual-diagram"><span>ICEBERG METADATA</span><i/><span>OBSERVED OBJECTS</span><i/><span>SIGNED WORKPAPER</span></div><small><ShieldCheck size={14}/> Scoped inspection · replayable results</small></div></div>
     <form className="surface form-stack" onSubmit={submit}>
       <h2>{signup ? "Create an account" : "Sign in"}</h2>
+      {signup && initialPlan && <p className="inline-note">Selected plan: <strong>{planNames[initialPlan]}</strong>. You can review the plan and checkout total before confirming payment.</p>}
       {signup && <label>Workspace name<input name="workspace" minLength={2} maxLength={100} required/></label>}
       <label>Email<input name="email" type="email" autoComplete="email" required/></label>
       <label>Password<input name="password" type="password" minLength={12} maxLength={128}
         autoComplete={signup ? "new-password" : "current-password"} required/></label>
       {signup && <label className="honey" aria-hidden="true">Website<input name="website" tabIndex={-1} autoComplete="off"/></label>}
+      {signup && <label className="check legal-acceptance"><input name="legal_acceptance" type="checkbox" required/> <span>I agree to the <Link href="/terms" target="_blank">Terms</Link> and acknowledge the <Link href="/privacy" target="_blank">Privacy notice</Link>.</span></label>}
       <button className="button solid" disabled={busy}>{signup ? "Create workspace" : "Sign in"} <ArrowRight size={17}/></button>
       {github && <button type="button" className="button outline-button" onClick={() => {
         window.location.assign(new URL("/api/auth/github", window.location.origin).href);
@@ -68,7 +73,7 @@ function Login({ reload, initialSignup = false }: { reload: () => Promise<void>;
   </div>;
 }
 
-export function Workspace({ initialSignup = false }: { initialSignup?: boolean }) {
+export function Workspace({ initialSignup = false, initialPlan }: { initialSignup?: boolean; initialPlan?: PlanId }) {
   const [user, setUser] = useState<Person | null | undefined>(undefined);
   const reload = useCallback(async () => {
     try { setUser(await api<Person>("auth/me")); }
@@ -80,11 +85,11 @@ export function Workspace({ initialSignup = false }: { initialSignup?: boolean }
     return () => { active = false; };
   }, []);
   if (user === undefined) return <p role="status">Loading workspace…</p>;
-  if (!user) return <Login reload={reload} initialSignup={initialSignup}/>;
-  return <Account user={user} reload={reload}/>;
+  if (!user) return <Login reload={reload} initialSignup={initialSignup} initialPlan={initialPlan}/>;
+  return <Account user={user} reload={reload} initialPlan={initialPlan}/>;
 }
 
-function Account({ user, reload }: { user: Person; reload: () => Promise<void> }) {
+function Account({ user, reload, initialPlan }: { user: Person; reload: () => Promise<void>; initialPlan?: PlanId }) {
   const [workspace, setWorkspace] = useState(user.workspaces[0]?.id ?? "");
   const [inviteError, setInviteError] = useState("");
   const current = user.workspaces.find(item => item.id === workspace) ?? user.workspaces[0];
@@ -111,11 +116,11 @@ function Account({ user, reload }: { user: Person; reload: () => Promise<void> }
         {inviteError && <p role="alert" className="errors">{inviteError}</p>}
       </form>
     </details>
-    {current && <WorkspaceDetail key={current.id} current={current}/>}
+    {current && <WorkspaceDetail key={current.id} current={current} initialPlan={initialPlan}/>}
   </>;
 }
 
-function WorkspaceDetail({ current }: { current: Membership }) {
+function WorkspaceDetail({ current, initialPlan }: { current: Membership; initialPlan?: PlanId }) {
   const root = "workspaces/" + current.id + "/";
   const admin = current.role !== "member";
   const owner = current.role === "owner";
@@ -134,7 +139,7 @@ function WorkspaceDetail({ current }: { current: Membership }) {
   const [iam, setIam] = useState("");
   const [createdKey, setCreatedKey] = useState("");
   const [invitation, setInvitation] = useState("");
-  const [tab, setTab] = useState<"runs" | "monitor" | "settings">("runs");
+  const [tab, setTab] = useState<"runs" | "monitor" | "settings">(initialPlan ? "settings" : "runs");
 
   const refresh = useCallback(async () => {
     const [nextRuns, nextMonitors, nextAlerts, nextTeam] = await Promise.all([
@@ -357,7 +362,7 @@ function WorkspaceDetail({ current }: { current: Membership }) {
             trackAnalyticsEvent("checkout_started", { provider: value(data, "provider"), plan: value(data, "plan"), transport_type: "beacon" });
             window.location.assign(result.url); });
         }}><label>Billing provider<select name="provider">{billing.providers.map(provider => <option key={provider}>{provider}</option>)}</select></label>
-          <label>Plan<select name="plan"><option value="design_partner">Design Partner</option><option value="platform">Platform</option><option value="enterprise">Enterprise</option></select></label>
+          <label>Plan<select name="plan" defaultValue={initialPlan ?? "design_partner"}><option value="design_partner">Design Partner</option><option value="platform">Platform</option><option value="enterprise">Enterprise</option></select></label>
           <button className="button solid compact">Open hosted checkout</button></form> : <p className="inline-note">Hosted checkout is available when a provider is configured.</p>}
         {billing.account?.provider === "stripe" && <button className="button outline-button compact" onClick={() =>
           void perform(async () => { const result = await api<{ url: string }>(root + "billing/portal", jsonPost({})); window.location.assign(result.url); })}>Open billing portal</button>}

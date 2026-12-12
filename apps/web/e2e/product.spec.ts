@@ -57,6 +57,24 @@ test("public legal pages are linked and optional analytics respects consent", as
   }
 });
 
+test("pricing preserves the selected tier through workspace creation", async ({ page }) => {
+  await page.route("**/api/auth/me", route => route.fulfill({ status: 401, contentType: "application/json", body: "{}" }));
+  await page.route("**/api/auth/providers", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ github: false }) }));
+  await page.goto("/");
+
+  for (const option of [
+    { link: "Join the design-partner pilot", plan: "Design Partner" },
+    { link: "Open a workspace", plan: "Platform" },
+    { link: "Explore Enterprise", plan: "Enterprise" },
+  ]) {
+    await page.getByRole("link", { name: new RegExp(option.link) }).click();
+    await expect(page).toHaveURL(/\/workspace\/signup\?plan=/);
+    await expect(page.getByText(new RegExp(`Selected plan: ${option.plan}`))).toBeVisible();
+    expect(await page.locator('input[name="legal_acceptance"]').evaluate((input: HTMLInputElement) => input.required && input.validity.valueMissing)).toBeTruthy();
+    await page.goto("/");
+  }
+});
+
 test("contact form sends a scoped support request and confirms success", async ({ page }) => {
   let submitted: Record<string, unknown> | undefined;
   await page.route("**/api/contact", async route => {
@@ -185,6 +203,7 @@ test("workspace offline scan queues, streams and publishes a receipt", async ({ 
   await page.getByLabel("Workspace name").fill("Browser regression");
   await page.getByLabel("Email").fill("test-" + Date.now() + "@example.test");
   await page.getByLabel("Password", { exact: true }).fill("test-password-42-in-local");
+  await page.getByLabel(/I agree to the/).check();
   await page.getByRole("button", { name: "Create workspace", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Browser regression" })).toBeVisible();
   const file = await request.get("/api/demo/clean/bundle");
