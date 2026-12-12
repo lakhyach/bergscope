@@ -50,7 +50,7 @@ export default function Home({ productPage = false }: { productPage?: boolean })
       <div className="hero-copy">
         <div className="eyebrow"><span className="status-dot"/> {productPage ? "ICEBERG STORAGE EVIDENCE PLATFORM" : "ICEBERG STORAGE ACCOUNTABILITY"}</div>
         <h1>{productPage ? <>Trace every Iceberg file.<br/><em>Prove what remains.</em></> : <>Find hidden storage.<br/> <em>Prove what was deleted.</em></>}</h1>
-        <p>{productPage ? "Reconcile catalog metadata with live and retained object versions. Recover eligible storage and produce bounded, replayable deletion evidence." : "Trace orphan files and hidden S3 versions back to Iceberg metadata. Recover storage spend and give auditors signed, replayable evidence."}</p>
+        <p>{productPage ? "Reconcile catalog metadata with live and retained object versions. Identify potential recovery candidates and produce bounded, replayable deletion evidence." : "Trace orphan files and hidden S3 versions back to Iceberg metadata. Estimate potentially recoverable storage spend and give reviewers signed, replayable evidence."}</p>
         <div className="hero-actions">
           <Link className="button solid" href="/workspace/signup">Create a workspace <ArrowRight size={17}/></Link>
           <Link className="button plain" href="/reports/polaris">Explore a sample report <ArrowRight size={17}/></Link>
@@ -78,7 +78,7 @@ export default function Home({ productPage = false }: { productPage?: boolean })
         <div className="architecture-consumers"><article><b>Data platforms</b><small>Iceberg · Spark · Flink</small></article><article><b>FinOps teams</b><small>Storage recovery · cost</small></article><article><b>Security &amp; privacy</b><small>Retention · deletion</small></article><article><b>Auditors</b><small>Evidence · replay</small></article></div>
         <div className="architecture-platform"><span className="architecture-brand-tag">BERGSCOPE</span>
           <article className="architecture-api"><b>Read-only API &amp; Inspector</b><small>Scoped scan · metadata bundle · signed evidence report</small></article>
-          <article className="architecture-highlight"><div><b>Storage &amp; deletion evidence plane</b><span>coming in 3.0</span></div><small>Reachability graph · object version reconciliation · bounded proof</small></article>
+          <article className="architecture-highlight"><div><b>Continuous evidence operations</b><span>planned for 3.0</span></div><small>Cross-catalog drift history · governed review · expanded audit exports</small></article>
           <div className="architecture-engine"><b>Evidence engine</b><small>Apache Iceberg metadata graph and observed storage state</small><div><article><GitBranch/><b>Snapshot graph</b><small>Metadata · manifests · delete files</small></article><article><HardDrive/><b>Version inventory</b><small>Live · noncurrent · delete markers</small></article><article><ShieldCheck/><b>Deletion checks</b><small>Reachability · permission boundary</small></article><article><Fingerprint/><b>Signed workpapers</b><small>Canonical JSON · SHA-256 · replay</small></article></div></div>
         </div>
         <p className="architecture-band-label source-label">SOURCES · REGISTERED IN PLACE, NO ROW DATA COPIED</p>
@@ -102,7 +102,7 @@ export default function Home({ productPage = false }: { productPage?: boolean })
 
     <section id="sandbox" className="lab-section">
       <div className="shell">
-        <div className="section-head section-head-single"><div><p className="eyebrow">TRY IT WITHOUT CLOUD ACCESS</p><h2>Run a real scan on a safe, synthetic lakehouse.</h2></div></div>
+        <div className="section-head section-head-single"><div><p className="eyebrow">TRY IT WITHOUT CLOUD ACCESS</p><h2>Inspect a working analysis on a safe, synthetic lakehouse.</h2></div></div>
         <p className="section-note">Choose a reproduced delete-manifest leak, a versioning retention trap, or a clean deletion. Inspect file lineage and download the signed report.</p>
         <Sandbox listenForTrigger/>
         <p className="sandbox-caption"><LockKeyhole size={14}/> The public sandbox uses synthetic metadata and object versions. No account or cloud credentials required.</p>
