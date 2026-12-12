@@ -157,7 +157,7 @@ test("workspace invitations enforce recipient, role and revocation", async ({ pl
   const memberAddress = "member-" + seed + "@example.test";
   try {
     const user = async (context: typeof owner, email: string) => context.post("/api/auth/signup", {
-      data: { email, password: "local-regression-test-passphrase", workspace: "RBAC test" },
+      data: { email, password: "local-regression-test-passphrase", workspace: "RBAC test", legal_acceptance: true },
     });
     const signedUp = await user(owner, "owner-" + seed + "@example.test");
     expect(signedUp.status()).toBe(201);
@@ -221,7 +221,7 @@ test("workspace offline scan queues, streams and publishes a receipt", async ({ 
   const key = await page.locator("code.wrap").filter({ hasText: "il_" }).last().textContent();
   expect(key).toMatch(/^il_/);
   const other = await request.post("/api/auth/signup", { headers: { Origin: baseURL! }, data: {
-    email: "isolated-" + Date.now() + "@example.test", password: "local-test-password-phrase", workspace: "Isolated workspace" } });
+    email: "isolated-" + Date.now() + "@example.test", password: "local-test-password-phrase", workspace: "Isolated workspace", legal_acceptance: true } });
   expect(other.status()).toBe(201);
   const otherWorkspace = (await other.json()).workspace as string;
   const authorization = { Authorization: "Bearer " + key };

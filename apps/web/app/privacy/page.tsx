@@ -11,7 +11,7 @@ export default function PrivacyPage() {
 
     <h2>Information we handle</h2>
     <ul>
-      <li><strong>Account and workspace data:</strong> email address, password hash or GitHub account identifier, workspace name, roles, invitations, API-key labels and hashed API-key values, sign-in/session records, and account activity.</li>
+      <li><strong>Account and workspace data:</strong> email address, password hash or GitHub account identifier, workspace name, roles, invitations, API-key labels and hashed API-key values, sign-in/session records, account activity, and the Terms/Privacy versions and timestamp recorded when you create an account.</li>
       <li><strong>Scan inputs and evidence:</strong> Iceberg metadata, manifests, object keys and version inventories, scan scope and configuration, findings, and generated reports. Object paths and metadata can reveal business-sensitive names. Do not upload table-row contents. The Inspector is designed to read metadata and list versions rather than read Parquet row data, but the permissions you grant and the contents of metadata determine what is observable.</li>
       <li><strong>Billing records:</strong> plan, subscription status, invoice references, and business/tax details needed for billing. Checkout and payment-card handling are provided by the payment provider shown during checkout; Bergscope does not receive full card numbers.</li>
       <li><strong>Support and operational data:</strong> messages you send us, service logs, security events, rate-limit events, and basic request/device information needed to operate and protect the service. If you submit the contact form, your message and contact details are sent to Resend for delivery to Bergscope’s support inbox.</li>

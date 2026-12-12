@@ -43,7 +43,7 @@ function Login({ reload, initialSignup = false, initialPlan }: { reload: () => P
     try {
       const credentials = { email: value(data, "email"), password: String(data.get("password") ?? "") };
       await api("auth/" + (signup ? "signup" : "login"), jsonPost(signup ?
-        { ...credentials, workspace: value(data, "workspace"), website: value(data, "website") } : credentials));
+        { ...credentials, workspace: value(data, "workspace"), website: value(data, "website"), legal_acceptance: data.get("legal_acceptance") === "on" } : credentials));
       if (signup) trackAnalyticsEvent("workspace_signup_completed");
       await reload();
     } catch (error) { setError(error instanceof Error ? error.message : "Unable to sign in."); }
@@ -64,7 +64,17 @@ function Login({ reload, initialSignup = false, initialPlan }: { reload: () => P
       {signup && <label className="check legal-acceptance"><input name="legal_acceptance" type="checkbox" required/> <span>I agree to the <Link href="/terms" target="_blank">Terms</Link> and acknowledge the <Link href="/privacy" target="_blank">Privacy notice</Link>.</span></label>}
       <button className="button solid" disabled={busy}>{signup ? "Create workspace" : "Sign in"} <ArrowRight size={17}/></button>
       {github && <button type="button" className="button outline-button" onClick={() => {
-        window.location.assign(new URL("/api/auth/github", window.location.origin).href);
+        const acceptance = signup ? document.querySelector<HTMLInputElement>('input[name="legal_acceptance"]') : null;
+        if (signup && !acceptance?.checked) {
+          acceptance?.reportValidity();
+          return;
+        }
+        const oauthUrl = new URL("/api/auth/github", window.location.origin);
+        if (signup) {
+          oauthUrl.searchParams.set("signup", "true");
+          oauthUrl.searchParams.set("legal_acceptance", "true");
+        }
+        window.location.assign(oauthUrl.href);
       }}><Github size={17} aria-hidden="true"/> Continue with GitHub</button>}
       <button className="button plain compact" type="button" onClick={() => { setSignup(!signup); setError(""); }}>
         {signup ? "Already have an account? Sign in" : "Create a workspace"}</button>

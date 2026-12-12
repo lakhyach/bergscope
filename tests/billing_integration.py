@@ -32,7 +32,7 @@ def main():
     with TestClient(app) as client:
         registered = client.post("/api/auth/signup", headers=ORIGIN, json={
             "email": "billing-" + uuid4().hex + "@example.test", "password": "strong-test-passphrase-only",
-            "workspace": "Billing fixture",
+            "workspace": "Billing fixture", "legal_acceptance": True,
         })
         assert registered.status_code == 201, registered.text
         workspace = registered.json()["workspace"]

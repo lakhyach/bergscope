@@ -309,6 +309,11 @@ class Credentials(Model):
 class Signup(Credentials):
     workspace: str = Field(min_length=2, max_length=100)
     website: str = Field(default="", max_length=200)
+    legal_acceptance: Literal[True] = Field(description="Acceptance of the current Terms and acknowledgment of the Privacy notice")
+
+
+TERMS_VERSION = "2026-12-12"
+PRIVACY_VERSION = "2026-12-12"
 
 
 def auth_rate():
@@ -327,6 +332,10 @@ def signup(request: Request, data: Signup):
         with transaction() as tx:
             tx.execute("INSERT INTO users(id,email,password_hash) VALUES (%s,%s,%s)",
                        (user_id, data.email, PASSWORDS.hash(data.password)))
+            tx.execute("INSERT INTO user_legal_acceptances(user_id,terms_version,privacy_version) VALUES (%s,%s,%s)",
+                       (user_id, TERMS_VERSION, PRIVACY_VERSION))
+            tx.execute("INSERT INTO user_legal_acceptances(user_id,terms_version,privacy_version) VALUES (%s,%s,%s)",
+                       (user_id, "2026-12-12", "2026-12-12"))
             workspace = add_workspace(tx, user_id, data.workspace)
             response = JSONResponse({"workspace": str(workspace)}, status_code=201)
             tx.execute("INSERT INTO telemetry(workspace_id,name) VALUES (%s,'workspace_created')", (workspace,))
@@ -356,8 +365,10 @@ def providers():
 
 
 @api.get("/auth/github")
-def github_start():
+def github_start(signup: bool = False, legal_acceptance: bool = False):
     auth_rate()
+    if signup and not legal_acceptance:
+        raise HTTPException(400, "Accept the Terms and acknowledge the Privacy notice before creating an account")
     client = os.environ.get("GITHUB_CLIENT_ID")
     if not client:
         raise HTTPException(503, "GitHub sign-in is unavailable")
@@ -372,6 +383,9 @@ def github_start():
     response = RedirectResponse("https://github.com/login/oauth/authorize?" + query, status_code=303)
     for name, value in (("ledger_oauth_state", state), ("ledger_oauth_verifier", verifier)):
         response.set_cookie(name, value, max_age=600, secure=origin.startswith("https:"),
+                            httponly=True, samesite="lax")
+    if signup and legal_acceptance:
+        response.set_cookie("ledger_oauth_legal", state, max_age=600, secure=origin.startswith("https:"),
                             httponly=True, samesite="lax")
     return response
 
@@ -402,9 +416,13 @@ def github_finish(request: Request, code: str, state: str):
             else:
                 if os.environ.get("REGISTRATION_ENABLED", "true") != "true":
                     raise HTTPException(403, "Registration is unavailable")
+                if request.cookies.get("ledger_oauth_legal") != state:
+                    raise HTTPException(403, "Accept the Terms and acknowledge the Privacy notice before creating an account")
                 identity = uuid4()
                 tx.execute("INSERT INTO users(id,email,github_id) VALUES (%s,%s,%s)",
                            (identity, verified, str(user["id"])))
+                tx.execute("INSERT INTO user_legal_acceptances(user_id,terms_version,privacy_version) VALUES (%s,%s,%s)",
+                           (identity, TERMS_VERSION, PRIVACY_VERSION))
                 workspace = add_workspace(tx, identity, "My workspace")
                 tx.execute("INSERT INTO telemetry(workspace_id,name) VALUES (%s,'workspace_created')", (workspace,))
             response = RedirectResponse(origin + "/workspace", status_code=303)
@@ -413,6 +431,7 @@ def github_finish(request: Request, code: str, state: str):
         raise HTTPException(409, "This email already uses password sign-in") from None
     response.delete_cookie("ledger_oauth_state")
     response.delete_cookie("ledger_oauth_verifier")
+    response.delete_cookie("ledger_oauth_legal")
     return response
 
 

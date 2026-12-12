@@ -48,11 +48,20 @@ def monitor_run(client, base, known):
 
 def main():
     with TestClient(app) as client:
+        email = "minio-" + uuid4().hex + "@example.test"
+        rejected = client.post("/api/auth/signup", headers=ORIGIN, json={
+            "email": email, "password": "local-fixture-test-phrase", "workspace": "MinIO fixture",
+        })
+        assert rejected.status_code == 422, rejected.text
         signup = client.post("/api/auth/signup", headers=ORIGIN, json={
-            "email": "minio-" + uuid4().hex + "@example.test", "password": "local-fixture-test-phrase",
-            "workspace": "MinIO fixture",
+            "email": email, "password": "local-fixture-test-phrase",
+            "workspace": "MinIO fixture", "legal_acceptance": True,
         })
         assert signup.status_code == 201, signup.text
+        with transaction() as tx:
+            acceptance = tx.execute("SELECT terms_version,privacy_version FROM user_legal_acceptances "
+                                     "WHERE user_id=(SELECT id FROM users WHERE email=%s)", (email,)).fetchone()
+        assert acceptance == {"terms_version": "2026-12-12", "privacy_version": "2026-12-12"}, acceptance
         workspace = signup.json()["workspace"]
         base = "/api/workspaces/" + workspace
         os.environ["CUSTOMER_MINIO_SCOPE"] = workspace + ":ledger-demo/" + PREFIX
