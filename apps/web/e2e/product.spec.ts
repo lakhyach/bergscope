@@ -117,7 +117,12 @@ test("consented GA4 bootstrap preserves Google Tag command arguments", async ({ 
 });
 
 test("consented analytics records aggregate sandbox events without report identifiers", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("bergscope.analytics-consent.v1", "accepted"));
+  await page.addInitScript(() => {
+    localStorage.setItem("bergscope.analytics-consent.v1", "accepted");
+    const analyticsWindow = window as Window & { __bergscopeAnalyticsCalls?: unknown[][]; gtag?: (...args: unknown[]) => void };
+    analyticsWindow.__bergscopeAnalyticsCalls = [];
+    analyticsWindow.gtag = (...args) => analyticsWindow.__bergscopeAnalyticsCalls?.push(args);
+  });
   await page.route("https://www.googletagmanager.com/gtag/js**", route => route.fulfill({
     status: 200, contentType: "application/javascript", body: "",
   }));
@@ -138,9 +143,7 @@ test("consented analytics records aggregate sandbox events without report identi
   await page.locator("#sandbox").getByRole("button", { name: "Run scan" }).click();
   await expect(page.getByText("Retained / Leaked", { exact: true })).toBeVisible();
   const events = await page.evaluate(() => {
-    const layer = (window as Window & { dataLayer?: IArguments[] }).dataLayer ?? [];
-    return layer.filter(entry => Object.prototype.toString.call(entry) === "[object Arguments]")
-      .map(entry => Array.from(entry, value => value));
+    return (window as Window & { __bergscopeAnalyticsCalls?: unknown[][] }).__bergscopeAnalyticsCalls ?? [];
   });
   const scan = events.find(entry => entry[0] === "event" && entry[1] === "sandbox_scan_completed");
   expect(scan).toBeDefined();
