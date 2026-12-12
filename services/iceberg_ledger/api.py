@@ -334,8 +334,6 @@ def signup(request: Request, data: Signup):
                        (user_id, data.email, PASSWORDS.hash(data.password)))
             tx.execute("INSERT INTO user_legal_acceptances(user_id,terms_version,privacy_version) VALUES (%s,%s,%s)",
                        (user_id, TERMS_VERSION, PRIVACY_VERSION))
-            tx.execute("INSERT INTO user_legal_acceptances(user_id,terms_version,privacy_version) VALUES (%s,%s,%s)",
-                       (user_id, "2026-12-12", "2026-12-12"))
             workspace = add_workspace(tx, user_id, data.workspace)
             response = JSONResponse({"workspace": str(workspace)}, status_code=201)
             tx.execute("INSERT INTO telemetry(workspace_id,name) VALUES (%s,'workspace_created')", (workspace,))
