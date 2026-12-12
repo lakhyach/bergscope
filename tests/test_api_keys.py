@@ -5,10 +5,9 @@ from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
+from iceberg_ledger import access, api
 from pydantic import ValidationError
 from starlette.requests import Request
-
-from iceberg_ledger import access, api
 
 
 def bearer_request(key: str) -> Request:
