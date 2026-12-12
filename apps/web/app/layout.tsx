@@ -58,7 +58,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <span className="footer-assurance"><ShieldCheck size={14}/> Read-only observation · Replayable reports</span>
           </div>
           <nav aria-label="Product"><strong>Product</strong><Link href="/product">Platform overview</Link><a href="https://github.com/lakhyach/bergscope/tree/main/cli" target="_blank" rel="noreferrer">Open-source CLI</a></nav>
-          <nav aria-label="Company"><strong>Company</strong><Link href="/about">About Bergscope</Link><Link href="/trust">Security boundary</Link></nav>
+          <nav aria-label="Resources"><strong>Resources</strong><Link href="/docs">Documentation</Link><Link href="/blog">Field notes</Link><Link href="/events">Events and office hours</Link><Link href="/calculator">Storage cost calculator</Link><Link href="/reports/polaris">Sample audit report</Link><Link href="/verify">Report verifier</Link></nav>
+          <nav aria-label="Company"><strong>Company</strong><Link href="/about">About Bergscope</Link><Link href="/trust">Security boundary</Link><Link href="/contact">Contact Bergscope</Link></nav>
         </div>
         <div className="shell footer-bottom">
           <span>© {new Date().getFullYear()} Bergscope</span>
