@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, BookOpen, Boxes, CheckCircle2, CloudOff, Download, FileCheck2, Fingerprint, HardDrive, LockKeyhole, Upload } from "lucide-react";
+import { ArrowRight, BookOpen, Boxes, CheckCircle2, ChevronDown, CloudOff, Download, FileCheck2, Fingerprint, HardDrive, LockKeyhole, Upload } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "Documentation",
@@ -19,27 +19,26 @@ const chapters = [
 export default function DocsPage() {
   return <div className="docs-layout">
     <aside className="docs-sidebar" aria-label="Documentation navigation">
-      <Link className="docs-version" href="/docs"><BookOpen size={16}/> Bergscope docs <span>Current</span></Link>
-      <strong>GETTING STARTED</strong>
-      <a href="#evidence-model">Evidence model</a><a href="#storage-review">Storage review</a><a href="#inspection">Inspection workflow</a><a href="#workpapers">Workpapers</a><a href="#chapter-api-integration">API integration</a>
-      <strong>REFERENCE</strong>
-      <a href="#reading-a-result">Reading a result</a><a href="#limits">Scope and limitations</a>
-      <Link href="/trust">Security boundary</Link><Link href="/guides/iceberg-orphan-files">Orphan-file guide</Link><Link href="/guides/iceberg-snapshot-retention">Snapshot retention</Link><Link href="/contact">Get help</Link>
-      <strong>PRODUCT &amp; TOOLS</strong>
-      <Link href="/product">Product overview</Link><Link href="/#architecture">Reference architecture</Link><Link href="/#solutions">Solutions</Link><Link href="/calculator">Storage cost calculator</Link><Link href="/reports/polaris">Sample audit report</Link><Link href="/verify">Report verifier</Link><Link href="/workspace">Workspace</Link>
-      <strong>LEARN &amp; TRUST</strong>
-      <Link href="/blog">Field notes</Link><Link href="/events">Events &amp; office hours</Link><Link href="/about">About Bergscope</Link><Link href="/trust">Security boundary</Link>
-      <Link href="/privacy">Privacy</Link><Link href="/cookies">Cookies &amp; analytics</Link><Link href="/terms">Terms</Link><Link href="/refund-policy">Refunds &amp; cancellation</Link><Link href="/grievance">Grievance redressal</Link><Link href="/contact">Contact</Link>
+      <label className="docs-version-label" htmlFor="docs-version">Version</label>
+      <div className="docs-version-wrap"><select id="docs-version" aria-label="Documentation version" defaultValue="current"><option value="current">1.0 (current)</option></select><ChevronDown size={15} aria-hidden="true"/></div>
+      <nav className="docs-nav-groups" aria-label="Documentation chapters">
+        <details open><summary>Introduction</summary><div className="docs-nav-nested"><a href="#overview">Bergscope overview</a><a href="#evidence-model">Evidence model</a></div></details>
+        <details><summary>Inspect Iceberg evidence</summary><div className="docs-nav-nested"><a href="#chapter-evidence-model">Metadata and object state</a><a href="#chapter-storage-review">Storage and retention</a><a href="#reading-a-result">Read a finding</a></div></details>
+        <details><summary>Run a review</summary><div className="docs-nav-nested"><a href="#chapter-inspection">Inspection workflow</a><a href="#offline-bundles">Offline bundles</a><a href="#live-scans">Live read-only scans</a><a href="#chapter-api-integration">API integration</a></div></details>
+        <details><summary>Reports and verification</summary><div className="docs-nav-nested"><a href="#chapter-workpapers">Export a workpaper</a><a href="#verify-reports">Verify a report</a><a href="#limits">Scope and limitations</a></div></details>
+        <details><summary>Guides and security</summary><div className="docs-nav-nested"><Link href="/guides/iceberg-orphan-files">Investigate orphan files</Link><Link href="/guides/iceberg-snapshot-retention">Snapshot retention</Link><Link href="/trust">Security boundary</Link><Link href="/contact">Get help</Link></div></details>
+      </nav>
+      <div className="docs-sidebar-links"><strong>Explore Bergscope</strong><Link href="/product">Product overview</Link><Link href="/calculator">Storage cost calculator</Link><Link href="/reports/polaris">Sample workpaper</Link><Link href="/verify">Report verifier</Link><Link href="/blog">Field notes</Link><Link href="/events">Events and office hours</Link></div>
     </aside>
 
     <main className="docs-main">
-      <div className="docs-breadcrumb">Documentation <span>›</span> Overview</div>
+      <div className="docs-breadcrumb"><Link href="/docs">Documentation</Link><span>›</span>Introduction</div>
       <p className="eyebrow"><BookOpen size={15}/> BERGSCOPE DOCUMENTATION</p>
-      <h1>Start with the evidence boundary.</h1>
+      <h1 id="overview">Start with the evidence boundary.</h1>
       <p className="docs-lede">Bergscope follows declared Iceberg references and compares them with object versions observed in a selected storage scope. The result is a reviewable workpaper that describes its inputs, coverage, findings, and limits.</p>
       <div className="docs-callout"><LockKeyhole size={17}/><p><strong>Read-only by design.</strong> The Inspector reads metadata and lists object state within the permissions and prefix you configure. It does not delete storage objects or copy table-row contents into a workpaper.</p></div>
 
-      <section className="docs-card-grid" aria-label="Documentation chapters">{chapters.map(({id,n,icon:Icon,title,text})=><a className="docs-card" id={id} href={`#chapter-${id}`} key={id}>
+      <section className="docs-card-grid" aria-label="Documentation chapters">{chapters.map(({id,n,icon:Icon,title,text})=><a className="docs-card" href={`#chapter-${id}`} key={id}>
         <div className="docs-card-heading"><span>{n}</span><Icon size={20}/></div><h2>{title}</h2><p>{text}</p><span className="docs-card-link">Read this chapter <ArrowRight size={14}/></span>
       </a>)}</section>
 
@@ -63,8 +62,8 @@ export default function DocsPage() {
         <p className="eyebrow">03 · INSPECTION WORKFLOW</p><h2>Start with synthetic data, then choose a scoped path.</h2>
         <div className="docs-paths">
           <article><CloudOff size={19}/><h3>Try the public sandbox</h3><p>Run the included synthetic cases to see how retained versions, clean deletion, and inconclusive coverage are presented. Sandbox results contain sample data, not a scan of your account.</p><Link href="/#sandbox">Open the sandbox <ArrowRight size={14}/></Link></article>
-          <article><Download size={19}/><h3>Upload an offline bundle</h3><p>Prepare a supported metadata-only ZIP with the files required by the Inspector. Upload only material you are authorized to share; object paths and metadata may be sensitive even when row data is absent.</p><Link href="/workspace">Open workspace <ArrowRight size={14}/></Link></article>
-          <article><CheckCircle2 size={19}/><h3>Configure a live read-only scope</h3><p>Use a dedicated least-privilege identity and a literal bucket prefix. Review the generated scope and permission requirements with your storage owner before starting a scan.</p><Link href="/trust">Review the security boundary <ArrowRight size={14}/></Link></article>
+          <article id="offline-bundles"><Download size={19}/><h3>Upload an offline bundle</h3><p>Prepare a supported metadata-only ZIP with the files required by the Inspector. Upload only material you are authorized to share; object paths and metadata may be sensitive even when row data is absent.</p><Link href="/workspace">Open workspace <ArrowRight size={14}/></Link></article>
+          <article id="live-scans"><CheckCircle2 size={19}/><h3>Configure a live read-only scope</h3><p>Live cloud scans are configured in an authenticated workspace. Use a dedicated least-privilege identity and a literal bucket prefix; confirm the scope and permissions with your storage owner first.</p><Link href="/trust">Review the security boundary <ArrowRight size={14}/></Link></article>
         </div>
       </section>
 
@@ -72,6 +71,7 @@ export default function DocsPage() {
         <p className="eyebrow">04 · EXPORT AND VERIFY</p><h2>Preserve the report and check what it proves.</h2>
         <p>Completed reports can be exported as canonical JSON, human-readable HTML, or PDF. The JSON envelope includes a report fingerprint and signature. Use the public verifier to check the signature against Bergscope’s published verification key and confirm whether the artifact has changed since signing.</p>
         <ol><li>Keep the original JSON artifact when independent verification matters.</li><li>Open <Link href="/verify">Report verifier</Link> and provide the file or fingerprint.</li><li>Confirm the validity result, key identity, and report scope before relying on the workpaper.</li></ol>
+        <h3 id="verify-reports">What verification establishes</h3>
         <p>A valid signature establishes integrity and issuer-key consistency. It does not independently prove the source inventory was complete, the scan had every permission, or that an operational deletion is safe.</p>
       </section>
 
@@ -86,8 +86,10 @@ export default function DocsPage() {
         <p className="eyebrow">05 · API INTEGRATION</p><h2>Connect a server-side workflow with a workspace API key.</h2>
         <p>Workspace administrators can create and revoke bearer API keys in <strong>Workspace → Settings → API keys</strong>. New keys expire after a selected 30, 90, or 365 days (90 days by default); the workspace shows each key’s expiry and most recent use. The raw key is shown once; Bergscope stores only its digest. Keys are scoped to one workspace and use the same plan allowances as workspace scans. Keys created before expiration controls were added remain non-expiring until revoked.</p>
         <div className="docs-callout"><LockKeyhole size={17}/><p><strong>Keep API keys on your server.</strong> Do not embed them in browser JavaScript, mobile apps, public repositories, or support messages. Use HTTPS and revoke a key immediately if it may have been exposed.</p></div>
+        <h3>Authentication and permissions</h3>
+        <p>Send the key in the <code>Authorization: Bearer</code> header. A key grants member-level read access within its own workspace. It can submit an offline bundle and read scans, monitors, and alerts. Live cloud scans and workspace administration remain session-only and require an administrator. Keys do not have custom scopes yet.</p>
         <h3>Submit an offline metadata bundle</h3>
-        <p>Send the ZIP bytes directly to the API. The upload is queued and returns a run ID with HTTP 202; poll the run endpoint until it completes, then fetch or export its report.</p>
+        <p>Build a supported Inspector ZIP with the <Link href="https://github.com/lakhyach/bergscope/tree/main/cli" target="_blank" rel="noreferrer">Bergscope CLI</Link>, then send its bytes directly to the API. The upload is queued and returns HTTP 202 with a run ID. Poll the run endpoint until it completes, then fetch or export its report. Compressed uploads are limited to 32 MiB; expanded bundle content is also bounded, and your plan’s table allowance applies.</p>
         <pre><code>{`curl --fail-with-body \\
   -H "Authorization: Bearer $BERGSCOPE_API_KEY" \\
   -H "Content-Type: application/zip" \\
@@ -102,6 +104,13 @@ curl -H "Authorization: Bearer $BERGSCOPE_API_KEY" \\
 
 curl -L -H "Authorization: Bearer $BERGSCOPE_API_KEY" \\
   https://bergscope.com/api/workspaces/$WORKSPACE_ID/scans/$RUN_ID/export/json`}</code></pre>
+        <div className="docs-endpoint-table" role="region" aria-label="Workspace API endpoints" tabIndex={0}><table><thead><tr><th>Method</th><th>Endpoint</th><th>Purpose</th></tr></thead><tbody>
+          <tr><td><code>POST</code></td><td><code>/api/workspaces/{"{workspace}"}/scans/bundle</code></td><td>Queue an offline ZIP bundle</td></tr>
+          <tr><td><code>GET</code></td><td><code>/api/workspaces/{"{workspace}"}/scans</code></td><td>List the latest 100 runs</td></tr>
+          <tr><td><code>GET</code></td><td><code>/api/workspaces/{"{workspace}"}/scans/{"{run}"}</code></td><td>Read run status and report</td></tr>
+          <tr><td><code>GET</code></td><td><code>/api/workspaces/{"{workspace}"}/scans/{"{run}"}/export/{"{json|html|pdf}"}</code></td><td>Download a completed report</td></tr>
+          <tr><td><code>GET</code></td><td><code>/api/workspaces/{"{workspace}"}/monitors</code> · <code>/alerts</code></td><td>Read monitor and alert state</td></tr>
+        </tbody></table></div>
         <p>Keys can also read workspace monitors and alerts. Creating or revoking keys, inviting/removing members, starting live cloud scans, changing monitors, and managing billing require an authenticated workspace administrator session. Current keys have workspace-level read and offline-bundle permissions; they do not yet support custom scopes or per-key usage counts. Do not use them as interactive browser credentials. For routine rotation, create and verify a replacement key before revoking the old one.</p>
         <p>For command-line capture and local verification workflows, see the <a href="https://github.com/lakhyach/bergscope/tree/main/cli" target="_blank" rel="noreferrer">open-source Bergscope CLI</a>. Contact <Link href="/contact">Bergscope</Link> if an integration needs an endpoint or permission not listed here.</p>
       </section>
@@ -113,6 +122,6 @@ curl -L -H "Authorization: Bearer $BERGSCOPE_API_KEY" \\
       </section>
     </main>
 
-    <aside className="docs-toc" aria-label="On this page"><strong>ON THIS PAGE</strong><a href="#evidence-model">Evidence model</a><a href="#storage-review">Storage and retention</a><a href="#inspection">Inspection workflow</a><a href="#workpapers">Signed workpapers</a><a href="#chapter-api-integration">API integration</a><a href="#reading-a-result">Reading a result</a><a href="#limits">Scope and limitations</a></aside>
+    <aside className="docs-toc" aria-label="On this page"><strong>ON THIS PAGE</strong><a href="#overview">Overview</a><a href="#chapter-evidence-model">Evidence model</a><a href="#chapter-storage-review">Storage and retention</a><a href="#chapter-inspection">Inspection workflow</a><a href="#chapter-workpapers">Signed workpapers</a><a href="#chapter-api-integration">API integration</a><a href="#reading-a-result">Reading a result</a><a href="#limits">Scope and limitations</a></aside>
   </div>;
 }
