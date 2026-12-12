@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
+import type { Metadata } from "next";
 import { siApacheavro, siApachespark, siApacheflink, siMinio } from "simple-icons";
 import {
   ArrowRight, ArrowUpRight, Boxes, Braces, Database,
@@ -9,6 +10,8 @@ import {
 import { Sandbox, SandboxTrigger } from "@/components/sandbox";
 import { Solutions } from "@/components/solutions";
 import { BergscopeMark } from "@/components/brand-mark";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 function ProductShot({ src, alt, className = "", active = "findings" }: { src: string; alt: string; className?: string; active?: "findings" | "lineage" | "deletion" }) {
   const rail = [

@@ -9,7 +9,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const slug = (await params).scenario;
   const example = scenarios.find(item => item.id === slug);
   return { title: (example?.title ?? "Sample") + " audit workpaper",
-    description: example?.description, openGraph: { images: ["/og/" + slug] } };
+    description: example?.description, alternates: { canonical: "/reports/" + slug }, openGraph: { images: ["/og/" + slug] } };
 }
 
 export default async function Page({ params }: Props) {

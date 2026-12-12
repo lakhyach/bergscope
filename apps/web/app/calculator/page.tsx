@@ -3,7 +3,8 @@ import { Calculator as CalculatorIcon, ShieldCheck } from "lucide-react";
 import { Calculator } from "@/components/calculator";
 
 export const metadata: Metadata = { title: "Iceberg orphan and S3 storage leak calculator",
-  description: "Estimate monthly S3 storage costs from orphaned Iceberg files and noncurrent object versions." };
+  description: "Estimate monthly S3 storage costs from orphaned Iceberg files and noncurrent object versions.",
+  alternates: { canonical: "/calculator" } };
 export default function Page() {
   return <section className="shell inner-page utility-page utility-calculator">
     <header className="utility-heading">

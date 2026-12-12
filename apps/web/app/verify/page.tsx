@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { BadgeCheck, Fingerprint } from "lucide-react";
 import { VerifyForm } from "@/components/verify-form";
-export const metadata: Metadata = { title: "Verify an audit report" };
+export const metadata: Metadata = { title: "Verify an audit report", description: "Check a Bergscope workpaper’s signature and fingerprint or look up a published receipt without exposing report contents.", alternates: { canonical: "/verify" } };
 export default function Page() {
   return <section className="shell inner-page utility-page utility-verifier">
     <header className="utility-heading">

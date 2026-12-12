@@ -13,11 +13,10 @@ const measurementId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
 
 export const metadata: Metadata = {
   metadataBase: new URL(origin),
-  alternates: { canonical: "/" },
   icons: { icon: [{ url: "/favicon.svg?v=2", type: "image/svg+xml", sizes: "any" }], apple: [{ url: "/apple-touch-icon.png", type: "image/png", sizes: "180x180" }] },
   title: { default: "Iceberg Storage Accountability & Deletion Evidence | Bergscope", template: "%s | Bergscope" },
   description: "Find Iceberg storage leaks and verify deletion with file-level lineage and signed, replayable evidence.",
-  openGraph: { type: "website", url: origin, siteName: "Bergscope", title: "Bergscope", description: "Read-only evidence for Iceberg storage.", images: [{ url: "/og/home-v4", width: 1200, height: 630, alt: "Bergscope — Read-only evidence for Iceberg storage" }] },
+  openGraph: { type: "website", siteName: "Bergscope", title: "Bergscope", description: "Read-only evidence for Iceberg storage.", images: [{ url: "/og/home-v4", width: 1200, height: 630, alt: "Bergscope — Read-only evidence for Iceberg storage" }] },
   twitter: { card: "summary_large_image", title: "Bergscope", description: "Read-only evidence for Iceberg storage.", images: ["/og/home-v4"] },
 };
 

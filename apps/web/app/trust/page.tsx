@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight, Database, Eye, Fingerprint, KeyRound, ShieldCheck } from "lucide-react";
 
-export const metadata: Metadata = { title: "Security and evidence boundaries" };
+export const metadata: Metadata = { title: "Security and evidence boundaries", description: "Review Bergscope’s read-only acquisition model, access boundaries, report signing, and limits on what an Iceberg storage inspection can establish.", alternates: { canonical: "/trust" } };
 
 const controls = [
   { icon: Database, title: "Read-only acquisition", body: "The Inspector reads Iceberg metadata and lists object versions within a declared bucket prefix. It does not request row-file reads or write and delete permissions." },
