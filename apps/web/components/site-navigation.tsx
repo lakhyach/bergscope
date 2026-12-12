@@ -21,7 +21,11 @@ export function SiteNavigation() {
       onClick={() => setMobileOpen(open => !open)}
     >{mobileOpen ? <X size={19} aria-hidden="true" /> : <Menu size={19} aria-hidden="true" />}</button>
     <nav id="primary-navigation" className={`primary-nav${mobileOpen ? " is-mobile-open" : ""}`} aria-label="Main navigation">
-      <Link href="/" className={active === "home" ? "is-active" : undefined} aria-current={active === "home" ? "page" : undefined} onClick={() => setMobileOpen(false)}>Home</Link>
+      <Link href="/" className={active === "home" ? "is-active" : undefined} aria-current={active === "home" ? "page" : undefined} onClick={event => {
+        setMobileOpen(false);
+        if (pathname === "/") event.preventDefault();
+        requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: "instant" })));
+      }}>Home</Link>
       <ProductMenu isCurrent={active === "product"} onNavigate={() => setMobileOpen(false)} />
       <Link href="/blog" className={active === "blog" ? "is-active" : undefined} aria-current={active === "blog" ? "page" : undefined} onClick={() => setMobileOpen(false)}>Blog</Link>
       <Link href="/events" className={active === "events" ? "is-active" : undefined} aria-current={active === "events" ? "page" : undefined} onClick={() => setMobileOpen(false)}>Events</Link>

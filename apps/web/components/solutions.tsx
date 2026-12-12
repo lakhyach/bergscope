@@ -37,27 +37,39 @@ const solutions = [
 
 export function Solutions() {
   const [active, setActive] = useState(0);
+  const [direction, setDirection] = useState(1);
   const reduceMotion = useReducedMotion();
-  const move = (delta: number) => setActive(current => (current + delta + solutions.length) % solutions.length);
+  const move = (delta: number) => {
+    setDirection(delta);
+    setActive(current => (current + delta + solutions.length) % solutions.length);
+  };
+  const select = (index: number) => {
+    if (index === active) return;
+    setDirection(index > active ? 1 : -1);
+    setActive(index);
+  };
   const solution = solutions[active];
   const Icon = solution.icon;
   return <div className="solutions-explorer">
     <div className="solutions-tabs" role="tablist" aria-label="Bergscope solutions">
-      {solutions.map((item, index) => <button key={item.id} id={`solution-tab-${item.id}`} type="button" role="tab" aria-selected={active === index} aria-controls="solution-panel" tabIndex={active === index ? 0 : -1} onClick={() => setActive(index)} onKeyDown={event => {
+      {solutions.map((item, index) => <button key={item.id} id={`solution-tab-${item.id}`} type="button" role="tab" aria-selected={active === index} aria-controls="solution-panel" tabIndex={active === index ? 0 : -1} onKeyDown={event => {
         if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
           event.preventDefault();
           const next = (index + (event.key === "ArrowRight" ? 1 : -1) + solutions.length) % solutions.length;
-          setActive(next);
+          select(next);
           document.getElementById(`solution-tab-${solutions[next].id}`)?.focus();
         }
-      }}><span>{String(index + 1).padStart(2, "0")}</span>{item.tab}</button>)}
+      }} onClick={() => select(index)}><span>{String(index + 1).padStart(2, "0")}</span>{item.tab}</button>)}
     </div>
     <AnimatePresence mode="wait" initial={false}>
-    <motion.div className="solutions-panel" id="solution-panel" role="tabpanel" aria-labelledby={`solution-tab-${solution.id}`} key={solution.id}
-      initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -5 }}
-      transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.2, 0.75, 0.25, 1] }}>
+    <motion.div className="solutions-panel" id="solution-panel" role="tabpanel" aria-labelledby={`solution-tab-${solution.id}`} key={solution.id} custom={direction}
+      variants={{
+        enter: (navigationDirection: number) => reduceMotion ? { opacity: 0 } : { opacity: 0, x: navigationDirection * 30 },
+        center: { opacity: 1, x: 0 },
+        exit: (navigationDirection: number) => reduceMotion ? { opacity: 0 } : { opacity: 0, x: navigationDirection * -22 },
+      }}
+      initial="enter" animate="center" exit="exit"
+      transition={{ duration: reduceMotion ? 0.12 : 0.34, ease: [0.22, 0.72, 0.22, 1] }}>
       <div className="solutions-panel-copy"><p className="solution-index">{solution.label}</p><h3>{solution.title}</h3><p>{solution.description}</p>
         <ul>{solution.points.map(point => <li key={point}><ShieldCheck aria-hidden="true"/>{point}</li>)}</ul>
         <Link href={solution.href}>{solution.link}<ArrowRight size={16}/></Link>
