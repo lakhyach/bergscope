@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
+import { siAlgolia } from "simple-icons";
 
 type SearchHit = { title: string; url: string; description: string };
 
@@ -26,10 +28,13 @@ const algolia = {
 const hasAlgolia = Boolean(algolia.appId && algolia.apiKey && algolia.index);
 
 export function SiteSearch() {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [hits, setHits] = useState<SearchHit[]>(pages.slice(0, 5));
+  const [hits, setHits] = useState<SearchHit[]>([]);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
 
@@ -59,9 +64,12 @@ export function SiteSearch() {
   }, [open]);
 
   useEffect(() => {
-    if (!query.trim() || !hasAlgolia) return;
+    if (!query.trim() || !hasAlgolia) {
+      return;
+    }
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
+      setLoading(true);
       try {
           const endpoint = `https://${algolia.appId}-dsn.algolia.net/1/indexes/${encodeURIComponent(algolia.index!)}/query`;
           const response = await fetch(endpoint, {
@@ -83,25 +91,42 @@ export function SiteSearch() {
           setHits([]);
           setError(cause instanceof Error ? cause.message : "Search is temporarily unavailable.");
         }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
       }
     }, 140);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [query]);
 
   const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const localHits = terms.length ? pages.filter(page => terms.every(term => `${page.title} ${page.description}`.toLocaleLowerCase().includes(term))).slice(0, 8) : pages.slice(0, 5);
-  const visibleHits = hasAlgolia ? (query.trim() ? hits : pages.slice(0, 5)) : localHits;
+  const localHits = terms.length ? pages.filter(page => terms.every(term => `${page.title} ${page.description}`.toLocaleLowerCase().includes(term))).slice(0, 8) : [];
+  const visibleHits = hasAlgolia ? hits : localHits;
+  const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "ArrowDown" && visibleHits.length) {
+      event.preventDefault();
+      setActiveIndex(index => (index + 1) % visibleHits.length);
+    } else if (event.key === "ArrowUp" && visibleHits.length) {
+      event.preventDefault();
+      setActiveIndex(index => (index - 1 + visibleHits.length) % visibleHits.length);
+    } else if (event.key === "Enter" && visibleHits[activeIndex]) {
+      event.preventDefault();
+      setOpen(false);
+      router.push(visibleHits[activeIndex].url);
+    }
+  };
+  const emptyMessage = query.trim() ? `No results for “${query}”.` : "No recent searches";
 
   return <>
     <button ref={trigger} className="nav-icon-link nav-search-trigger" type="button" aria-label="Search the site" title="Search (Ctrl+K)" onClick={() => setOpen(true)}><Search size={19} aria-hidden="true"/></button>
     {open && <div className="site-search-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setOpen(false); }}>
       <section className="site-search-dialog" role="dialog" aria-modal="true" aria-label="Search Bergscope">
-        <div className="site-search-field"><Search size={20} aria-hidden="true"/><input ref={input} type="search" placeholder="Search Bergscope" aria-label="Search Bergscope" value={query} onChange={event => { setQuery(event.target.value); setHits([]); setError(""); }} /><button type="button" aria-label="Close search" onClick={() => setOpen(false)}><X size={18}/></button></div>
+        <div className="site-search-field"><Search size={20} aria-hidden="true"/><input ref={input} type="search" placeholder="Search docs" aria-label="Search Bergscope" role="combobox" aria-expanded={visibleHits.length > 0} aria-controls="site-search-results" aria-activedescendant={visibleHits[activeIndex] ? `site-search-result-${activeIndex}` : undefined} value={query} onKeyDown={onInputKeyDown} onChange={event => { const nextQuery = event.target.value; setQuery(nextQuery); setHits([]); setError(""); setActiveIndex(0); setLoading(Boolean(nextQuery.trim() && hasAlgolia)); }} /><button type="button" aria-label="Close search" onClick={() => setOpen(false)}><X size={18}/></button></div>
         <div className="site-search-results" aria-live="polite">
-          {error ? <p role="status">{error}</p> : visibleHits.length ? visibleHits.map(hit => <Link key={hit.url + hit.title} href={hit.url} onClick={() => setOpen(false)}><strong>{hit.title}</strong><span>{hit.description}</span></Link>) : <p>No results for “{query}”.</p>}
+          {error ? <p role="status">{error}</p> : loading ? <p role="status">Searching…</p> : visibleHits.length ? visibleHits.map((hit, index) => <Link id={`site-search-result-${index}`} key={hit.url + hit.title} className={activeIndex === index ? "search-result-active" : ""} href={hit.url} onMouseEnter={() => setActiveIndex(index)} onClick={() => setOpen(false)}><strong>{hit.title}</strong><span>{hit.description}</span></Link>) : <p>{emptyMessage}</p>}
         </div>
-        <div className="site-search-foot"><span><kbd>Esc</kbd> to close</span>{hasAlgolia && <span className="algolia-credit">Search by <strong>Algolia</strong></span>}</div>
+        <div className="site-search-foot"><div className="search-shortcuts"><span><kbd>↵</kbd> to select</span><span><kbd>↓</kbd><kbd>↑</kbd> to navigate</span><span><kbd>esc</kbd> to close</span></div>{hasAlgolia && <span className="algolia-credit">Search by <svg viewBox="0 0 24 24" aria-hidden="true"><path d={siAlgolia.path}/></svg><strong>algolia</strong></span>}</div>
       </section>
     </div>}
   </>;
 }
+
