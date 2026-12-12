@@ -77,6 +77,15 @@ test("pricing preserves the selected tier through workspace creation", async ({ 
 
 test("contact form sends a scoped support request and confirms success", async ({ page }) => {
   let submitted: Record<string, unknown> | undefined;
+  await page.addInitScript(() => {
+    localStorage.setItem("bergscope.analytics-consent.v1", "accepted");
+    const analyticsWindow = window as Window & { __bergscopeAnalyticsCalls?: unknown[][]; gtag?: (...args: unknown[]) => void };
+    analyticsWindow.__bergscopeAnalyticsCalls = [];
+    analyticsWindow.gtag = (...args) => analyticsWindow.__bergscopeAnalyticsCalls?.push(args);
+  });
+  await page.route("https://www.googletagmanager.com/gtag/js**", route => route.fulfill({
+    status: 200, contentType: "application/javascript", body: "",
+  }));
   await page.route("**/api/contact", async route => {
     submitted = route.request().postDataJSON() as Record<string, unknown>;
     await route.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ accepted: true }) });
@@ -90,6 +99,10 @@ test("contact form sends a scoped support request and confirms success", async (
   await page.getByRole("button", { name: "Send message" }).click();
   await expect(page.getByRole("status")).toContainText("Message sent");
   expect(submitted).toMatchObject({ topic: "Iceberg storage review", email: "taylor@example.com", website: "" });
+  const lead = await page.evaluate(() => (window as Window & { __bergscopeAnalyticsCalls?: unknown[][] })
+    .__bergscopeAnalyticsCalls?.find(entry => entry[0] === "event" && entry[1] === "generate_lead"));
+  expect(lead?.[2]).toEqual({ topic: "Iceberg storage review" });
+  expect(JSON.stringify(lead)).not.toContain("taylor@example.com");
 });
 
 test("consented GA4 bootstrap preserves Google Tag command arguments", async ({ page }) => {

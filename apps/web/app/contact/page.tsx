@@ -3,6 +3,7 @@
 import { ArrowRight, CheckCircle2, LoaderCircle, Mail, ShieldCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { api, jsonPost } from "@/lib/report";
+import { trackAnalyticsEvent } from "@/lib/analytics";
 
 export default function ContactPage() {
   const [sent, setSent] = useState(false);
@@ -19,6 +20,7 @@ export default function ContactPage() {
         name: data.get("name"), email: data.get("email"), company: data.get("company"),
         topic: data.get("topic"), message: data.get("message"), website: data.get("website"),
       }));
+      trackAnalyticsEvent("generate_lead", { topic: String(data.get("topic") ?? "other") });
       setSent(true);
       form.reset();
     } catch (cause) {
