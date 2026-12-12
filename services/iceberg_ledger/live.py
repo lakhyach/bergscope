@@ -4,7 +4,7 @@ from typing import Literal
 import boto3
 from pydantic import Field
 
-from .bundle import Root, Selection
+from .bundle import MAX_TABLES, Root, Selection
 from .connectors import CLIENT_CONFIG, capture_bundle, glue_roots, s3_client
 from .model import AnalysisOptions, Model, Scope
 
@@ -15,7 +15,7 @@ class CaptureConfig(Model):
     role_arn: str | None = Field(default=None, pattern=r"^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]{1,512}$")
     catalog: str | None = Field(default=None, pattern=r"^[0-9]{12}$")
     namespaces: list[str] = Field(default_factory=list, max_length=20)
-    metadata: list[str] = Field(default_factory=list, max_length=100)
+    metadata: list[str] = Field(default_factory=list, max_length=MAX_TABLES)
     baseline: list[str] = Field(default_factory=list, max_length=100)
     targets: list[str] = Field(default_factory=list, max_length=50_000)
     selection: Selection | None = None

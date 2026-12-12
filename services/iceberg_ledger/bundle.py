@@ -15,6 +15,7 @@ MAX_UPLOAD = 32 * 1024**2
 MAX_EXPANDED = 128 * 1024**2
 MAX_MEMBER = 32 * 1024**2
 MAX_MEMBERS = 2048
+MAX_TABLES = 500
 
 
 class BundleError(ValueError):
@@ -48,7 +49,7 @@ class Selection(Model):
 
 class BundleIndex(Model):
     format_version: int = Field(default=1, ge=1, le=1)
-    roots: list[Root] = Field(max_length=100)
+    roots: list[Root] = Field(max_length=MAX_TABLES)
     resources: dict[str, str] = Field(default_factory=dict, max_length=MAX_MEMBERS - 2)
     ownership_complete: bool = False
     observations_stable: bool = False

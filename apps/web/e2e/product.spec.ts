@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 test("sandbox findings, lineage, export and signature verify", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Find hidden storage. Prove what was deleted." })).toBeVisible();
-  await page.locator("#product").getByRole("link", { name: "Run the sandbox" }).click();
+  await page.locator(".closing-cta").getByRole("link", { name: "Run the sandbox" }).click();
   await expect(page.getByText("Retained / Leaked", { exact: true })).toBeVisible();
   await expect(page.getByText("96 GB", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Lineage", exact: true }).click();

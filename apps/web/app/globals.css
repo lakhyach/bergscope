@@ -145,8 +145,6 @@ pre { overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 1
 .hero h1 em { color: var(--ds-violet); font-style: normal; }
 .hero-copy > p { max-width: 610px; margin-top: 23px; color: var(--ds-body); font-size: clamp(1.05rem, 1.5vw, 1.2rem); line-height: 1.62; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
-.hero-actions > .button.solid:first-child { color:var(--ds-violet-deep); background:rgba(255,255,255,.84); border-color:color-mix(in srgb,var(--ds-violet) 36%,#fff); box-shadow:inset 0 -2px 0 rgba(81,68,166,.13),0 5px 14px rgba(24,57,102,.08); }
-.hero-actions > .button.solid:first-child:hover { color:var(--ds-violet-deep); background:#fff; box-shadow:inset 0 -2px 0 rgba(81,68,166,.18),0 8px 20px rgba(24,57,102,.12); }
 .hero-proof { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin-top: 23px; color: var(--ds-muted); font-size: .86rem; }
 .hero-proof svg { color: var(--ds-violet); }
 .hero-proof b { color: #b8c7db; }
@@ -1358,8 +1356,8 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 .footer-utilities > a { display:inline-flex; align-items:center; gap:6px; color:var(--ds-violet-deep); font-weight:650; }
 .footer-utilities > a:hover { color:var(--ds-violet); }
 .footer-privacy-button { min-height:36px; padding:5px 0; }
-.nav-actions .nav-sandbox-action { min-height:42px; padding:9px 16px; color:#fff; background:linear-gradient(135deg,#7657f0,#5236ce); border:1px solid #5134c9; border-radius:10px; box-shadow:inset 0 1px 0 rgba(255,255,255,.38),inset 0 -3px 0 rgba(35,21,112,.3),0 5px 12px rgba(71,52,174,.18); }
-.nav-actions .nav-sandbox-action:hover { color:#fff; background:linear-gradient(135deg,#6848e8,#4930bd); box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 -3px 0 rgba(35,21,112,.34),0 8px 17px rgba(71,52,174,.24); }
+.nav-actions .nav-sandbox-action { min-height:42px; padding:9px 16px; color:var(--ds-ink); background:#fff; border:1px solid var(--ds-border-strong); border-radius:10px; box-shadow:inset 0 -2px 0 rgba(56,96,207,.1),0 4px 12px rgba(24,57,102,.06); }
+.nav-actions .nav-sandbox-action:hover { color:var(--ds-violet-deep); background:#fafdff; border-color:var(--ds-violet); box-shadow:inset 0 -2px 0 rgba(56,96,207,.16),0 7px 17px rgba(24,57,102,.1); }
 @media (max-width: 900px) {
   .footer-bottom { grid-template-columns:1fr auto; align-items:center; }
   .footer-bottom .footer-disclaimer { grid-column:1 / -1; grid-row:2; text-align:left; }

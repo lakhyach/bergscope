@@ -39,6 +39,7 @@ from .billing import (
     ProviderName,
     authenticated_body,
     charge_run,
+    check_table_limit,
     checkout,
     limits,
     normal_event,
@@ -572,6 +573,16 @@ async def upload(workspace: UUID, request: Request):
     raw = await bounded(request, MAX_UPLOAD)
     if not raw.startswith(b"PK\x03\x04"):
         raise HTTPException(415, "Upload an Inspector ZIP metadata bundle")
+    try:
+        bundle = read_bundle(raw)
+    except (ValueError, KeyError, TypeError):
+        raise HTTPException(422, "The uploaded ZIP is not a valid Inspector metadata bundle") from None
+    with transaction(workspace) as tx:
+        _, table_limit = limits(tx, workspace)
+    try:
+        check_table_limit(bundle, table_limit)
+    except ValueError:
+        raise HTTPException(402, f"This plan supports up to {table_limit} Iceberg tables per capture") from None
     return await asyncio.to_thread(enqueue, workspace, "offline", raw, {})
 
 
@@ -786,10 +797,12 @@ def billing(workspace: UUID, request: Request):
                                  WHERE workspace_id=%s ORDER BY paid_at DESC LIMIT 100""", (workspace,)).fetchall()
         profile = tx.execute("SELECT buyer_name,country,tax_id FROM billing_profiles WHERE workspace_id=%s",
                              (workspace,)).fetchone()
-        maximum, _ = limits(tx, workspace)
+        maximum, table_limit = limits(tx, workspace)
     enabled = [provider for provider in ("stripe", "paddle", "dodo")
                if all(os.environ.get(f"{provider.upper()}_PRICE_{plan.upper()}") for plan in PLANS)]
-    return {"account": data, "runLimit": maximum, "providers": enabled, "invoices": invoices, "profile": profile}
+    return {"account": data, "runLimit": maximum, "tableLimit": table_limit,
+            "monitorLimit": max(1, table_limit // 10), "providers": enabled,
+            "invoices": invoices, "profile": profile}
 
 
 @api.post("/workspaces/{workspace}/billing/profile")

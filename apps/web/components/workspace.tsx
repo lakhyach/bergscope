@@ -16,6 +16,7 @@ type Monitor = { id: string; name: string; schedule_hours: number; enabled: bool
 type TeamMember = { id: string; email: string; role: string };
 type Token = { id: string; label: string };
 type Billing = { account: { plan: string; status: string; provider: string } | null; runLimit: number;
+  tableLimit: number; monitorLimit: number;
   profile: { buyer_name: string; country: string; tax_id: string | null } | null;
   providers: string[]; invoices: { provider: string; provider_invoice: string; currency: string; minor_amount: number }[] };
 type Analytics = { events: { name: string; count: number }[]; timeToValueSeconds: number | null;
@@ -334,7 +335,7 @@ function WorkspaceDetail({ current }: { current: Membership }) {
         }}><label>Key label<input name="label" minLength={2} required/></label><button className="button outline-button compact">Create key</button></form>
         {createdKey && <p>Copy this key now. <code className="wrap">{createdKey}</code></p>}
       </div>}
-      {owner && billing && <div className="surface"><h2>Subscription</h2><p>{billing.account ? billing.account.plan + " · " + billing.account.status : "Explorer allowance"} · {billing.runLimit} scans/month</p>
+      {owner && billing && <div className="surface"><h2>Subscription</h2><p>{billing.account ? billing.account.plan + " · " + billing.account.status : "Explorer allowance"} · {billing.runLimit} evidence runs/month · {billing.tableLimit} Iceberg tables/capture · {billing.monitorLimit} scheduled monitors</p>
         <details><summary>Billing details for workpapers</summary>
           <form className="form-stack" onSubmit={event => {
             event.preventDefault(); const data = new FormData(event.currentTarget);

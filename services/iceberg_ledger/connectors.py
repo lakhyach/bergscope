@@ -9,6 +9,7 @@ from .bundle import (
     MAX_EXPANDED,
     MAX_MEMBER,
     MAX_MEMBERS,
+    MAX_TABLES,
     BundleError,
     BundleIndex,
     Root,
@@ -73,8 +74,8 @@ def glue_roots(glue, catalog, namespaces, scope: Scope):
                 bucket, key = location(uri)
                 if bucket == scope.bucket and key.startswith(scope.prefix):
                     roots.append(Root(catalog=catalog, namespace=namespace, table=table["Name"], metadata=uri))
-                if len(roots) > 100:
-                    raise BundleError("Scope contains more than 100 Glue tables")
+                if len(roots) > MAX_TABLES:
+                    raise BundleError(f"Scope contains more than {MAX_TABLES} Glue tables")
     return sorted(roots, key=lambda root: (root.catalog, root.namespace, root.table, root.metadata))
 
 

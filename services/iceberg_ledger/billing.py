@@ -17,6 +17,12 @@ ProviderName = Literal["stripe", "paddle", "lemon", "dodo"]
 PLANS = ("design_partner", "platform", "enterprise")
 ACTIVE = {"active", "trialing", "on_trial", "trial"}
 MOR = {"paddle", "lemon", "dodo"}
+PLAN_LIMITS = {
+    "design_partner": (10, 25),
+    "platform": (30, 100),
+    "enterprise": (150, 500),
+}
+FREE_LIMITS = (3, 1)
 
 
 @dataclass(frozen=True)
@@ -243,8 +249,21 @@ def checkout(provider, plan, workspace, email):
 def limits(tx, workspace):
     account = tx.execute("SELECT plan,status FROM billing_accounts WHERE workspace_id=%s", (workspace,)).fetchone()
     if account and account["plan"] in PLANS and account["status"] in ACTIVE:
-        return {"design_partner": (10, 25), "platform": (30, 100), "enterprise": (150, 500)}[account["plan"]]
-    return 3, 1
+        return PLAN_LIMITS[account["plan"]]
+    return FREE_LIMITS
+
+
+def table_count(bundle):
+    """Count distinct non-baseline Iceberg tables in a normalized evidence bundle."""
+    return len({(root.catalog, root.namespace, root.table)
+                for root in bundle.index.roots if not root.baseline})
+
+
+def check_table_limit(bundle, maximum):
+    count = table_count(bundle)
+    if count > maximum:
+        raise ValueError(f"Capture contains {count} Iceberg tables; the plan allows {maximum} per capture")
+    return count
 
 
 def charge_run(tx, workspace):

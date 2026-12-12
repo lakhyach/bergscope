@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 from celery import Celery
 from psycopg.types.json import Jsonb
 
-from .billing import charge_run, store_meter_event
+from .billing import charge_run, check_table_limit, limits, store_meter_event
 from .bundle import read_bundle
 from .db import transaction
 from .engine import analyze
@@ -40,7 +40,11 @@ def run_scan(self, workspace, run_id):
             configuration = CaptureConfig.model_validate(job["config"])
             options = configuration.options
             data = captured(workspace, configuration)
-        report = sign(analyze(read_bundle(data), options), key_from_env())
+        bundle = read_bundle(data)
+        with transaction(workspace) as tx:
+            _, table_limit = limits(tx, workspace)
+        check_table_limit(bundle, table_limit)
+        report = sign(analyze(bundle, options), key_from_env())
         with transaction(workspace) as tx:
             updated = tx.execute(
                 """UPDATE runs SET status='completed', changed_at=now(), report=%s, bundle=%s
@@ -56,7 +60,9 @@ def run_scan(self, workspace, run_id):
             if job["monitor_id"]:
                 record_monitor(tx, workspace, run_id, job["monitor_id"], report["payload"])
     except (ValueError, KeyError, OSError, RuntimeError, TypeError, EOFError) as error:
-        fail_run(workspace, run_id, attempt, type(error).__name__)
+        category = (str(error) if isinstance(error, ValueError) and "Iceberg tables" in str(error)
+                    else type(error).__name__)
+        fail_run(workspace, run_id, attempt, category)
     except Exception as error:
         if self.request.retries < 2:
             with transaction(workspace) as tx:
@@ -68,10 +74,12 @@ def run_scan(self, workspace, run_id):
 
 
 def fail_run(workspace, run_id, attempt, category):
+    error_message = (category if category.startswith("Capture contains ") else
+                     f"Scan failed ({category}). Check scope, read access and bundle format.")
     with transaction(workspace) as tx:
         tx.execute("""UPDATE runs SET status='failed', changed_at=now(), error=%s
                       WHERE workspace_id=%s AND id=%s AND attempt_token=%s""",
-                   (f"Scan failed ({category}). Check scope, read access and bundle format.", workspace, run_id, attempt))
+                   (error_message, workspace, run_id, attempt))
         tx.execute(
             """INSERT INTO alerts(workspace_id,run_id,kind,detail)
                SELECT workspace_id,id,'scan_failed',%s FROM runs
