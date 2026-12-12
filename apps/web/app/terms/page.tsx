@@ -8,6 +8,7 @@ export default function TermsPage() {
     <h1>Terms of service</h1>
     <p className="page-intro">These terms govern access to Bergscope, including the public tools, synthetic sandbox, workspace, CLI, and reports. By using the service, you agree to these terms.</p>
     <p><strong>Provider and contact.</strong> Bergscope is operated by Lakhyajit Changmai in India as an independent software service. For questions about these terms, write to <a href="mailto:hello@bergscope.com">hello@bergscope.com</a>. For a formal service or consumer grievance, see <a href="/grievance">Grievance redressal</a>. The legal and payment merchant shown on a Dodo Payments checkout or receipt is Dodo Payments, acting as merchant of record for that transaction; Bergscope remains responsible for operating the service described here.</p>
+    <p>Bergscope is a software service delivered online. It does not ship physical goods; account access, scans, reports, support, and grievance handling are provided remotely through the website and the contact channel above.</p>
 
     <h2>What the service does</h2>
     <p>Bergscope analyzes Apache Iceberg metadata and observable object-storage versions to identify possible storage leaks and produce bounded deletion evidence. The public sandbox uses synthetic data. A report is an engineering observation of the scope, permissions, source data, and time stated in that report; it is not a legal opinion, certification, guarantee of complete deletion, or substitute for your own controls and audit.</p>
@@ -34,3 +35,4 @@ export default function TermsPage() {
     <p>You may stop using the service at any time and request account deletion as described in the <a href="/privacy">Privacy notice</a>. Mandatory consumer and data-protection rights remain unaffected. Any governing-law or dispute terms presented by the payment merchant apply to payment disputes; other disputes are subject to applicable law. We will post material changes here with an updated date.</p>
   </article>;
 }
+

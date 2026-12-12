@@ -11,6 +11,7 @@ export default function GrievancePage() {
     <p className="eyebrow">SUPPORT · LAST UPDATED 12 DECEMBER 2026</p>
     <h1>Grievance redressal</h1>
     <p className="page-intro">Contact Bergscope about a service issue, privacy request, billing concern, or consumer grievance. This channel is monitored by the independent operator.</p>
+    <p>Bergscope is delivered online and does not ship physical goods. Support and grievance requests are handled remotely by email at the contact below.</p>
 
     <h2>Grievance officer</h2>
     <p><strong>Lakhyajit Changmai · Grievance Officer</strong><br />Email: <a href="mailto:hello@bergscope.com">hello@bergscope.com</a><br />Website: <a href="https://bergscope.com">bergscope.com</a></p>
@@ -26,3 +27,4 @@ export default function GrievancePage() {
     <p>For account deletion or privacy requests, see the <a href="/privacy">Privacy notice</a>. For subscriptions and refunds, see <a href="/refund-policy">Refunds and cancellation</a>. Nothing here limits rights available under applicable law.</p>
   </article>;
 }
+

@@ -7,6 +7,7 @@ export default function RefundPolicyPage() {
     <p className="eyebrow">BILLING · LAST UPDATED 12 DECEMBER 2026</p>
     <h1>Refunds and cancellation</h1>
     <p className="page-intro">The checkout page identifies the merchant, plan, billing period, price, and applicable taxes before you pay. Review those details before confirming a subscription.</p>
+    <p>Bergscope subscriptions provide online access to software and digital reports. No physical product is shipped, and no shipping or restocking charge applies.</p>
     <h2>Canceling renewal</h2>
     <p>For a Dodo Payments subscription, use the subscription-management link in your receipt. If you cannot find or access it, contact <a href="mailto:hello@bergscope.com">hello@bergscope.com</a> and include the account email and invoice reference, never payment-card details. Bergscope’s workspace does not currently provide a self-service billing portal.</p>
     <p>Unless the checkout or applicable law says otherwise, cancellation prevents the next renewal and does not automatically refund a period already paid. Access may continue through the paid period. We do not charge a cancellation fee.</p>
@@ -17,3 +18,4 @@ export default function RefundPolicyPage() {
     <p>The public synthetic sandbox, calculator, and report verifier are available without a paid subscription. If a trial or introductory offer is presented, its duration, eligibility, and conversion terms are displayed before enrollment.</p>
   </article>;
 }
+
