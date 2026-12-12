@@ -46,8 +46,12 @@ def workspace_access(request: Request, workspace: UUID, required="member", allow
         if not key.startswith("il_") or len(key) > 120:
             raise HTTPException(401, "Invalid API key")
         with transaction() as tx:
-            match = tx.execute("SELECT id FROM api_keys WHERE digest=%s AND workspace_id=%s",
-                               (digest(key), workspace)).fetchone()
+            match = tx.execute(
+                """UPDATE api_keys SET last_used_at=now()
+                   WHERE digest=%s AND workspace_id=%s AND (expires_at IS NULL OR expires_at>now())
+                   RETURNING id""",
+                (digest(key), workspace),
+            ).fetchone()
         if not match:
             raise HTTPException(403, "Workspace access denied")
         return "member"

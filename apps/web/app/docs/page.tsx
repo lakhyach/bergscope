@@ -84,7 +84,7 @@ export default function DocsPage() {
 
       <section className="docs-detail" id="chapter-api-integration">
         <p className="eyebrow">05 · API INTEGRATION</p><h2>Connect a server-side workflow with a workspace API key.</h2>
-        <p>Workspace administrators can create and revoke bearer API keys in <strong>Workspace → Settings → API keys</strong>. The raw key is shown once; Bergscope stores only its digest. Keys are scoped to one workspace and use the same plan allowances as workspace scans.</p>
+        <p>Workspace administrators can create and revoke bearer API keys in <strong>Workspace → Settings → API keys</strong>. New keys expire after a selected 30, 90, or 365 days (90 days by default); the workspace shows each key’s expiry and most recent use. The raw key is shown once; Bergscope stores only its digest. Keys are scoped to one workspace and use the same plan allowances as workspace scans. Keys created before expiration controls were added remain non-expiring until revoked.</p>
         <div className="docs-callout"><LockKeyhole size={17}/><p><strong>Keep API keys on your server.</strong> Do not embed them in browser JavaScript, mobile apps, public repositories, or support messages. Use HTTPS and revoke a key immediately if it may have been exposed.</p></div>
         <h3>Submit an offline metadata bundle</h3>
         <p>Send the ZIP bytes directly to the API. The upload is queued and returns a run ID with HTTP 202; poll the run endpoint until it completes, then fetch or export its report.</p>
@@ -102,7 +102,7 @@ curl -H "Authorization: Bearer $BERGSCOPE_API_KEY" \\
 
 curl -L -H "Authorization: Bearer $BERGSCOPE_API_KEY" \\
   https://bergscope.com/api/workspaces/$WORKSPACE_ID/scans/$RUN_ID/export/json`}</code></pre>
-        <p>Keys can also read workspace monitors and alerts. Creating or revoking keys, inviting/removing members, starting live cloud scans, changing monitors, and managing billing require an authenticated workspace administrator session. Current keys have workspace-level read and offline-bundle permissions; they do not yet support custom scopes, expiration, or per-key usage reporting. Do not use them as interactive browser credentials.</p>
+        <p>Keys can also read workspace monitors and alerts. Creating or revoking keys, inviting/removing members, starting live cloud scans, changing monitors, and managing billing require an authenticated workspace administrator session. Current keys have workspace-level read and offline-bundle permissions; they do not yet support custom scopes or per-key usage counts. Do not use them as interactive browser credentials. For routine rotation, create and verify a replacement key before revoking the old one.</p>
         <p>For command-line capture and local verification workflows, see the <a href="https://github.com/lakhyach/bergscope/tree/main/cli" target="_blank" rel="noreferrer">open-source Bergscope CLI</a>. Contact <Link href="/contact">Bergscope</Link> if an integration needs an endpoint or permission not listed here.</p>
       </section>
 

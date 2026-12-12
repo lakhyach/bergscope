@@ -7,7 +7,7 @@ import os
 import re
 import secrets
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlencode
@@ -534,20 +534,28 @@ def remove_member(workspace: UUID, identity: UUID, request: Request):
 def keys(workspace: UUID, request: Request):
     workspace_access(request, workspace, "admin", allow_key=False)
     with transaction() as tx:
-        return tx.execute("SELECT id,label,created_at FROM api_keys WHERE workspace_id=%s ORDER BY created_at DESC",
+        return tx.execute("""SELECT id,label,created_at,expires_at,last_used_at FROM api_keys
+                            WHERE workspace_id=%s ORDER BY created_at DESC""",
                           (workspace,)).fetchall()
 
 
+class ApiKeyRequest(Model):
+    name: str = Field(min_length=2, max_length=100)
+    expires_in_days: int = Field(default=90, ge=1, le=365)
+
+
 @api.post("/workspaces/{workspace}/keys", status_code=201)
-def create_key(workspace: UUID, data: Label, request: Request):
+def create_key(workspace: UUID, data: ApiKeyRequest, request: Request):
     check_origin(request)
     workspace_access(request, workspace, "admin", allow_key=False)
     user = user_for(request)
     token, identity = "il_" + secrets.token_urlsafe(32), uuid4()
+    expires_at = datetime.now(UTC) + timedelta(days=data.expires_in_days)
     with transaction() as tx:
-        tx.execute("INSERT INTO api_keys(digest,workspace_id,created_by,id,label) VALUES (%s,%s,%s,%s,%s)",
-                   (digest(token), workspace, user["id"], identity, data.name))
-    return {"id": identity, "token": token}
+        tx.execute("""INSERT INTO api_keys(digest,workspace_id,created_by,id,label,expires_at)
+                      VALUES (%s,%s,%s,%s,%s,%s)""",
+                   (digest(token), workspace, user["id"], identity, data.name, expires_at))
+    return {"id": identity, "token": token, "expires_at": expires_at}
 
 
 @api.delete("/workspaces/{workspace}/keys/{identity}")

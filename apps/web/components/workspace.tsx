@@ -14,7 +14,7 @@ type RunResult = { status: string; report: Report | null; error?: string };
 type Notice = { run_id: string; kind: string; detail: Record<string, unknown> };
 type Monitor = { id: string; name: string; schedule_hours: number; enabled: boolean };
 type TeamMember = { id: string; email: string; role: string };
-type Token = { id: string; label: string };
+type Token = { id: string; label: string; created_at: string; expires_at: string | null; last_used_at: string | null };
 type Billing = { account: { plan: string; status: string; provider: string } | null; runLimit: number;
   tableLimit: number; monitorLimit: number;
   profile: { buyer_name: string; country: string; tax_id: string | null } | null;
@@ -341,14 +341,14 @@ function WorkspaceDetail({ current, initialPlan }: { current: Membership; initia
         {invitation && <p>Share this single-use token privately with the intended teammate. <code className="wrap">{invitation}</code></p>}
       </div>
       {admin && <div className="surface"><h2>API keys</h2>
-        {tokens.map(token => <div className="run-row" key={token.id}>{token.label}<button className="button outline-button compact"
+        {tokens.map(token => <div className="run-row" key={token.id}><span>{token.label}<small className="muted">Expires {token.expires_at ? new Date(token.expires_at).toLocaleDateString() : "never (legacy key)"} · Last used {token.last_used_at ? new Date(token.last_used_at).toLocaleString() : "never"}</small></span><button className="button outline-button compact"
           onClick={() => void perform(async () => { await api(root + "keys/" + token.id, { method: "DELETE" }); await refresh(); })}>Revoke</button></div>)}
         <form className="form-stack" onSubmit={event => {
           event.preventDefault(); const data = new FormData(event.currentTarget);
-          void perform(async () => { const key = await api<{ token: string }>(root + "keys", jsonPost({ name: value(data, "label") }));
+          void perform(async () => { const key = await api<{ token: string }>(root + "keys", jsonPost({ name: value(data, "label"), expires_in_days: Number(value(data, "expires")) }));
             setCreatedKey(key.token); await refresh(); });
-        }}><label>Key label<input name="label" minLength={2} required/></label><button className="button outline-button compact">Create key</button></form>
-        {createdKey && <p>Copy this key now. <code className="wrap">{createdKey}</code></p>}
+        }}><label>Key label<input name="label" minLength={2} required/></label><label>Expires after<select name="expires" defaultValue="90"><option value="30">30 days</option><option value="90">90 days</option><option value="365">365 days</option></select></label><button className="button outline-button compact">Create key</button></form>
+        {createdKey && <p>Copy this key now; it is shown once. <code className="wrap">{createdKey}</code></p>}
       </div>}
       {owner && billing && <div className="surface"><h2>Subscription</h2><p>{billing.account ? billing.account.plan + " · " + billing.account.status : "Explorer allowance"} · {billing.runLimit} evidence runs/month · {billing.tableLimit} Iceberg tables/capture · {billing.monitorLimit} scheduled monitors</p>
         <details><summary>Billing details for workpapers</summary>
