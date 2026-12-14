@@ -125,7 +125,7 @@ jobs:
           HOSTINGER_VM_ID: ${{ vars.HOSTINGER_VM_ID }}
         run: |
           python - <<'PY' >> "$GITHUB_OUTPUT"
-          import json, os, urllib.error, urllib.request
+          import json, os, re, urllib.error, urllib.request
           base = f"https://developers.hostinger.com/api/vps/v1/virtual-machines/{os.environ['HOSTINGER_VM_ID']}"
           req = urllib.request.Request(
               base + '/docker/bergscope-production/update',
@@ -135,7 +135,11 @@ jobs:
               with urllib.request.urlopen(req, timeout=60) as response:
                   result = json.load(response)
           except urllib.error.HTTPError as error:
-              raise SystemExit(f'Hostinger rejected the Bergscope update (HTTP {error.code}).')
+              detail = error.read().decode('utf-8', 'replace').strip()
+              detail = detail.replace(os.environ['HOSTINGER_API_KEY'], '[REDACTED]')
+              detail = re.sub(r'(?i)(bearer\s+)[^\s",}]+', r'\1[REDACTED]', detail)
+              detail = detail[:800] or 'no response detail'
+              raise SystemExit(f'Hostinger rejected the Bergscope update (HTTP {error.code}): {detail}')
           def find_action_id(value):
               if isinstance(value, dict):
                   for key in ('actionId', 'action_id'):
