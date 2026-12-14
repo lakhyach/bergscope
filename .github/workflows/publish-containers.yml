@@ -129,8 +129,8 @@ jobs:
           base = f"https://developers.hostinger.com/api/vps/v1/virtual-machines/{os.environ['HOSTINGER_VM_ID']}"
           req = urllib.request.Request(
               base + '/docker/bergscope-production/update',
-              data=b'{}', method='POST',
-              headers={'Authorization': 'Bearer ' + os.environ['HOSTINGER_API_KEY'], 'Accept': 'application/json', 'Content-Type': 'application/json'})
+              method='POST',
+              headers={'Authorization': 'Bearer ' + os.environ['HOSTINGER_API_KEY'], 'Accept': 'application/json'})
           try:
               with urllib.request.urlopen(req, timeout=60) as response:
                   result = json.load(response)
