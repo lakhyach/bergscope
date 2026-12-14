@@ -67,3 +67,25 @@ jobs:
             NEXT_PUBLIC_ALGOLIA_INDEX_NAME=${{ vars.NEXT_PUBLIC_ALGOLIA_INDEX_NAME }}
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
+
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Require Hostinger deployment credentials
+        env:
+          HOSTINGER_API_KEY: ${{ secrets.HOSTINGER_API_KEY }}
+          HOSTINGER_VM_ID: ${{ vars.HOSTINGER_VM_ID }}
+        run: |
+          test -n "$HOSTINGER_API_KEY" || { echo "Missing repository secret HOSTINGER_API_KEY"; exit 1; }
+          test -n "$HOSTINGER_VM_ID" || { echo "Missing repository variable HOSTINGER_VM_ID"; exit 1; }
+
+      - name: Deploy Bergscope Compose project
+        uses: hostinger/deploy-on-vps@v2
+        with:
+          api-key: ${{ secrets.HOSTINGER_API_KEY }}
+          virtual-machine: ${{ vars.HOSTINGER_VM_ID }}
+          project-name: bergscope-production
+          docker-compose-path: compose.hostinger.yml
