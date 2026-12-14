@@ -119,32 +119,91 @@ jobs:
           PY
 
       - name: Pull and recreate the existing Bergscope project
+        id: update
         env:
           HOSTINGER_API_KEY: ${{ secrets.HOSTINGER_API_KEY }}
           HOSTINGER_VM_ID: ${{ vars.HOSTINGER_VM_ID }}
         run: |
-          set -euo pipefail
-          endpoint="https://developers.hostinger.com/api/vps/v1/virtual-machines/${HOSTINGER_VM_ID}/docker/bergscope-production/update"
-          code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
-            --request POST "$endpoint" \
-            -H "Authorization: Bearer ${HOSTINGER_API_KEY}" \
-            -H "Accept: application/json")"
-          if [ "$code" != "200" ]; then
-            echo "Hostinger rejected the Bergscope project update (HTTP $code)."
-            exit 1
-          fi
-          echo "Hostinger accepted the existing-project update; waiting for its containers to refresh."
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, urllib.error, urllib.request
+          base = f"https://developers.hostinger.com/api/vps/v1/virtual-machines/{os.environ['HOSTINGER_VM_ID']}"
+          req = urllib.request.Request(
+              base + '/docker/bergscope-production/update',
+              data=b'{}', method='POST',
+              headers={'Authorization': 'Bearer ' + os.environ['HOSTINGER_API_KEY'], 'Accept': 'application/json', 'Content-Type': 'application/json'})
+          try:
+              with urllib.request.urlopen(req, timeout=60) as response:
+                  result = json.load(response)
+          except urllib.error.HTTPError as error:
+              raise SystemExit(f'Hostinger rejected the Bergscope update (HTTP {error.code}).')
+          def find_action_id(value):
+              if isinstance(value, dict):
+                  for key in ('actionId', 'action_id'):
+                      if value.get(key) is not None:
+                          return str(value[key])
+                  if value.get('id') is not None and ('status' in value or 'action' in value):
+                      return str(value['id'])
+                  for child in value.values():
+                      found = find_action_id(child)
+                      if found:
+                          return found
+              elif isinstance(value, list):
+                  for child in value:
+                      found = find_action_id(child)
+                      if found:
+                          return found
+              return ''
+          action_id = find_action_id(result)
+          if not action_id:
+              raise SystemExit('Hostinger accepted the update but returned no action ID; refusing to report deployment success.')
+          print('action_id=' + action_id)
+          PY
+          echo "Hostinger accepted the update and returned an action ID; waiting for completion."
 
       - name: Verify new containers and public page
         env:
           HOSTINGER_API_KEY: ${{ secrets.HOSTINGER_API_KEY }}
           HOSTINGER_VM_ID: ${{ vars.HOSTINGER_VM_ID }}
           PREVIOUS_CONTAINER_IDS: ${{ steps.before.outputs.ids }}
+          HOSTINGER_ACTION_ID: ${{ steps.update.outputs.action_id }}
         run: |
           set -euo pipefail
           endpoint="https://developers.hostinger.com/api/vps/v1/virtual-machines/${HOSTINGER_VM_ID}/docker/bergscope-production/containers"
           verified=false
-          for attempt in $(seq 1 24); do
+          for attempt in $(seq 1 36); do
+            if ! curl --fail --silent --show-error \
+              "https://developers.hostinger.com/api/vps/v1/virtual-machines/${HOSTINGER_VM_ID}/actions/${HOSTINGER_ACTION_ID}" \
+              -H "Authorization: Bearer ${HOSTINGER_API_KEY}" \
+              -H "Accept: application/json" \
+              -o /tmp/bergscope-action.json; then
+              echo "Could not read Hostinger's deployment action status."
+              exit 1
+            fi
+            action_status="$(python - <<'PY'
+          import json
+          raw = json.load(open('/tmp/bergscope-action.json'))
+          values = []
+          def visit(value):
+              if isinstance(value, dict):
+                  for key, child in value.items():
+                      if key.lower() in ('status', 'state') and isinstance(child, str):
+                          values.append(child.lower())
+                      visit(child)
+              elif isinstance(value, list):
+                  for child in value:
+                      visit(child)
+          visit(raw)
+          print(values[-1] if values else 'unknown')
+          PY
+            )"
+            case "$action_status" in
+              failed|failure|error|cancelled|canceled)
+                echo "Hostinger reported the Bergscope update action as $action_status."
+                exit 1
+                ;;
+              success|succeeded|completed|finished|done)
+                ;;
+            esac
             if ! curl --fail --silent --show-error "$endpoint" \
               -H "Authorization: Bearer ${HOSTINGER_API_KEY}" \
               -H "Accept: application/json" \
@@ -192,10 +251,14 @@ jobs:
               verified=true
               break
             fi
+            if [[ "$action_status" == "success" || "$action_status" == "succeeded" || "$action_status" == "completed" || "$action_status" == "finished" || "$action_status" == "done" ]]; then
+              echo "Hostinger completed its update action but the expected containers were not recreated."
+              exit 1
+            fi
             sleep 10
           done
           if [ "$verified" != true ]; then
-            echo "Hostinger did not confirm a refreshed, running Bergscope web container within four minutes."
+            echo "Hostinger did not confirm a refreshed, running Bergscope web container within six minutes (last action state: $action_status)."
             exit 1
           fi
 
