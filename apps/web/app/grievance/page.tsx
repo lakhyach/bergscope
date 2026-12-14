@@ -8,13 +8,13 @@ export const metadata: Metadata = {
 
 export default function GrievancePage() {
   return <article className="shell inner-page trust-content legal-content">
-    <p className="eyebrow">SUPPORT · LAST UPDATED 14 DECEMBER 2026</p>
+    <p className="eyebrow">SUPPORT · LAST UPDATED 15 DECEMBER 2026</p>
     <h1>Grievance redressal</h1>
-    <p className="page-intro">Contact Bergscope about a service issue, privacy request, billing concern, or consumer grievance. This channel is monitored by the independent operator.</p>
-    <p>Bergscope is delivered online and does not ship physical goods. Support and grievance requests are handled remotely by email at the contact below.</p>
+    <p className="page-intro">Contact Bergscope about a service issue, privacy request, billing concern, or consumer grievance. Support and grievance requests are handled remotely by email.</p>
+    <p>Bergscope is a software service delivered online. For support and grievances, write to <a href="mailto:hello@bergscope.com">hello@bergscope.com</a>.</p>
 
     <h2>Grievance officer</h2>
-    <p><strong>Lakhyajit Changmai · Grievance Officer</strong><br />Address: Chiring Chapori, Dibrugarh, Assam 786001, India<br />Email: <a href="mailto:hello@bergscope.com">hello@bergscope.com</a><br />Phone: <a href="tel:+918638810072">+91 86388 10072</a><br />Website: <a href="https://bergscope.com">bergscope.com</a></p>
+    <p><strong>Grievance Officer · Bergscope Support</strong><br />Email: <a href="mailto:hello@bergscope.com">hello@bergscope.com</a><br />Website: <a href="https://bergscope.com">bergscope.com</a></p>
     <p>Include the email associated with your account, a short description, and any relevant report or invoice reference. Do not include passwords, API keys, payment-card details, cloud credentials, or table-row data. We will acknowledge a consumer grievance within 48 hours, provide you with a copy of the complaint as recorded, and redress it within one month of receipt. If we need more information, we will contact you promptly; a request for information does not replace the grievance response. You may also use the Government of India’s <a href="https://consumerhelpline.gov.in/" target="_blank" rel="noreferrer">National Consumer Helpline</a> where applicable.</p>
 
     <h2>Upcoming rule changes</h2>

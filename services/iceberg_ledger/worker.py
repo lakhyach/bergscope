@@ -1,6 +1,9 @@
+import hashlib
+import logging
 import os
 from uuid import UUID, uuid4
 
+import redis
 from celery import Celery
 from psycopg.types.json import Jsonb
 
@@ -19,6 +22,9 @@ from .live import CaptureConfig, captured
 from .model import AnalysisOptions
 from .signing import key_from_env, sign
 
+log = logging.getLogger(__name__)
+_instance = hashlib.sha256(os.environ.get("APP_ORIGIN", "").encode()).hexdigest()[:16]
+WORKER_HEARTBEAT_KEY = f"ledger:worker:recovery:{_instance}"
 queue = Celery("ledger", broker=os.environ.get("REDIS_URL", "redis://localhost:6379/0"))
 queue.conf.update(
     task_ignore_result=True, task_serializer="json", accept_content=["json"], task_acks_late=True,
@@ -130,41 +136,88 @@ def recover():
         ids = tx.execute("SELECT id FROM workspaces ORDER BY id").fetchall()
         tx.execute("DELETE FROM sessions WHERE expires_at < now()")
         tx.execute("DELETE FROM invitations WHERE expires_at < now()")
+    failures = 0
     for item in ids:
         workspace = item["id"]
-        with transaction(workspace) as tx:
-            active = tx.execute(
-                """UPDATE monitors SET next_run=now() + (schedule_hours * interval '1 hour')
-                   WHERE workspace_id=%s AND enabled AND next_run<=now() RETURNING id,config""", (workspace,),
-            ).fetchall()
-            for monitor in sorted(active, key=lambda entry: str(entry["id"])):
-                try:
-                    enforce_design_partner_scope(
-                        tx, workspace, monitor["config"]["scope"], bind_if_unset=False
-                    )
-                except PlanScopeExceeded:
-                    # Keep the monitor enabled for visibility and recovery, but
-                    # do not run it outside the plan's single agreed prefix.
-                    continue
-                if not charge_run(tx, workspace):
-                    continue
-                tx.execute(
-                    """INSERT INTO runs(workspace_id,id,monitor_id,kind,status,config)
-                       VALUES (%s,%s,%s,'monitor','queued',%s)""",
-                    (workspace, uuid4(), monitor["id"], Jsonb(monitor["config"])),
+        try:
+            failures += recover_workspace(workspace)
+        except Exception as error:  # noqa: BLE001 - isolate recovery failures by tenant
+            failures += 1
+            log.error("Scheduled recovery failed for workspace %s (%s)", workspace, type(error).__name__)
+    heartbeat = "ok" if failures == 0 else f"degraded:{failures}"
+    redis.Redis.from_url(os.environ.get("REDIS_URL", "redis://localhost:6379/0"),
+                         socket_timeout=2, socket_connect_timeout=2).setex(
+                             WORKER_HEARTBEAT_KEY, 120, heartbeat
+                         )
+    return {"workspaces": len(ids), "recovery_failures": failures}
+
+
+def recover_workspace(workspace):
+    """Recover one tenant's schedules and queued work without blocking others."""
+    failures = 0
+    with transaction(workspace) as tx:
+        active = tx.execute(
+            """UPDATE monitors SET next_run=now() + (schedule_hours * interval '1 hour')
+               WHERE workspace_id=%s AND enabled AND next_run<=now() RETURNING id,config,next_run""", (workspace,),
+        ).fetchall()
+        for monitor in sorted(active, key=lambda entry: str(entry["id"])):
+            try:
+                enforce_design_partner_scope(
+                    tx, workspace, monitor["config"]["scope"], bind_if_unset=False
                 )
-            tx.execute("""UPDATE runs SET status='queued', attempt_token=NULL, changed_at=now()
-                          WHERE workspace_id=%s AND status='running' AND changed_at < now()-interval '8 minutes'""",
-                       (workspace,))
-            jobs = tx.execute("""SELECT id FROM runs WHERE workspace_id=%s AND status='queued'
-                                 ORDER BY created_at LIMIT 30""", (workspace,)).fetchall()
-            usage = tx.execute("""SELECT run_id FROM meter_outbox WHERE workspace_id=%s AND status='pending'
-                                  ORDER BY created_at LIMIT 30""", (workspace,)).fetchall()
-        for job in jobs:
+            except PlanScopeExceeded:
+                # Keep the monitor enabled for visibility and recovery, but
+                # do not run it outside the plan's single agreed prefix.
+                continue
+            if not charge_run(tx, workspace):
+                # Keep quota-blocked scheduled attempts visible to workspace
+                # operators without enqueueing work or consuming allowance.
+                run_id = uuid4()
+                retry_at = monitor["next_run"]
+                message = (
+                    "Monitor was not run because the monthly scan allowance is exhausted. "
+                    f"Retry scheduled for {retry_at.isoformat()}."
+                )
+                tx.execute(
+                    """INSERT INTO runs(workspace_id,id,monitor_id,kind,status,config,error)
+                       VALUES (%s,%s,%s,'monitor','failed',%s,%s)""",
+                    (workspace, run_id, monitor["id"], Jsonb(monitor["config"]), message),
+                )
+                tx.execute(
+                    """INSERT INTO alerts(workspace_id,run_id,kind,detail)
+                       VALUES (%s,%s,'plan_limit',%s) ON CONFLICT DO NOTHING""",
+                    (workspace, run_id, Jsonb({
+                        "reason": "monthly_run_allowance_reached",
+                        "next_run_at": retry_at.isoformat(),
+                    })),
+                )
+                continue
+            tx.execute(
+                """INSERT INTO runs(workspace_id,id,monitor_id,kind,status,config)
+                   VALUES (%s,%s,%s,'monitor','queued',%s)""",
+                (workspace, uuid4(), monitor["id"], Jsonb(monitor["config"])),
+            )
+        tx.execute("""UPDATE runs SET status='queued', attempt_token=NULL, changed_at=now()
+                      WHERE workspace_id=%s AND status='running' AND changed_at < now()-interval '8 minutes'""",
+                   (workspace,))
+        jobs = tx.execute("""SELECT id FROM runs WHERE workspace_id=%s AND status='queued'
+                             ORDER BY created_at LIMIT 30""", (workspace,)).fetchall()
+        usage = tx.execute("""SELECT run_id FROM meter_outbox WHERE workspace_id=%s AND status='pending'
+                              ORDER BY created_at LIMIT 30""", (workspace,)).fetchall()
+    for job in jobs:
+        try:
             run_scan.delay(str(workspace), str(job["id"]))
-        if os.environ.get("STRIPE_USAGE_METER_ENABLED") == "true":
-            for entry in usage:
+        except Exception as error:  # noqa: BLE001 - leave job queued for the next recovery pass
+            failures += 1
+            log.error("Queued scan dispatch failed for workspace %s (%s)", workspace, type(error).__name__)
+    if os.environ.get("STRIPE_USAGE_METER_ENABLED") == "true":
+        for entry in usage:
+            try:
                 sync_meter.delay(str(workspace), str(entry["run_id"]))
+            except Exception as error:  # noqa: BLE001 - leave meter outbox pending for retry
+                failures += 1
+                log.error("Usage meter dispatch failed for workspace %s (%s)", workspace, type(error).__name__)
+    return failures
 
 
 @queue.task(name="ledger.meter")

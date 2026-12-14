@@ -37,6 +37,7 @@ x-engine-environment: &engine-environment
 services:
   api:
     image: bergscope-engine:release
+    pull_policy: build
     build: .
     restart: unless-stopped
     environment: *engine-environment
@@ -51,26 +52,29 @@ services:
 
   worker:
     image: bergscope-engine:release
+    pull_policy: build
     build: .
     command: ["celery", "-A", "iceberg_ledger.worker:queue", "worker", "--loglevel=INFO", "--concurrency=2"]
     restart: unless-stopped
     environment: *engine-environment
     depends_on:
-      api: { condition: service_healthy }
+      api: { condition: service_started }
     networks: [private]
 
   scheduler:
     image: bergscope-engine:release
+    pull_policy: build
     build: .
     command: ["celery", "-A", "iceberg_ledger.worker:queue", "beat", "--loglevel=INFO", "--schedule=/tmp/ledger-beat"]
     restart: unless-stopped
     environment: *engine-environment
     depends_on:
-      api: { condition: service_healthy }
+      api: { condition: service_started }
     networks: [private]
 
   web:
     image: bergscope-web:release
+    pull_policy: build
     build:
       context: ./apps/web
       args:

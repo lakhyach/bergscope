@@ -93,6 +93,10 @@ services:
     restart: unless-stopped
     depends_on:
       api:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
   scheduler:
     <<: *app
@@ -100,6 +104,10 @@ services:
     restart: unless-stopped
     depends_on:
       api:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
   web:
     build:

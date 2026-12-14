@@ -4,10 +4,10 @@ export const metadata: Metadata = { title: "Privacy notice", description: "How B
 
 export default function PrivacyPage() {
   return <article className="shell inner-page trust-content legal-content">
-    <p className="eyebrow">LEGAL · LAST UPDATED 14 DECEMBER 2026</p>
+    <p className="eyebrow">LEGAL · LAST UPDATED 15 DECEMBER 2026</p>
     <h1>Privacy notice</h1>
     <p className="page-intro">This notice explains how Bergscope handles information when you visit bergscope.com, use the Iceberg storage and deletion evidence service, or contact us.</p>
-    <p><strong>Operator and contact.</strong> Bergscope is operated by Lakhyajit Changmai at Chiring Chapori, Dibrugarh, Assam 786001, India. For privacy questions, access or deletion requests, contact <a href="mailto:hello@bergscope.com">hello@bergscope.com</a> or <a href="tel:+918638810072">+91 86388 10072</a>. The same channels reach the Grievance Officer; see <a href="/grievance">Grievance redressal</a> for the process and response target. Please do not send passwords, cloud credentials, or table-row data by email.</p>
+    <p><strong>Operator and contact.</strong> Bergscope is an independently operated online software service. For privacy questions, access or deletion requests, contact <a href="mailto:hello@bergscope.com">hello@bergscope.com</a>. See <a href="/grievance">Grievance redressal</a> for the process and response target. Please do not send passwords, cloud credentials, or table-row data by email.</p>
 
     <h2>Information we handle</h2>
     <ul>

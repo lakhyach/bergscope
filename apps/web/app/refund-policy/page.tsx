@@ -4,10 +4,10 @@ export const metadata: Metadata = { title: "Refund and cancellation policy", des
 
 export default function RefundPolicyPage() {
   return <article className="shell inner-page trust-content legal-content">
-    <p className="eyebrow">BILLING · LAST UPDATED 14 DECEMBER 2026</p>
+    <p className="eyebrow">BILLING · LAST UPDATED 15 DECEMBER 2026</p>
     <h1>Refunds and cancellation</h1>
     <p className="page-intro">The checkout page identifies the merchant, plan, billing period, price, and applicable taxes before you pay. Review those details before confirming a subscription.</p>
-    <p><strong>Operator and billing contact.</strong> Bergscope is operated by Lakhyajit Changmai at Chiring Chapori, Dibrugarh, Assam 786001, India. For billing questions, contact <a href="mailto:hello@bergscope.com">hello@bergscope.com</a> or <a href="tel:+918638810072">+91 86388 10072</a>.</p>
+    <p><strong>Billing contact.</strong> For billing questions, contact <a href="mailto:hello@bergscope.com">hello@bergscope.com</a>.</p>
     <p>Bergscope subscriptions provide online access to software and digital reports. No physical product is shipped, and no shipping or restocking charge applies.</p>
     <h2>Canceling renewal</h2>
     <p>For a Dodo Payments subscription, use the subscription-management link in your receipt. If you cannot find or access it, contact <a href="mailto:hello@bergscope.com">hello@bergscope.com</a> and include the account email and invoice reference, never payment-card details. Bergscope’s workspace does not currently provide a self-service billing portal.</p>

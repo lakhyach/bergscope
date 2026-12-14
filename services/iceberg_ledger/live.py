@@ -2,11 +2,12 @@ import os
 from typing import Literal
 
 import boto3
+from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import Field
 
 from .bundle import MAX_TABLES, Root, Selection
 from .connectors import CLIENT_CONFIG, capture_bundle, glue_roots, s3_client
-from .model import AnalysisOptions, Model, Scope
+from .model import AnalysisOptions, Model, Scope, location
 
 
 class CaptureConfig(Model):
@@ -90,3 +91,112 @@ def iam_policy(config: CaptureConfig):
             *(f"{arn}:table/{name}/*" for name in config.namespaces),
         ]})
     return {"Version": "2012-10-17", "Statement": statements}
+
+
+def connection_preflight(workspace, config: CaptureConfig):
+    """Run bounded read-only access checks without inventorying or storing customer data."""
+    checks = []
+
+    def add(name, status, detail):
+        checks.append({"name": name, "status": status, "detail": detail})
+
+    def detail_for(error, action):
+        code = error.response.get("Error", {}).get("Code", "") if isinstance(error, ClientError) else ""
+        if code in {"AccessDenied", "AccessDeniedException", "403", "UnauthorizedAccess"}:
+            return f"Access denied for {action}. Check the role trust policy and the generated read-only policy."
+        if code in {"NoSuchBucket", "NotFound", "404"}:
+            return "The bucket or object was not found. Check the configured bucket and prefix."
+        if code:
+            return f"AWS returned {code} for {action}. Check the account, region, and scoped policy."
+        if isinstance(error, BotoCoreError):
+            return f"Could not reach the configured service for {action}. Check the region and network access."
+        return f"The read-only check for {action} failed. Review the configuration and try again."
+
+    try:
+        if config.connection == "minio":
+            endpoint = os.environ.get("CUSTOMER_MINIO_ENDPOINT")
+            if not endpoint or config.catalog:
+                raise ValueError("MinIO preflight requires the operator-configured endpoint and no Glue catalog")
+            session = boto3.Session(
+                aws_access_key_id=os.environ["CUSTOMER_MINIO_ACCESS_KEY"],
+                aws_secret_access_key=os.environ["CUSTOMER_MINIO_SECRET_KEY"], region_name=config.region,
+            )
+            source = "operator-configured object store"
+        else:
+            if not config.role_arn:
+                raise ValueError("AWS preflight requires a customer-owned read-only role ARN")
+            role = boto3.Session(region_name=config.region).client("sts", config=CLIENT_CONFIG).assume_role(
+                RoleArn=config.role_arn, RoleSessionName="iceberg-ledger-preflight",
+                ExternalId=str(workspace), DurationSeconds=900,
+            )["Credentials"]
+            session = boto3.Session(
+                aws_access_key_id=role["AccessKeyId"], aws_secret_access_key=role["SecretAccessKey"],
+                aws_session_token=role["SessionToken"], region_name=config.region,
+            )
+            endpoint = None
+            source = "customer-owned AWS role"
+        add("Credentials", "pass", f"Connected using the {source}; credentials are not retained.")
+    except ValueError as error:
+        add("Credentials", "fail", str(error))
+        return {"ok": False, "readOnly": True, "checks": checks}
+    except (ClientError, BotoCoreError, KeyError, OSError) as error:
+        add("Credentials", "fail", detail_for(error, "role assumption"))
+        return {"ok": False, "readOnly": True, "checks": checks}
+
+    s3 = s3_client(region=config.region, endpoint=endpoint, session=session)
+    try:
+        versioning = s3.get_bucket_versioning(Bucket=config.scope.bucket).get("Status", "Unversioned")
+        if versioning == "Enabled":
+            add("Bucket versioning", "pass", "Versioning is enabled.")
+        elif versioning == "Suspended":
+            add("Bucket versioning", "warning",
+                "Versioning is suspended. Existing versions remain inspectable, but new writes may not preserve history.")
+        else:
+            add("Bucket versioning", "warning",
+                "Versioning is not enabled; historical object versions may not be available to inspect.")
+    except (ClientError, BotoCoreError, OSError) as error:
+        add("Bucket versioning", "fail", detail_for(error, "GetBucketVersioning"))
+
+    try:
+        s3.list_object_versions(Bucket=config.scope.bucket, Prefix=config.scope.prefix, MaxKeys=1)
+        add("Scoped version inventory", "pass", "The role can list object versions at the configured prefix.")
+    except (ClientError, BotoCoreError, OSError) as error:
+        add("Scoped version inventory", "fail", detail_for(error, "ListBucketVersions"))
+
+    metadata_uri = next(iter(config.metadata), None)
+    glue_results = []
+    if config.catalog:
+        try:
+            if not config.namespaces:
+                raise ValueError("Select at least one Glue namespace")
+            glue = session.client("glue", config=CLIENT_CONFIG)
+            for namespace in config.namespaces:
+                response = glue.get_tables(CatalogId=config.catalog, DatabaseName=namespace, MaxResults=10)
+                for table in response.get("TableList", []):
+                    uri = table.get("Parameters", {}).get("metadata_location")
+                    if uri:
+                        glue_results.append(uri)
+            if metadata_uri is None:
+                metadata_uri = next(iter(glue_results), None)
+            add("Glue catalog", "pass", "The role can read the selected Glue namespace list.")
+        except ValueError as error:
+            add("Glue catalog", "fail", str(error))
+        except (ClientError, BotoCoreError, OSError) as error:
+            add("Glue catalog", "fail", detail_for(error, "GetTables"))
+
+    if metadata_uri is None:
+        add("Iceberg metadata", "warning",
+            "No metadata object was supplied or found in the first page of selected Glue namespaces; add a current metadata URI to verify object reads.")
+    else:
+        try:
+            bucket, key = location(metadata_uri)
+            if bucket != config.scope.bucket or not key.startswith(config.scope.prefix):
+                raise ValueError("The metadata URI must be inside the configured bucket prefix")
+            s3.head_object(Bucket=bucket, Key=key)
+            add("Iceberg metadata", "pass", "The role can read the selected metadata object's headers within the configured prefix.")
+        except ValueError as error:
+            add("Iceberg metadata", "fail", str(error))
+        except (ClientError, BotoCoreError, OSError) as error:
+            add("Iceberg metadata", "fail", detail_for(error, "GetObject metadata"))
+
+    return {"ok": all(item["status"] != "fail" for item in checks), "readOnly": True, "checks": checks}

@@ -7,10 +7,11 @@ import os
 import re
 import secrets
 import threading
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal, InvalidOperation
 from functools import lru_cache
-from collections import OrderedDict
 from time import monotonic
 from typing import Literal
 from urllib.parse import urlencode
@@ -20,6 +21,7 @@ import httpx
 import redis
 import stripe
 from fastapi import APIRouter, FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 from kombu.exceptions import OperationalError as BrokerError
 from psycopg import Error as DatabaseError
@@ -50,18 +52,19 @@ from .billing import (
     monitor_limit,
     normal_event,
     persist_event,
+    provider_checkout_ready,
 )
 from .bundle import MAX_UPLOAD, read_bundle
 from .db import add_workspace, digest, migrate, transaction
 from .demo import DEMO_NAMES, NOW, demo_bundle
 from .engine import analyze
 from .exports import html_workpaper, pdf_page, pdf_workpaper
-from .live import CaptureConfig, iam_policy
+from .live import CaptureConfig, connection_preflight, iam_policy
 from .model import AnalysisOptions, Model
 from .observability import install
 from .signing import key_from_env, sign, verify
 from .timestamp import verify_timestamp
-from .worker import run_scan
+from .worker import WORKER_HEARTBEAT_KEY, run_scan
 
 log = logging.getLogger("uvicorn.error")
 PROD = os.environ.get("APP_ENV") == "production"
@@ -133,14 +136,58 @@ api = APIRouter(prefix="/api")
 
 @app.get("/health")
 def health():
-    try:
-        if os.environ.get("DATABASE_URL"):
+    database_configured = bool(os.environ.get("DATABASE_URL"))
+    if database_configured:
+        try:
             with transaction() as tx:
                 tx.execute("SELECT 1")
-            redis_client().ping()
-        return {"status": "ready", "database": bool(os.environ.get("DATABASE_URL"))}
-    except (DatabaseError, redis.RedisError, OSError):
-        return JSONResponse({"status": "degraded"}, status_code=503)
+        except (DatabaseError, OSError):
+            return JSONResponse(
+                {"status": "degraded", "database": True, "database_state": "unavailable",
+                 "redis": "unknown", "worker": "unknown"},
+                status_code=503,
+            )
+    try:
+        redis_client().ping()
+    except (redis.RedisError, OSError):
+        return JSONResponse(
+            {"status": "degraded", "database": database_configured,
+             "database_state": "ready" if database_configured else "not_configured",
+             "redis": "unavailable", "worker": "unknown"},
+            status_code=503,
+        )
+    try:
+        worker_heartbeat = redis_client().get(WORKER_HEARTBEAT_KEY)
+    except (redis.RedisError, OSError):
+        return JSONResponse(
+            {"status": "degraded", "database": database_configured,
+             "database_state": "ready" if database_configured else "not_configured",
+             "redis": "unavailable", "worker": "unknown"},
+            status_code=503,
+        )
+    if not worker_heartbeat:
+        return JSONResponse(
+            {"status": "degraded", "database": database_configured,
+             "database_state": "ready" if database_configured else "not_configured",
+             "redis": "ready", "worker": "stale"},
+            status_code=503,
+        )
+    if isinstance(worker_heartbeat, bytes):
+        worker_heartbeat = worker_heartbeat.decode("ascii", errors="replace")
+    if isinstance(worker_heartbeat, str) and worker_heartbeat.startswith("degraded:"):
+        try:
+            recovery_failures = max(1, int(worker_heartbeat.partition(":")[2]))
+        except ValueError:
+            recovery_failures = 1
+        return JSONResponse(
+            {"status": "degraded", "database": database_configured,
+             "database_state": "ready" if database_configured else "not_configured",
+             "redis": "ready", "worker": "partial", "recovery_failures": recovery_failures},
+            status_code=200,
+        )
+    return {"status": "ready", "database": database_configured,
+            "database_state": "ready" if database_configured else "not_configured",
+            "redis": "ready", "worker": "ready"}
 
 
 async def bounded(request, limit):
@@ -564,7 +611,7 @@ def remove_member(workspace: UUID, identity: UUID, request: Request):
 def keys(workspace: UUID, request: Request):
     workspace_access(request, workspace, "admin", allow_key=False)
     with transaction() as tx:
-        return tx.execute("""SELECT id,label,created_at,expires_at,last_used_at FROM api_keys
+        return tx.execute("""SELECT id,label,created_at,expires_at,last_used_at,request_count,scopes FROM api_keys
                             WHERE workspace_id=%s ORDER BY created_at DESC""",
                           (workspace,)).fetchall()
 
@@ -572,6 +619,15 @@ def keys(workspace: UUID, request: Request):
 class ApiKeyRequest(Model):
     name: str = Field(min_length=2, max_length=100)
     expires_in_days: int = Field(default=90, ge=1, le=365)
+    scopes: list[Literal["scans:read", "scans:create", "bundles:read", "monitors:read", "alerts:read", "reviews:read"]] = Field(
+        default_factory=lambda: ["scans:read"], min_length=1, max_length=6)
+
+    @field_validator("scopes")
+    @classmethod
+    def unique_scopes(cls, values):
+        if len(values) != len(set(values)):
+            raise ValueError("API key permissions cannot contain duplicates")
+        return values
 
 
 @api.post("/workspaces/{workspace}/keys", status_code=201)
@@ -582,10 +638,10 @@ def create_key(workspace: UUID, data: ApiKeyRequest, request: Request):
     token, identity = "il_" + secrets.token_urlsafe(32), uuid4()
     expires_at = datetime.now(UTC) + timedelta(days=data.expires_in_days)
     with transaction() as tx:
-        tx.execute("""INSERT INTO api_keys(digest,workspace_id,created_by,id,label,expires_at)
-                      VALUES (%s,%s,%s,%s,%s,%s)""",
-                   (digest(token), workspace, user["id"], identity, data.name, expires_at))
-    return {"id": identity, "token": token, "expires_at": expires_at}
+        tx.execute("""INSERT INTO api_keys(digest,workspace_id,created_by,id,label,expires_at,scopes)
+                      VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+                   (digest(token), workspace, user["id"], identity, data.name, expires_at, Jsonb(data.scopes)))
+    return {"id": identity, "token": token, "expires_at": expires_at, "scopes": data.scopes}
 
 
 @api.delete("/workspaces/{workspace}/keys/{identity}")
@@ -604,6 +660,23 @@ def policy(data: CaptureConfig):
         return iam_policy(data)
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
+
+
+@api.post("/workspaces/{workspace}/preflight")
+def preflight(workspace: UUID, config: CaptureConfig, request: Request):
+    check_origin(request)
+    workspace_access(request, workspace, "admin", allow_key=False)
+    check_live_config(workspace, config)
+    rate("preflight:" + str(workspace), 10)
+    with transaction(workspace) as tx:
+        bound_scope = tx.execute("SELECT bucket,prefix FROM workspace_plan_scopes WHERE workspace_id=%s",
+                                 (workspace,)).fetchone()
+        if bound_scope:
+            try:
+                enforce_design_partner_scope(tx, workspace, config.scope, bind_if_unset=False)
+            except PlanScopeExceeded as error:
+                raise HTTPException(402, str(error)) from None
+    return connection_preflight(workspace, config)
 
 
 def enqueue(workspace, kind, raw, config, scope):
@@ -627,7 +700,7 @@ def enqueue(workspace, kind, raw, config, scope):
 @api.post("/workspaces/{workspace}/scans/bundle", status_code=202)
 async def upload(workspace: UUID, request: Request):
     check_origin(request)
-    await asyncio.to_thread(workspace_access, request, workspace)
+    await asyncio.to_thread(workspace_access, request, workspace, api_scope="scans:create")
     await asyncio.to_thread(rate, "runs:" + str(workspace), 20)
     raw = await bounded(request, MAX_UPLOAD)
     if not raw.startswith(b"PK\x03\x04"):
@@ -678,7 +751,7 @@ def get_run(workspace, identity, column="status"):
 
 @api.get("/workspaces/{workspace}/scans")
 def scans(workspace: UUID, request: Request):
-    workspace_access(request, workspace)
+    workspace_access(request, workspace, api_scope="scans:read")
     with transaction(workspace) as tx:
         return tx.execute("""SELECT id,kind,status,error,created_at,report->'payload'->'summary' AS summary
                              FROM runs WHERE workspace_id=%s ORDER BY created_at DESC LIMIT 100""",
@@ -687,7 +760,7 @@ def scans(workspace: UUID, request: Request):
 
 @api.get("/workspaces/{workspace}/scans/{identity}")
 def read_scan(workspace: UUID, identity: UUID, request: Request):
-    workspace_access(request, workspace)
+    workspace_access(request, workspace, api_scope="scans:read")
     row = get_run(workspace, identity, "report")
     if not row:
         raise HTTPException(404, "Scan not found")
@@ -696,7 +769,7 @@ def read_scan(workspace: UUID, identity: UUID, request: Request):
 
 @api.get("/workspaces/{workspace}/scans/{identity}/stream")
 async def stream_scan(workspace: UUID, identity: UUID, request: Request):
-    await asyncio.to_thread(workspace_access, request, workspace)
+    await asyncio.to_thread(workspace_access, request, workspace, api_scope="scans:read")
     rate("events:" + str(workspace), 40)
     if not await asyncio.to_thread(get_run, workspace, identity):
         raise HTTPException(404, "Scan not found")
@@ -720,7 +793,7 @@ async def stream_scan(workspace: UUID, identity: UUID, request: Request):
 
 @api.get("/workspaces/{workspace}/scans/{identity}/export/{kind}")
 def export_scan(workspace: UUID, identity: UUID, kind: str, request: Request):
-    workspace_access(request, workspace)
+    workspace_access(request, workspace, api_scope="bundles:read" if kind == "bundle" else "scans:read")
     if kind == "bundle":
         row = get_run(workspace, identity, "bundle")
         if not row or row["status"] != "completed":
@@ -755,9 +828,14 @@ class Monitor(Model):
 
 @api.get("/workspaces/{workspace}/monitors")
 def monitors(workspace: UUID, request: Request):
-    workspace_access(request, workspace)
+    workspace_access(request, workspace, api_scope="monitors:read")
     with transaction(workspace) as tx:
         return tx.execute("""SELECT m.id,m.name,m.schedule_hours,m.next_run,m.enabled,
+                                    latest.status AS last_run_status,
+                                    latest.changed_at AS last_run_at,
+                                    latest.error AS last_run_error,
+                                    run_times.last_success_at,
+                                    run_times.last_failure_at,
                                     CASE WHEN b.plan='design_partner' AND b.status IN ('active','trialing','on_trial','trial')
                                          AND s.workspace_id IS NULL THEN 'needs_confirmation'
                                          WHEN b.plan='design_partner' AND b.status IN ('active','trialing','on_trial','trial')
@@ -767,6 +845,17 @@ def monitors(workspace: UUID, request: Request):
                              FROM monitors m
                              LEFT JOIN billing_accounts b ON b.workspace_id=m.workspace_id
                              LEFT JOIN workspace_plan_scopes s ON s.workspace_id=m.workspace_id
+                             LEFT JOIN LATERAL (
+                                 SELECT r.status,r.changed_at,r.error FROM runs r
+                                 WHERE r.workspace_id=m.workspace_id AND r.monitor_id=m.id AND r.kind='monitor'
+                                 ORDER BY r.created_at DESC LIMIT 1
+                             ) latest ON TRUE
+                             LEFT JOIN LATERAL (
+                                 SELECT max(r.changed_at) FILTER (WHERE r.status='completed') AS last_success_at,
+                                        max(r.changed_at) FILTER (WHERE r.status='failed') AS last_failure_at
+                                 FROM runs r
+                                 WHERE r.workspace_id=m.workspace_id AND r.monitor_id=m.id AND r.kind='monitor'
+                             ) run_times ON TRUE
                              WHERE m.workspace_id=%s ORDER BY m.next_run""", (workspace,)).fetchall()
 
 
@@ -802,12 +891,277 @@ def disable_monitor(workspace: UUID, identity: UUID, request: Request):
     return {"disabled": True}
 
 
+@api.get("/workspaces/{workspace}/monitors/{identity}/history")
+def monitor_history(workspace: UUID, identity: UUID, request: Request):
+    """Return bounded, tenant-scoped snapshots for a scheduled monitor."""
+    workspace_access(request, workspace, api_scope="monitors:read")
+    with transaction(workspace) as tx:
+        rows = tx.execute(
+            """SELECT r.id, r.status, r.created_at, r.changed_at,
+                      r.report->>'fingerprint' AS fingerprint,
+                      r.report->'payload'->'summary' AS summary,
+                      r.report->'payload'->'coverageIssues' AS coverage_issues,
+                      r.report->'payload'->>'verdict' AS verdict,
+                      r.report->'payload'->'scope' AS _scope,
+                      r.report->'payload'->'selection' AS _selection,
+                      r.report->'payload'->>'source' AS _source,
+                      r.report->'payload'->>'selector' AS _selector,
+                      r.report->'payload'->'options' AS _options
+               FROM runs r
+               JOIN monitors m ON m.workspace_id=r.workspace_id AND m.id=r.monitor_id
+               WHERE r.workspace_id=%s AND r.monitor_id=%s AND r.kind='monitor'
+                 AND r.status='completed' AND r.report IS NOT NULL
+               ORDER BY r.changed_at DESC LIMIT 50""",
+            (workspace, identity),
+        ).fetchall()
+    snapshots = [dict(row) for row in rows]
+
+    def comparison_signature(row):
+        return tuple(row.get(key) for key in (
+            "_scope", "_selection", "_source", "_selector", "_options", "coverage_issues",
+        ))
+
+    for index, snapshot in enumerate(snapshots):
+        for key in ("_scope", "_selection", "_source", "_selector", "_options"):
+            snapshot.pop(key, None)
+        if index + 1 == len(snapshots):
+            snapshot["comparison"] = {"status": "baseline"}
+            continue
+        previous = rows[index + 1]
+        if comparison_signature(rows[index]) != comparison_signature(previous):
+            snapshot["comparison"] = {"status": "not_comparable"}
+            continue
+        current_summary = snapshot.get("summary") or {}
+        previous_summary = previous.get("summary") or {}
+        delta = {
+            key: current_summary[key] - previous_summary[key]
+            for key in ("wastedBytes", "objects", "versions", "reachable", "findings")
+            if isinstance(current_summary.get(key), (int, float))
+            and not isinstance(current_summary.get(key), bool)
+            and isinstance(previous_summary.get(key), (int, float))
+            and not isinstance(previous_summary.get(key), bool)
+        }
+        try:
+            delta["monthlyUsd"] = format(
+                Decimal(str(current_summary["monthlyUsd"])) - Decimal(str(previous_summary["monthlyUsd"])),
+                ".8f",
+            )
+        except (KeyError, InvalidOperation, TypeError, ValueError):
+            pass
+        snapshot["comparison"] = {"status": "comparable", "delta": delta}
+    return snapshots
+
+
 @api.get("/workspaces/{workspace}/alerts")
 def alerts(workspace: UUID, request: Request):
-    workspace_access(request, workspace)
+    workspace_access(request, workspace, api_scope="alerts:read")
     with transaction(workspace) as tx:
-        return tx.execute("""SELECT run_id,kind,detail,created_at FROM alerts WHERE workspace_id=%s
-                             ORDER BY created_at DESC LIMIT 100""", (workspace,)).fetchall()
+        return tx.execute("""SELECT a.run_id,a.kind,a.detail,a.created_at,a.acknowledged_at,
+                                    a.acknowledged_by,u.email AS acknowledged_by_email
+                             FROM alerts a LEFT JOIN users u ON u.id=a.acknowledged_by
+                             WHERE a.workspace_id=%s
+                             ORDER BY a.acknowledged_at NULLS FIRST,a.created_at DESC LIMIT 100""",
+                          (workspace,)).fetchall()
+
+
+@api.post("/workspaces/{workspace}/alerts/{run_id}/{kind}/acknowledge")
+def acknowledge_alert(workspace: UUID, run_id: UUID, kind: str, request: Request):
+    check_origin(request)
+    if kind not in {"coverage", "policy_drift", "storage_leak", "missing_referenced_object",
+                    "deletion_retained", "scan_failed", "plan_limit"}:
+        raise HTTPException(404, "Alert not found")
+    workspace_access(request, workspace, "admin", allow_key=False)
+    actor = user_for(request)
+    with transaction(workspace) as tx:
+        row = tx.execute(
+            """UPDATE alerts SET acknowledged_at=now(),acknowledged_by=%s
+               WHERE workspace_id=%s AND run_id=%s AND kind=%s AND acknowledged_at IS NULL
+               RETURNING acknowledged_at,acknowledged_by""",
+            (actor["id"], workspace, run_id, kind),
+        ).fetchone()
+        if row:
+            return {"acknowledged": True, **row}
+        existing = tx.execute(
+            """SELECT acknowledged_at,acknowledged_by FROM alerts
+               WHERE workspace_id=%s AND run_id=%s AND kind=%s""",
+            (workspace, run_id, kind),
+        ).fetchone()
+        if not existing:
+            raise HTTPException(404, "Alert not found")
+        return {"acknowledged": True, **existing}
+
+
+class ReviewAction(Model):
+    action: Literal["open", "assign", "approve", "reject", "request_evidence", "reopen"]
+    assigned_to: UUID | None = None
+    note: str = Field(default="", max_length=2000)
+
+
+@api.get("/workspaces/{workspace}/scans/{identity}/reviews")
+def read_review(workspace: UUID, identity: UUID, request: Request):
+    role = workspace_access(request, workspace, api_scope="reviews:read")
+    is_api_key = request.headers.get("authorization", "").startswith("Bearer ")
+    actor_id = None if is_api_key else user_for(request)["id"]
+    with transaction(workspace) as tx:
+        case = tx.execute(
+            """SELECT c.id,c.run_id,c.status,c.report_fingerprint,c.assigned_to,
+                      assignee.email AS assigned_to_email,c.opened_by,opener.email AS opened_by_email,
+                      c.created_at,c.updated_at
+               FROM review_cases c
+               LEFT JOIN users assignee ON assignee.id=c.assigned_to
+               LEFT JOIN users opener ON opener.id=c.opened_by
+               WHERE c.workspace_id=%s AND c.run_id=%s""",
+            (workspace, identity),
+        ).fetchone()
+        if not case:
+            return {"case": None, "events": [], "can_assign": False, "can_decide": False}
+        events = tx.execute(
+            """SELECT e.id,e.event_type,e.note,e.report_fingerprint,e.created_at,
+                      actor.email AS actor_email,e.assigned_to,assignee.email AS assigned_to_email
+               FROM review_events e
+               LEFT JOIN users actor ON actor.id=e.actor_id
+               LEFT JOIN users assignee ON assignee.id=e.assigned_to
+               WHERE e.workspace_id=%s AND e.run_id=%s ORDER BY e.created_at,e.id""",
+            (workspace, identity),
+        ).fetchall()
+    is_admin = role in {"owner", "admin"}
+    can_decide = bool(is_admin or (actor_id and case["assigned_to"] == actor_id))
+    return {"case": case, "events": events, "can_assign": is_admin,
+            "can_decide": can_decide and not is_api_key}
+
+
+@api.get("/workspaces/{workspace}/scans/{identity}/reviews/export")
+def export_review(workspace: UUID, identity: UUID, request: Request):
+    """Download the signed evidence envelope and its linked review history."""
+    workspace_access(request, workspace, api_scope="reviews:read")
+    with transaction(workspace) as tx:
+        run = tx.execute(
+            "SELECT status,report FROM runs WHERE workspace_id=%s AND id=%s",
+            (workspace, identity),
+        ).fetchone()
+        if not run or run["status"] != "completed" or not run["report"]:
+            raise HTTPException(404, "Completed evidence report not found")
+        report = run["report"]
+        fingerprint = report.get("fingerprint", "")
+        if not re.fullmatch(r"[a-f0-9]{64}", fingerprint) or not verify(report)["valid"]:
+            raise HTTPException(409, "The stored report failed integrity verification")
+        case = tx.execute(
+            """SELECT id,run_id,status,report_fingerprint,assigned_to,opened_by,created_at,updated_at
+               FROM review_cases WHERE workspace_id=%s AND run_id=%s FOR SHARE""",
+            (workspace, identity),
+        ).fetchone()
+        if not case:
+            raise HTTPException(404, "No review case exists for this report")
+        if case["report_fingerprint"] != fingerprint:
+            raise HTTPException(409, "The review case does not match the stored report")
+        events = tx.execute(
+            """SELECT id,actor_id,event_type,note,assigned_to,report_fingerprint,created_at
+               FROM review_events WHERE workspace_id=%s AND run_id=%s ORDER BY created_at,id""",
+            (workspace, identity),
+        ).fetchall()
+        if any(event["report_fingerprint"] != fingerprint for event in events):
+            raise HTTPException(409, "Review history contains a different report fingerprint")
+    packet = {
+        "schema_version": "1.0",
+        "generated_at": datetime.now(UTC),
+        "report": report,
+        "review": {"case": case, "events": events},
+    }
+    return JSONResponse(
+        jsonable_encoder(packet),
+        headers={"Content-Disposition": f'attachment; filename="bergscope-review-{identity}.json"',
+                 "Cache-Control": "private, no-store"},
+    )
+
+
+@api.post("/workspaces/{workspace}/scans/{identity}/reviews")
+def update_review(workspace: UUID, identity: UUID, data: ReviewAction, request: Request):
+    check_origin(request)
+    role = workspace_access(request, workspace, "member", allow_key=False)
+    actor = user_for(request)
+    rate("reviews:" + str(workspace), 60)
+    is_admin = role in {"owner", "admin"}
+    action = data.action
+    if action in {"open", "assign", "reopen"} and not is_admin:
+        raise HTTPException(403, "A workspace administrator must manage the review case")
+    if action in {"reject", "request_evidence"} and len(data.note.strip()) < 5:
+        raise HTTPException(422, "Add a brief reason so the review decision is actionable")
+
+    with transaction(workspace) as tx:
+        # Serialize review-case creation and decisions per source report. The
+        # report is immutable after completion, but locking the run also closes
+        # the unique-key race when two admins open a case at the same time.
+        run = tx.execute("""SELECT status,report FROM runs
+                             WHERE workspace_id=%s AND id=%s FOR UPDATE""",
+                         (workspace, identity)).fetchone()
+        if not run or run["status"] != "completed" or not run["report"]:
+            raise HTTPException(409, "Reviews require a completed evidence report")
+        report = run["report"]
+        fingerprint = report.get("fingerprint", "")
+        if not re.fullmatch(r"[a-f0-9]{64}", fingerprint) or not verify(report)["valid"]:
+            raise HTTPException(409, "The stored report failed integrity verification")
+
+        case = tx.execute("""SELECT id,status,report_fingerprint,assigned_to FROM review_cases
+                             WHERE workspace_id=%s AND run_id=%s FOR UPDATE""",
+                          (workspace, identity)).fetchone()
+        if action == "open":
+            if case:
+                raise HTTPException(409, "A review case already exists for this report")
+            if data.assigned_to:
+                member = tx.execute("""SELECT 1 FROM memberships WHERE workspace_id=%s AND user_id=%s""",
+                                    (workspace, data.assigned_to)).fetchone()
+                if not member:
+                    raise HTTPException(422, "The reviewer must be a member of this workspace")
+            case_id = uuid4()
+            tx.execute("""INSERT INTO review_cases(workspace_id,run_id,id,status,report_fingerprint,assigned_to,opened_by)
+                          VALUES (%s,%s,%s,'pending',%s,%s,%s)""",
+                       (workspace, identity, case_id, fingerprint, data.assigned_to, actor["id"]))
+            event_type = "opened"
+        else:
+            if not case:
+                raise HTTPException(404, "Open a review case before recording a decision")
+            if case["report_fingerprint"] != fingerprint:
+                raise HTTPException(409, "The report fingerprint changed; this case cannot be updated")
+            case_id = case["id"]
+            if action == "assign":
+                if case["status"] not in {"pending", "more_evidence"}:
+                    raise HTTPException(409, "Reopen this case before changing its reviewer")
+                if not data.assigned_to:
+                    raise HTTPException(422, "Select a workspace reviewer")
+                member = tx.execute("""SELECT 1 FROM memberships WHERE workspace_id=%s AND user_id=%s""",
+                                    (workspace, data.assigned_to)).fetchone()
+                if not member:
+                    raise HTTPException(422, "The reviewer must be a member of this workspace")
+                tx.execute("""UPDATE review_cases SET assigned_to=%s,updated_at=now()
+                              WHERE workspace_id=%s AND run_id=%s""",
+                           (data.assigned_to, workspace, identity))
+                event_type = "assigned"
+            elif action == "reopen":
+                if case["status"] == "pending":
+                    raise HTTPException(409, "This review case is already open")
+                tx.execute("""UPDATE review_cases SET status='pending',updated_at=now()
+                              WHERE workspace_id=%s AND run_id=%s""", (workspace, identity))
+                event_type = "reopened"
+            else:
+                if not is_admin and case["assigned_to"] != actor["id"]:
+                    raise HTTPException(403, "Only the assigned reviewer or an administrator can decide")
+                if case["status"] not in {"pending", "more_evidence"}:
+                    raise HTTPException(409, "Reopen this case before changing its decision")
+                status_by_action = {"approve": "approved", "reject": "rejected",
+                                    "request_evidence": "more_evidence"}
+                next_status = status_by_action[action]
+                tx.execute("""UPDATE review_cases SET status=%s,updated_at=now()
+                              WHERE workspace_id=%s AND run_id=%s""",
+                           (next_status, workspace, identity))
+                event_type = action
+
+        tx.execute(
+            """INSERT INTO review_events(id,workspace_id,run_id,actor_id,event_type,note,assigned_to,report_fingerprint)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (uuid4(), workspace, identity, actor["id"], event_type, data.note.strip(),
+             data.assigned_to if action in {"open", "assign"} else None, fingerprint),
+        )
+        return {"case_id": case_id, "event": event_type, "report_fingerprint": fingerprint}
 
 
 @api.get("/workspaces/{workspace}/analytics")
@@ -863,7 +1217,7 @@ async def billing_webhook(provider: ProviderName, request: Request):
 def billing(workspace: UUID, request: Request):
     workspace_access(request, workspace, "owner", allow_key=False)
     with transaction(workspace) as tx:
-        data = tx.execute("SELECT provider,status,plan FROM billing_accounts WHERE workspace_id=%s",
+        data = tx.execute("SELECT provider,status,plan,past_due_ends_at FROM billing_accounts WHERE workspace_id=%s",
                           (workspace,)).fetchone()
         invoices = tx.execute("""SELECT provider,provider_invoice,currency,minor_amount,paid_at FROM invoices
                                  WHERE workspace_id=%s ORDER BY paid_at DESC LIMIT 100""", (workspace,)).fetchall()
@@ -874,7 +1228,7 @@ def billing(workspace: UUID, request: Request):
         maximum, table_limit = limits(tx, workspace)
         allowed_monitors = monitor_limit(tx, workspace)
     enabled = [provider for provider in ("stripe", "paddle", "dodo")
-               if all(os.environ.get(f"{provider.upper()}_PRICE_{plan.upper()}") for plan in PLANS)]
+               if all(provider_checkout_ready(provider, plan) for plan in PLANS)]
     return {"account": data, "runLimit": maximum, "tableLimit": table_limit,
             "monitorLimit": allowed_monitors, "providers": enabled,
             "invoices": invoices, "profile": profile, "scope": scope}

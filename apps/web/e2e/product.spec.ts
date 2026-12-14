@@ -32,6 +32,13 @@ test("public legal pages are linked and optional analytics respects consent", as
   await expect(page.getByRole("heading", { name: "Frequently asked questions" })).toBeVisible();
   await expect(page.getByRole("img", { name: /Bergscope architecture/ })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Documentation chapters" }).getByText("Connect sources")).toBeVisible();
+  await expect(page.locator('.docs-nav-groups a[href="#preflight"]')).toHaveAttribute("href", "#preflight");
+  await expect(page.getByRole("heading", { name: "Check a connection before scanning" })).toBeVisible();
+  await expect(page.getByText(/scope, scan settings, and coverage match/)).toBeVisible();
+  await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Home" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   const companyNavigation = page.getByRole("navigation", { name: "Company" });
   for (const label of ["Privacy", "Cookies & analytics", "Terms", "Refunds & cancellation", "Grievance redressal"]) {
     await expect(companyNavigation.getByRole("link", { name: label, exact: true })).toBeVisible();
@@ -61,13 +68,13 @@ test("public legal pages are linked and optional analytics respects consent", as
     await expect(page.locator("h1")).toBeVisible();
   }
   await page.goto("/terms");
-  await expect(page.getByText("Dibrugarh, Assam, India", { exact: false })).toBeVisible();
-  await expect(page.getByRole("link", { name: "+91 86388 10072" })).toHaveAttribute("href", "tel:+918638810072");
+  await expect(page.getByText(/Lakhyajit Changmai|Chiring Chapori|Dibrugarh|86388\s*10072/i)).toHaveCount(0);
+  await expect(page.locator('a[href^="tel:"]')).toHaveCount(0);
 });
 
 test("product page presents the Enterprise-style product overview", async ({ page }) => {
   await page.goto("/product");
-  await expect(page.getByText("BERGSCOPE INSPECTOR 1.0")).toBeVisible();
+  await expect(page.getByText("BERGSCOPE INSPECTOR 2.0")).toBeVisible();
   await expect(page.getByRole("heading", { name: "The evidence layer for Iceberg storage you run in production today." })).toBeVisible();
   await expect(page.getByText(/Reconcile Iceberg’s declared file references/)).toBeVisible();
 });
@@ -233,6 +240,43 @@ test("workspace invitations enforce recipient, role and revocation", async ({ pl
   }
 });
 
+test("API keys enforce scopes, count authorized requests and revoke cleanly", async ({ playwright, baseURL }) => {
+  const owner = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL! } });
+  const seed = Date.now();
+  try {
+    const signedUp = await owner.post("/api/auth/signup", {
+      data: {
+        email: `api-key-owner-${seed}@example.test`,
+        password: "local-regression-test-passphrase",
+        workspace: "API key regression",
+        legal_acceptance: true,
+      },
+    });
+    expect(signedUp.status()).toBe(201);
+    const workspace = (await signedUp.json()).workspace as string;
+    const root = `/api/workspaces/${workspace}`;
+    const created = await owner.post(`${root}/keys`, { data: { name: "Read-only integration", scopes: ["scans:read"] } });
+    expect(created.status()).toBe(201);
+    const key = (await created.json()).token as string;
+    const integration = await playwright.request.newContext({
+      baseURL,
+      extraHTTPHeaders: { Authorization: `Bearer ${key}` },
+    });
+    try {
+      expect((await integration.get(`${root}/scans`)).status()).toBe(200);
+      expect((await integration.get(`${root}/monitors`)).status()).toBe(403);
+      const listed = await (await owner.get(`${root}/keys`)).json() as { id: string; request_count: number }[];
+      expect(listed[0].request_count).toBe(1);
+      expect((await owner.delete(`${root}/keys/${listed[0].id}`)).ok()).toBeTruthy();
+      expect((await integration.get(`${root}/scans`)).status()).toBe(403);
+    } finally {
+      await integration.dispose();
+    }
+  } finally {
+    await owner.dispose();
+  }
+});
+
 test("versioning and clean cases run and the mobile calculator works", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
@@ -297,7 +341,7 @@ test("workspace offline scan queues, streams and publishes a receipt", async ({ 
   expect((await request.get("/api/workspaces/" + otherWorkspace + "/scans/" + ownRuns[0].id,
     { headers: authorization })).status()).toBe(403);
   expect((await page.context().request.get("/api/workspaces/" + otherWorkspace + "/keys")).status()).toBe(403);
-  await expect(page.getByText("Hosted checkout is available when a provider is configured.")).toBeVisible();
+  await expect(page.getByText(/Online checkout is temporarily unavailable while billing activation is being finalized\./)).toBeVisible();
   const disabledCheckout = await page.context().request.post("/api/workspaces/" + ownWorkspace + "/billing/checkout", {
     headers: { Origin: baseURL! }, data: { provider: "stripe", plan: "platform" },
   });

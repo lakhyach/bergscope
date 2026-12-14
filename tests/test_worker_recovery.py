@@ -1,0 +1,120 @@
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from uuid import uuid4
+
+from iceberg_ledger import worker
+
+
+def test_recover_records_plan_limited_monitor_without_queueing(monkeypatch):
+    workspace, monitor_id = uuid4(), uuid4()
+    retry_at = datetime(2026, 12, 15, 12, tzinfo=UTC)
+    config = {"scope": {"bucket": "lake", "prefix": "warehouse/"}}
+    executed = []
+
+    class Result:
+        def __init__(self, rows=()):
+            self.rows = list(rows)
+
+        def fetchall(self):
+            return self.rows
+
+    class Transaction:
+        def execute(self, query, params=()):
+            executed.append((query, params))
+            if "SELECT id FROM workspaces" in query:
+                return Result([{"id": workspace}])
+            if "UPDATE monitors SET next_run" in query:
+                return Result([{"id": monitor_id, "config": config, "next_run": retry_at}])
+            return Result()
+
+    tx = Transaction()
+
+    @contextmanager
+    def transaction(*args):
+        yield tx
+
+    queued = []
+    heartbeat = {}
+
+    class RedisClient:
+        def setex(self, key, ttl, value):
+            heartbeat.update(key=key, ttl=ttl, value=value)
+
+    monkeypatch.setattr(worker, "transaction", transaction)
+    monkeypatch.setattr(worker, "charge_run", lambda *_: False)
+    monkeypatch.setattr(worker, "enforce_design_partner_scope", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(worker.run_scan, "delay", lambda *args: queued.append(args))
+    monkeypatch.setattr(worker.redis.Redis, "from_url", lambda *args, **_kwargs: RedisClient())
+
+    worker.recover.run()
+
+    run_insert = next((params for query, params in executed if "INSERT INTO runs" in query), None)
+    alert_insert = next((params for query, params in executed if "INSERT INTO alerts" in query), None)
+    assert run_insert is not None
+    assert "'failed'" in next(query for query, _ in executed if "INSERT INTO runs" in query)
+    assert run_insert[0] == workspace
+    assert run_insert[2] == monitor_id
+    assert "not run because the monthly scan allowance is exhausted" in run_insert[-1]
+    assert retry_at.isoformat() in run_insert[-1]
+    assert alert_insert[0] == workspace
+    assert alert_insert[1] == run_insert[1]
+    assert getattr(alert_insert[2], "obj", {}).get("reason") == "monthly_run_allowance_reached"
+    assert queued == []
+    assert heartbeat == {"key": worker.WORKER_HEARTBEAT_KEY, "ttl": 120, "value": "ok"}
+
+
+def test_recover_continues_after_one_workspace_fails(monkeypatch):
+    failing_workspace, healthy_workspace = uuid4(), uuid4()
+    processed = []
+
+    class Result:
+        def __init__(self, rows=()):
+            self.rows = list(rows)
+
+        def fetchall(self):
+            return self.rows
+
+    class GlobalTransaction:
+        def execute(self, query, params=()):
+            if "SELECT id FROM workspaces" in query:
+                return Result([{"id": failing_workspace}, {"id": healthy_workspace}])
+            return Result()
+
+    class WorkspaceTransaction:
+        def __init__(self, workspace):
+            self.workspace = workspace
+
+        def __enter__(self):
+            if self.workspace == failing_workspace:
+                raise RuntimeError("workspace unavailable")
+            processed.append(self.workspace)
+            return self
+
+        def execute(self, _query, _params=()):
+            return Result()
+
+        def __exit__(self, *_args):
+            return False
+
+    @contextmanager
+    def transaction(workspace=None):
+        if workspace is None:
+            yield GlobalTransaction()
+        else:
+            with WorkspaceTransaction(workspace) as tx:
+                yield tx
+
+    heartbeat = {}
+
+    class RedisClient:
+        def setex(self, key, ttl, value):
+            heartbeat.update(key=key, ttl=ttl, value=value)
+
+    monkeypatch.setattr(worker, "transaction", transaction)
+    monkeypatch.setattr(worker.redis.Redis, "from_url", lambda *_args, **_kwargs: RedisClient())
+
+    result = worker.recover.run()
+
+    assert result == {"workspaces": 2, "recovery_failures": 1}
+    assert processed == [healthy_workspace]
+    assert heartbeat == {"key": worker.WORKER_HEARTBEAT_KEY, "ttl": 120, "value": "degraded:1"}

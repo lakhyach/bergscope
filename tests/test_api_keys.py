@@ -47,11 +47,14 @@ def test_api_key_auth_updates_last_used_and_rejects_expired_key(monkeypatch):
 
     monkeypatch.setattr(access, "transaction", transaction)
 
-    assert access.workspace_access(bearer_request(key), workspace) == "member"
+    assert access.workspace_access(bearer_request(key), workspace, api_scope="scans:read") == "member"
     statement, parameters = statements[0]
     assert "SET last_used_at=now()" in statement
+    assert "request_count=request_count+1" in statement
+    assert "RETURNING id,request_count" in statement
     assert "expires_at IS NULL OR expires_at>now()" in statement
-    assert parameters == (sha256(key.encode()).hexdigest(), workspace)
+    assert "scopes ? %s" in statement
+    assert parameters == (sha256(key.encode()).hexdigest(), workspace, "scans:read")
 
     class ExpiredTransaction:
         def execute(self, *_):
@@ -63,7 +66,13 @@ def test_api_key_auth_updates_last_used_and_rejects_expired_key(monkeypatch):
 
     monkeypatch.setattr(access, "transaction", expired_transaction)
     with pytest.raises(HTTPException) as error:
-        access.workspace_access(bearer_request(key), workspace)
+        access.workspace_access(bearer_request(key), workspace, api_scope="scans:read")
+    assert error.value.status_code == 403
+
+
+def test_api_key_cannot_be_used_without_an_explicit_route_scope():
+    with pytest.raises(HTTPException) as error:
+        access.workspace_access(bearer_request("il_test-secret"), uuid4())
     assert error.value.status_code == 403
 
 
@@ -95,6 +104,8 @@ def test_api_key_creation_sets_requested_expiration_and_returns_secret_once(monk
     assert insert["parameters"][:3] == (sha256(token.encode()).hexdigest(), workspace, user_id)
     assert insert["parameters"][4] == "CI integration"
     assert "expires_at" in insert["statement"]
+    assert "scopes" in insert["statement"]
+    assert insert["parameters"][6].obj == ["scans:read"]
     expected = timedelta(days=30)
     assert before + expected <= result["expires_at"] <= after + expected
 
@@ -107,3 +118,11 @@ def test_api_key_expiration_is_bounded(days):
 
 def test_api_key_expiration_defaults_to_ninety_days():
     assert api.ApiKeyRequest(name="Integration").expires_in_days == 90
+    assert api.ApiKeyRequest(name="Integration").scopes == ["scans:read"]
+
+
+def test_api_key_requires_unique_known_scopes():
+    with pytest.raises(ValidationError):
+        api.ApiKeyRequest(name="Integration", scopes=["scans:read", "scans:read"])
+    with pytest.raises(ValidationError):
+        api.ApiKeyRequest(name="Integration", scopes=["billing:manage"])

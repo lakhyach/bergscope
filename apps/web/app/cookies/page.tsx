@@ -4,10 +4,10 @@ export const metadata: Metadata = { title: "Cookies and analytics", description:
 
 export default function CookiesPage() {
   return <article className="shell inner-page trust-content legal-content">
-    <p className="eyebrow">PRIVACY · LAST UPDATED 14 DECEMBER 2026</p>
+    <p className="eyebrow">PRIVACY · LAST UPDATED 15 DECEMBER 2026</p>
     <h1>Cookies and analytics</h1>
     <p className="page-intro">Bergscope uses essential browser storage for sign-in and security. Optional analytics is off until you choose to allow it.</p>
-    <p><strong>Operator and privacy contact.</strong> Bergscope is operated by Lakhyajit Changmai at Chiring Chapori, Dibrugarh, Assam 786001, India. Contact <a href="mailto:hello@bergscope.com">hello@bergscope.com</a> or <a href="tel:+918638810072">+91 86388 10072</a> with questions about cookies or analytics.</p>
+    <p><strong>Privacy contact.</strong> For questions about cookies or analytics, contact <a href="mailto:hello@bergscope.com">hello@bergscope.com</a>.</p>
     <h2>Essential storage</h2>
     <p>When you sign in, the service sets the HttpOnly <code>ledger_session</code> cookie for up to 14 days to maintain your session. During GitHub OAuth sign-in, short-lived HttpOnly state, verifier, and (for signup) legal-acceptance cookies are used for up to 10 minutes, then cleared. Cookies are marked Secure on the HTTPS production site and use SameSite=Lax. These are required for account features.</p>
     <h2>Optional Google Analytics</h2>

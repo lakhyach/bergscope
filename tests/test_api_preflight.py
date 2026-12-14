@@ -1,0 +1,195 @@
+from contextlib import contextmanager
+from uuid import uuid4
+
+from botocore.exceptions import ClientError
+from fastapi.testclient import TestClient
+from iceberg_ledger import api as api_module
+from iceberg_ledger import live
+from iceberg_ledger.billing import PlanScopeExceeded
+from iceberg_ledger.live import CaptureConfig
+
+
+def test_preflight_uses_bounded_read_only_checks_and_returns_no_object_data(monkeypatch):
+    calls = []
+    config = CaptureConfig(
+        scope={"bucket": "customer-lake", "prefix": "warehouse"},
+        role_arn="arn:aws:iam::123456789012:role/BergscopeReadOnly",
+        metadata=["s3://customer-lake/warehouse/db/metadata/v1.metadata.json"],
+    )
+
+    class STS:
+        def assume_role(self, **kwargs):
+            calls.append(("assume_role", kwargs))
+            return {"Credentials": {"AccessKeyId": "access", "SecretAccessKey": "secret",
+                                     "SessionToken": "session"}}
+
+    class Session:
+        def client(self, service, **kwargs):
+            assert service == "sts"
+            return STS()
+
+    class S3:
+        def get_bucket_versioning(self, **kwargs):
+            calls.append(("get_bucket_versioning", kwargs))
+            return {"Status": "Enabled"}
+
+        def list_object_versions(self, **kwargs):
+            calls.append(("list_object_versions", kwargs))
+            return {"Versions": []}
+
+        def head_object(self, **kwargs):
+            calls.append(("head_object", kwargs))
+            return {"ContentLength": 100}
+
+    monkeypatch.setattr(live.boto3, "Session", lambda **kwargs: Session())
+    monkeypatch.setattr(live, "s3_client", lambda **kwargs: S3())
+
+    result = live.connection_preflight(uuid4(), config)
+
+    assert result["ok"] is True
+    assert result["readOnly"] is True
+    assert all(item["status"] == "pass" for item in result["checks"])
+    assert [call[0] for call in calls] == ["assume_role", "get_bucket_versioning", "list_object_versions", "head_object"]
+    inventory_call = next(args for name, args in calls if name == "list_object_versions")
+    assert inventory_call == {"Bucket": "customer-lake", "Prefix": "warehouse/", "MaxKeys": 1}
+    assert "ContentLength" not in str(result)
+    assert "metadata.json" not in str(result)
+
+
+def test_preflight_reports_unversioned_bucket_as_warning_and_no_metadata_as_inconclusive(monkeypatch):
+    config = CaptureConfig(
+        scope={"bucket": "customer-lake", "prefix": "warehouse"},
+        role_arn="arn:aws:iam::123456789012:role/BergscopeReadOnly",
+    )
+
+    class STS:
+        def assume_role(self, **kwargs):
+            return {"Credentials": {"AccessKeyId": "access", "SecretAccessKey": "secret",
+                                     "SessionToken": "session"}}
+
+    class Session:
+        def client(self, service, **kwargs):
+            return STS()
+
+    class S3:
+        def get_bucket_versioning(self, **kwargs):
+            return {}
+
+        def list_object_versions(self, **kwargs):
+            return {"Versions": []}
+
+    monkeypatch.setattr(live.boto3, "Session", lambda **kwargs: Session())
+    monkeypatch.setattr(live, "s3_client", lambda **kwargs: S3())
+
+    result = live.connection_preflight(uuid4(), config)
+
+    assert result["ok"] is True
+    assert next(item for item in result["checks"] if item["name"] == "Bucket versioning")["status"] == "warning"
+    assert next(item for item in result["checks"] if item["name"] == "Iceberg metadata")["status"] == "warning"
+
+
+def test_preflight_sanitizes_assume_role_access_denied(monkeypatch):
+    config = CaptureConfig(
+        scope={"bucket": "customer-lake", "prefix": "warehouse"},
+        role_arn="arn:aws:iam::123456789012:role/BergscopeReadOnly",
+    )
+
+    class STS:
+        def assume_role(self, **kwargs):
+            raise ClientError({"Error": {"Code": "AccessDenied", "Message": "private account detail"}}, "AssumeRole")
+
+    class Session:
+        def client(self, service, **kwargs):
+            return STS()
+
+    monkeypatch.setattr(live.boto3, "Session", lambda **kwargs: Session())
+
+    result = live.connection_preflight(uuid4(), config)
+
+    assert result["ok"] is False
+    assert "private account detail" not in str(result)
+    assert "trust policy" in result["checks"][0]["detail"]
+
+
+def test_preflight_endpoint_requires_admin_and_keeps_scope_unbound(monkeypatch):
+    workspace = uuid4()
+    seen = {}
+
+    class Result:
+        def fetchone(self):
+            return None
+
+    class Transaction:
+        def execute(self, query, params):
+            seen["scope_query"] = (query, params)
+            return Result()
+
+    @contextmanager
+    def transaction(scope):
+        seen["transaction_scope"] = scope
+        yield Transaction()
+
+    def workspace_access(request, target, role, allow_key):
+        seen["access"] = (target, role, allow_key)
+        return "admin"
+
+    def enforce(*_args, **_kwargs):
+        raise AssertionError("preflight must not bind an unconfirmed plan scope")
+
+    monkeypatch.setattr(api_module, "check_origin", lambda _request: None)
+    monkeypatch.setattr(api_module, "workspace_access", workspace_access)
+    monkeypatch.setattr(api_module, "check_live_config", lambda _workspace, _config: None)
+    monkeypatch.setattr(api_module, "rate", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(api_module, "transaction", transaction)
+    monkeypatch.setattr(api_module, "enforce_design_partner_scope", enforce)
+    monkeypatch.setattr(api_module, "connection_preflight", lambda *_args: {
+        "ok": True, "readOnly": True, "checks": [],
+    })
+
+    with TestClient(api_module.app) as client:
+        response = client.post(f"/api/workspaces/{workspace}/preflight", json={
+            "scope": {"bucket": "customer-lake", "prefix": "warehouse"},
+            "role_arn": "arn:aws:iam::123456789012:role/BergscopeReadOnly",
+            "metadata": ["s3://customer-lake/warehouse/db/metadata/v1.metadata.json"],
+        })
+
+    assert response.status_code == 200
+    assert response.json()["readOnly"] is True
+    assert seen["access"] == (workspace, "admin", False)
+    assert seen["transaction_scope"] == workspace
+    assert "workspace_plan_scopes" in seen["scope_query"][0]
+
+
+def test_preflight_endpoint_rejects_a_prefix_outside_the_bound_plan_scope(monkeypatch):
+    workspace = uuid4()
+
+    class Result:
+        def fetchone(self):
+            return {"bucket": "customer-lake", "prefix": "approved/"}
+
+    class Transaction:
+        def execute(self, _query, _params):
+            return Result()
+
+    @contextmanager
+    def transaction(_scope):
+        yield Transaction()
+
+    monkeypatch.setattr(api_module, "check_origin", lambda _request: None)
+    monkeypatch.setattr(api_module, "workspace_access", lambda *_args, **_kwargs: "admin")
+    monkeypatch.setattr(api_module, "check_live_config", lambda _workspace, _config: None)
+    monkeypatch.setattr(api_module, "rate", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(api_module, "transaction", transaction)
+    monkeypatch.setattr(api_module, "enforce_design_partner_scope",
+                        lambda *_args, **_kwargs: (_ for _ in ()).throw(PlanScopeExceeded("outside plan scope")))
+    monkeypatch.setattr(api_module, "connection_preflight",
+                        lambda *_args: (_ for _ in ()).throw(AssertionError("must reject before AWS checks")))
+
+    with TestClient(api_module.app) as client:
+        response = client.post(f"/api/workspaces/{workspace}/preflight", json={
+            "scope": {"bucket": "customer-lake", "prefix": "other"},
+            "role_arn": "arn:aws:iam::123456789012:role/BergscopeReadOnly",
+        })
+
+    assert response.status_code == 402
+    assert response.json()["detail"] == "outside plan scope"

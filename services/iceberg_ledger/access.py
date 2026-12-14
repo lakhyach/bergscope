@@ -37,20 +37,23 @@ def user_for(request: Request):
     return result
 
 
-def workspace_access(request: Request, workspace: UUID, required="member", allow_key=True):
+def workspace_access(request: Request, workspace: UUID, required="member", allow_key=True, api_scope=None):
     authorization = request.headers.get("authorization", "")
     if authorization.startswith("Bearer "):
         if not allow_key or required != "member":
             raise HTTPException(403, "This action requires a workspace session")
+        if not api_scope:
+            raise HTTPException(403, "This action requires a session or an explicitly scoped API key")
         key = authorization.removeprefix("Bearer ")
         if not key.startswith("il_") or len(key) > 120:
             raise HTTPException(401, "Invalid API key")
         with transaction() as tx:
             match = tx.execute(
-                """UPDATE api_keys SET last_used_at=now()
+                """UPDATE api_keys SET last_used_at=now(), request_count=request_count+1
                    WHERE digest=%s AND workspace_id=%s AND (expires_at IS NULL OR expires_at>now())
-                   RETURNING id""",
-                (digest(key), workspace),
+                     AND scopes ? %s
+                   RETURNING id,request_count""",
+                (digest(key), workspace, api_scope),
             ).fetchone()
         if not match:
             raise HTTPException(403, "Workspace access denied")

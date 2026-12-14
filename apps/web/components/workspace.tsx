@@ -11,12 +11,27 @@ type Membership = { id: string; name: string; role: "owner" | "admin" | "member"
 type Person = { email: string; workspaces: Membership[] };
 type Run = { id: string; status: string; kind: string; created_at: string; error?: string };
 type RunResult = { status: string; report: Report | null; error?: string };
-type Notice = { run_id: string; kind: string; detail: Record<string, unknown> };
-type Monitor = { id: string; name: string; schedule_hours: number; enabled: boolean;
+type ReviewEvent = { id: string; event_type: string; note: string; report_fingerprint: string;
+  created_at: string; actor_email: string | null; assigned_to_email: string | null };
+type ReviewBundle = { case: { id: string; status: "pending" | "approved" | "rejected" | "more_evidence";
+  report_fingerprint: string; assigned_to: string | null; assigned_to_email: string | null;
+  opened_by_email: string | null; updated_at: string } | null;
+  events: ReviewEvent[]; can_assign: boolean; can_decide: boolean };
+type Notice = { run_id: string; kind: string; detail: Record<string, unknown>; created_at: string;
+  acknowledged_at: string | null; acknowledged_by: string | null; acknowledged_by_email: string | null };
+type Monitor = { id: string; name: string; schedule_hours: number; enabled: boolean; next_run: string;
+  last_run_status: "queued" | "running" | "completed" | "failed" | null; last_run_at: string | null;
+  last_run_error: string | null;
+  last_success_at: string | null; last_failure_at: string | null;
   scope_state: "allowed" | "needs_confirmation" | "outside_scope" };
+type MonitorSnapshot = { id: string; status: string; created_at: string; changed_at: string; fingerprint: string;
+  summary: { wastedBytes: number; monthlyUsd: string; findings: number; reachable: number; objects: number; versions: number };
+  coverage_issues: string[]; verdict: string;
+  comparison: { status: "baseline" | "not_comparable" } | { status: "comparable"; delta: Record<string, number | string> } };
+type PreflightResult = { ok: boolean; readOnly: boolean; checks: { name: string; status: "pass" | "warning" | "fail"; detail: string }[] };
 type TeamMember = { id: string; email: string; role: string };
-type Token = { id: string; label: string; created_at: string; expires_at: string | null; last_used_at: string | null };
-type Billing = { account: { plan: string; status: string; provider: string } | null; runLimit: number;
+type Token = { id: string; label: string; created_at: string; expires_at: string | null; last_used_at: string | null; request_count: number; scopes: string[] };
+type Billing = { account: { plan: string; status: string; provider: string; past_due_ends_at: string | null } | null; runLimit: number;
   tableLimit: number; monitorLimit: number;
   scope: { bucket: string; prefix: string; bound_at: string } | null;
   profile: { buyer_name: string; country: string; tax_id: string | null } | null;
@@ -26,13 +41,18 @@ type Analytics = { events: { name: string; count: number }[]; timeToValueSeconds
 
 const value = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 const lines = (form: FormData, key: string) => value(form, key).split(/\r?\n/).filter(Boolean);
+const signedMoney = (value: string) => {
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return "cost change unavailable";
+  return `${amount > 0 ? "+" : amount < 0 ? "−" : ""}$${Math.abs(amount).toFixed(2)}/month estimate`;
+};
 
 type PlanId = "design_partner" | "platform" | "enterprise";
 const planNames: Record<PlanId, string> = { design_partner: "Design Partner", platform: "Platform", enterprise: "Enterprise" };
 
 function Login({ reload, initialSignup = false, initialPlan }: { reload: () => Promise<void>; initialSignup?: boolean; initialPlan?: PlanId }) {
   const [signup, setSignup] = useState(initialSignup);
-  const [github, setGithub] = useState(false);
+  const [github, setGithub] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => { void api<{ github: boolean }>("auth/providers").then(result => setGithub(result.github)).catch(() => {}); }, []);
@@ -65,7 +85,7 @@ function Login({ reload, initialSignup = false, initialPlan }: { reload: () => P
       {signup && <label className="honey" aria-hidden="true">Website<input name="website" tabIndex={-1} autoComplete="off"/></label>}
       {signup && <label className="check legal-acceptance"><input name="legal_acceptance" type="checkbox" required/> <span>I agree to the <Link href="/terms" target="_blank">Terms</Link> and acknowledge the <Link href="/privacy" target="_blank">Privacy notice</Link>.</span></label>}
       <button className="button solid" disabled={busy}>{signup ? "Create workspace" : "Sign in"} <ArrowRight size={17}/></button>
-      {github && <button type="button" className="button outline-button" onClick={() => {
+      {github === true && <button type="button" className="button outline-button" onClick={() => {
         const acceptance = signup ? document.querySelector<HTMLInputElement>('input[name="legal_acceptance"]') : null;
         if (signup && !acceptance?.checked) {
           acceptance?.reportValidity();
@@ -78,6 +98,7 @@ function Login({ reload, initialSignup = false, initialPlan }: { reload: () => P
         }
         window.location.assign(oauthUrl.href);
       }}><Github size={17} aria-hidden="true"/> Continue with GitHub</button>}
+      {github === false && <p className="inline-note" role="status">GitHub sign-in is currently unavailable. Use your email and password, or contact us if you need help accessing your workspace.</p>}
       <button className="button plain compact" type="button" onClick={() => { setSignup(!signup); setError(""); }}>
         {signup ? "Already have an account? Sign in" : "Create a workspace"}</button>
       {error && <p className="errors" role="alert">{error}</p>}
@@ -85,7 +106,9 @@ function Login({ reload, initialSignup = false, initialPlan }: { reload: () => P
   </div>;
 }
 
-export function Workspace({ initialSignup = false, initialPlan }: { initialSignup?: boolean; initialPlan?: PlanId }) {
+type BillingReturn = "return" | "cancel";
+
+export function Workspace({ initialSignup = false, initialPlan, billingReturn }: { initialSignup?: boolean; initialPlan?: PlanId; billingReturn?: BillingReturn }) {
   const [user, setUser] = useState<Person | null | undefined>(undefined);
   const reload = useCallback(async () => {
     try { setUser(await api<Person>("auth/me")); }
@@ -98,10 +121,10 @@ export function Workspace({ initialSignup = false, initialPlan }: { initialSignu
   }, []);
   if (user === undefined) return <p role="status">Loading workspace…</p>;
   if (!user) return <Login reload={reload} initialSignup={initialSignup} initialPlan={initialPlan}/>;
-  return <Account user={user} reload={reload} initialPlan={initialPlan}/>;
+  return <Account user={user} reload={reload} initialPlan={initialPlan} billingReturn={billingReturn}/>;
 }
 
-function Account({ user, reload, initialPlan }: { user: Person; reload: () => Promise<void>; initialPlan?: PlanId }) {
+function Account({ user, reload, initialPlan, billingReturn }: { user: Person; reload: () => Promise<void>; initialPlan?: PlanId; billingReturn?: BillingReturn }) {
   const [workspace, setWorkspace] = useState(user.workspaces[0]?.id ?? "");
   const [inviteError, setInviteError] = useState("");
   const current = user.workspaces.find(item => item.id === workspace) ?? user.workspaces[0];
@@ -128,20 +151,22 @@ function Account({ user, reload, initialPlan }: { user: Person; reload: () => Pr
         {inviteError && <p role="alert" className="errors">{inviteError}</p>}
       </form>
     </details>
-    {current && <WorkspaceDetail key={current.id} current={current} initialPlan={initialPlan}/>}
+    {current && <WorkspaceDetail key={current.id} current={current} initialPlan={initialPlan} billingReturn={billingReturn}/>}
   </>;
 }
 
-function WorkspaceDetail({ current, initialPlan }: { current: Membership; initialPlan?: PlanId }) {
+function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Membership; initialPlan?: PlanId; billingReturn?: BillingReturn }) {
   const root = "workspaces/" + current.id + "/";
   const admin = current.role !== "member";
   const owner = current.role === "owner";
   const [runs, setRuns] = useState<Run[]>([]);
   const [monitors, setMonitors] = useState<Monitor[]>([]);
+  const [monitorHistory, setMonitorHistory] = useState<{ id: string; rows: MonitorSnapshot[] } | null>(null);
   const [alerts, setAlerts] = useState<Notice[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [tokens, setTokens] = useState<Token[]>([]);
   const [billing, setBilling] = useState<Billing>();
+  const [billingReturnStatus, setBillingReturnStatus] = useState<"checking" | "confirmed" | "not_confirmed">("checking");
   const [analytics, setAnalytics] = useState<Analytics>();
   const [selected, setSelected] = useState("");
   const [result, setResult] = useState<RunResult>();
@@ -149,6 +174,7 @@ function WorkspaceDetail({ current, initialPlan }: { current: Membership; initia
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [iam, setIam] = useState("");
+  const [preflight, setPreflight] = useState<PreflightResult | null>(null);
   const [createdKey, setCreatedKey] = useState("");
   const [invitation, setInvitation] = useState("");
   const [tab, setTab] = useState<"runs" | "monitor" | "settings">(initialPlan ? "settings" : "runs");
@@ -167,6 +193,29 @@ function WorkspaceDetail({ current, initialPlan }: { current: Membership; initia
   }, [root, admin, owner]);
 
   useEffect(() => { void Promise.resolve().then(refresh).catch((error: Error) => setError(error.message)); }, [refresh]);
+  useEffect(() => {
+    if (!owner || billingReturn !== "return") return;
+    let active = true;
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const latest = await api<Billing>(root + "billing");
+        if (!active) return;
+        setBilling(latest);
+        const confirmed = !!latest.account && latest.account.plan !== "explorer" &&
+          ["active", "trialing", "on_trial", "trial", "past_due"].includes(latest.account.status);
+        if (confirmed) { setBillingReturnStatus("confirmed"); return; }
+        if (++attempts >= 8) { setBillingReturnStatus("not_confirmed"); return; }
+      } catch {
+        if (!active) return;
+        if (++attempts >= 8) { setBillingReturnStatus("not_confirmed"); return; }
+      }
+      timer = setTimeout(() => { void poll(); }, 2500);
+    };
+    void poll();
+    return () => { active = false; clearTimeout(timer); };
+  }, [billingReturn, owner, root]);
   useEffect(() => {
     if (!selected) return;
     const stream = new EventSource("/api/" + root + "scans/" + selected + "/stream");
@@ -238,6 +287,16 @@ function WorkspaceDetail({ current, initialPlan }: { current: Membership; initia
         lifecycle_pending: input.get("pending") === "on" },
     };
     void perform(async () => {
+      if (action === "preflight") {
+        const result = await api<PreflightResult>(root + "preflight", jsonPost(config));
+        setPreflight(result);
+        const hasFailure = result.checks.some(check => check.status === "fail");
+        const hasWarning = result.checks.some(check => check.status === "warning");
+        setMessage(hasFailure ? "Preflight found issues to resolve before scanning."
+          : hasWarning ? "Preflight completed with review notes."
+            : "Read-only preflight passed.");
+        return;
+      }
       if (action === "policy") { setIam(JSON.stringify(await api("iam", jsonPost(config)), null, 2)); return; }
       if (action === "monitor") {
         await api(root + "monitors", jsonPost({ name: value(input, "name") || config.scope.prefix,
@@ -284,11 +343,12 @@ function WorkspaceDetail({ current, initialPlan }: { current: Membership; initia
             {admin && <button className="button outline-button compact" onClick={() => void perform(async () => {
               await api(root + "scans/" + selected + "/publish", jsonPost({})); setMessage("Fingerprint receipt published."); })}>Publish fingerprint receipt</button>}
           </div>
+          <ReportReview root={root} runId={selected} report={result.report} admin={admin} team={team}/>
         </>}
       </div>}
     </>}
     {tab === "monitor" && <>
-      {admin && <form className="surface form-stack" onSubmit={live}>
+      {admin && <form className="surface form-stack" onSubmit={live} onChange={() => setPreflight(null)}>
         <h2>Connect a read-only scope</h2><p>Use one dedicated prefix and list every current table owner for that prefix. Keep the workspace ID as the AWS role ExternalId.</p>
         <code className="wrap">{current.id}</code>
         <div className="field-grid">
@@ -310,24 +370,63 @@ function WorkspaceDetail({ current, initialPlan }: { current: Membership; initia
           <label className="check"><input name="emptyScope" type="checkbox"/> I verified there are no active table owners in this dropped scope.</label>
           <label className="check"><input name="pending" type="checkbox"/> Lifecycle processing is still pending.</label>
         </div>
-        <div className="inline-actions"><button className="button solid compact" value="scan"><Cloud size={16}/> Run live scan</button>
+        <p>Preflight checks role access and the selected read path without queuing an analysis or retaining customer data.</p>
+        <div className="inline-actions"><button className="button outline-button compact" value="preflight">Check connection</button>
+          <button className="button solid compact" value="scan"><Cloud size={16}/> Run live scan</button>
           <button className="button outline-button compact" value="monitor">Schedule monitor</button>
           <button className="button outline-button compact" value="policy">Generate IAM policy</button></div>
+        {preflight && <section className="preflight-results" aria-live="polite">
+          <div className="report-header"><h3>Connection checks</h3><span>{preflight.readOnly ? "Read only" : ""}</span></div>
+          {preflight.checks.map(check => <div className={`preflight-check ${check.status}`} key={check.name}>
+            <strong>{check.status === "pass" ? "Passed" : check.status === "warning" ? "Review" : "Action needed"}</strong>
+            <span><b>{check.name}</b><small>{check.detail}</small></span>
+          </div>)}
+        </section>}
         {iam && <><pre>{iam}</pre><a className="button outline-button compact"
           href={"data:application/json;charset=utf-8," + encodeURIComponent(iam)} download="bergscope-readonly-policy.json">Download IAM policy</a></>}
       </form>}
       <div className="workspace-grid">
         <div className="surface"><h2>Scheduled monitors</h2>
-          {monitors.length ? monitors.map(monitor => <div className="run-row" key={monitor.id}>
-             <span>{monitor.name} <small>{monitor.scope_state === "needs_confirmation" ? "Paused · confirm the plan scope first" : monitor.scope_state === "outside_scope" ? "Paused · outside the active plan scope" : monitor.enabled ? "Every " + monitor.schedule_hours + " h" : "Disabled"}</small></span>
+          {monitors.length ? monitors.map(monitor => <div className="run-row monitor-record" key={monitor.id}>
+             <span>{monitor.name}<small>{monitor.scope_state === "needs_confirmation" ? "Paused · confirm the plan scope first" : monitor.scope_state === "outside_scope" ? "Paused · outside the active plan scope" : monitor.enabled ? "Every " + monitor.schedule_hours + " h" : "Disabled"}</small>
+               <small>Next scheduled attempt: {new Date(monitor.next_run).toLocaleString()} · Last attempt: {monitor.last_run_error?.startsWith("Monitor was not run because the monthly scan allowance is exhausted") ? "not run · plan limit" : monitor.last_run_status ?? "none yet"}{monitor.last_run_at ? ` · ${new Date(monitor.last_run_at).toLocaleString()}` : ""}</small>
+               {monitor.last_run_error?.startsWith("Monitor was not run because the monthly scan allowance is exhausted") && <small>{monitor.last_run_error}</small>}
+               <small>Last successful scan: {monitor.last_success_at ? new Date(monitor.last_success_at).toLocaleString() : "none yet"}{monitor.last_failure_at ? ` · Last failure: ${new Date(monitor.last_failure_at).toLocaleString()}` : ""}</small>
+             </span>
+            <button className="button outline-button compact" onClick={() => void perform(async () => {
+              if (monitorHistory?.id === monitor.id) { setMonitorHistory(null); return; }
+              const rows = await api<MonitorSnapshot[]>(root + "monitors/" + monitor.id + "/history");
+              setMonitorHistory({ id: monitor.id, rows });
+            })}>History</button>
             {monitor.enabled && admin && <button className="button outline-button compact" onClick={() => void perform(async () => {
               await api(root + "monitors/" + monitor.id, { method: "DELETE" }); await refresh(); })}>Disable</button>}
           </div>) : <p>No monitors scheduled.</p>}
+          {monitorHistory && <section className="monitor-history" aria-live="polite">
+            <h3>Recent evidence snapshots</h3>
+            <p>Showing up to 50 completed runs for this monitor. Compare estimates only when scope and coverage match; a coverage gap is inconclusive.</p>
+            {monitorHistory.rows.length ? <div className="dashboard-list">{monitorHistory.rows.map(snapshot => <article className="run-row monitor-snapshot" key={snapshot.id}>
+              <span><strong>{snapshot.verdict || "Evidence recorded"}</strong><small>{new Date(snapshot.changed_at).toLocaleString()} · {snapshot.summary?.findings ?? 0} findings · {snapshot.summary?.objects ?? 0} objects / {snapshot.summary?.versions ?? 0} versions</small>
+                <small>{snapshot.summary?.wastedBytes != null ? `${(snapshot.summary.wastedBytes / 1_000_000_000).toFixed(2)} GB observed as potentially recoverable` : "Storage estimate unavailable"} · {snapshot.summary?.monthlyUsd != null ? `$${snapshot.summary.monthlyUsd}/month estimated` : "No price estimate"}</small>
+                {snapshot.comparison.status === "comparable" && <small>Change from the previous comparable run: {typeof snapshot.comparison.delta.wastedBytes === "number" ? `${snapshot.comparison.delta.wastedBytes > 0 ? "+" : snapshot.comparison.delta.wastedBytes < 0 ? "−" : ""}${(Math.abs(snapshot.comparison.delta.wastedBytes) / 1_000_000_000).toFixed(2)} GB candidate bytes` : "candidate-byte change unavailable"} · {typeof snapshot.comparison.delta.monthlyUsd === "string" ? signedMoney(snapshot.comparison.delta.monthlyUsd) : "cost change unavailable"} · {typeof snapshot.comparison.delta.findings === "number" ? `${snapshot.comparison.delta.findings > 0 ? "+" : snapshot.comparison.delta.findings < 0 ? "−" : ""}${Math.abs(snapshot.comparison.delta.findings)} findings` : "finding change unavailable"}</small>}
+                {snapshot.comparison.status === "not_comparable" && <small className="history-warning">Trend suppressed because scope, scan settings, or evidence coverage changed.</small>}
+                {snapshot.coverage_issues?.length > 0 && <small className="history-warning">Coverage gap: {snapshot.coverage_issues.join(" · ")}</small>}
+                <small>Report fingerprint: <code>{snapshot.fingerprint}</code></small>
+              </span>
+            </article>)}</div> : <p>No completed monitor runs yet. The history will appear after its first successful scheduled scan.</p>}
+          </section>}
            {monitors.some(monitor => monitor.scope_state !== "allowed") && <p className="inline-note">The Design Partner plan covers one agreed S3 bucket prefix. A monitor waits until that scope is confirmed and will not run outside it. <Link href="/contact">Contact Bergscope to review the scope</Link>.</p>}
         </div>
         <div className="surface"><h2>Alerts</h2>{alerts.length ? alerts.map(alert =>
-          <button className="run-row" key={alert.run_id + alert.kind} onClick={() => { setTab("runs"); selectRun(alert.run_id); }}>
-            {alert.kind.replaceAll("_", " ")} <ArrowRight size={15}/></button>) : <p>No alerts yet.</p>}</div>
+          <article className="run-row alert-record" key={alert.run_id + alert.kind}>
+            <button className="alert-open" onClick={() => { setTab("runs"); selectRun(alert.run_id); }}>
+              <strong>{alert.kind.replaceAll("_", " ")}</strong><small>{new Date(alert.created_at).toLocaleString()} · {alert.acknowledged_at ? `Acknowledged by ${alert.acknowledged_by_email || "a former member"} · ${new Date(alert.acknowledged_at).toLocaleString()}` : "Open"}</small>
+              <ArrowRight size={15}/>
+            </button>
+            {admin && !alert.acknowledged_at && <button className="button outline-button compact" onClick={() => void perform(async () => {
+              await api(root + "alerts/" + alert.run_id + "/" + alert.kind + "/acknowledge", jsonPost({}));
+              await refresh();
+            })}>Acknowledge</button>}
+          </article>) : <p>No alerts yet.</p>}</div>
       </div>
     </>}
     {tab === "settings" && <div className="workspace-grid">
@@ -344,17 +443,33 @@ function WorkspaceDetail({ current, initialPlan }: { current: Membership; initia
         {invitation && <p>Share this single-use token privately with the intended teammate. <code className="wrap">{invitation}</code></p>}
       </div>
       {admin && <div className="surface"><h2>API keys</h2>
-        {tokens.map(token => <div className="run-row" key={token.id}><span>{token.label}<small className="muted">Expires {token.expires_at ? new Date(token.expires_at).toLocaleDateString() : "never (legacy key)"} · Last used {token.last_used_at ? new Date(token.last_used_at).toLocaleString() : "never"}</small></span><button className="button outline-button compact"
+        <p>Use a dedicated key for each integration. New keys start with report access only; grant only the permissions that job needs.</p>
+        {tokens.map(token => <div className="run-row" key={token.id}><span>{token.label}<small className="muted">{token.scopes.join(" · ")}<br/>Expires {token.expires_at ? new Date(token.expires_at).toLocaleDateString() : "never (legacy key)"} · Last used {token.last_used_at ? new Date(token.last_used_at).toLocaleString() : "never"} · {token.request_count.toLocaleString()} requests</small></span><button className="button outline-button compact"
           onClick={() => void perform(async () => { await api(root + "keys/" + token.id, { method: "DELETE" }); await refresh(); })}>Revoke</button></div>)}
         <form className="form-stack" onSubmit={event => {
           event.preventDefault(); const data = new FormData(event.currentTarget);
-          void perform(async () => { const key = await api<{ token: string }>(root + "keys", jsonPost({ name: value(data, "label"), expires_in_days: Number(value(data, "expires")) }));
+          void perform(async () => { const key = await api<{ token: string }>(root + "keys", jsonPost({ name: value(data, "label"), expires_in_days: Number(value(data, "expires")), scopes: data.getAll("scope").map(String) }));
             setCreatedKey(key.token); await refresh(); });
-        }}><label>Key label<input name="label" minLength={2} required/></label><label>Expires after<select name="expires" defaultValue="90"><option value="30">30 days</option><option value="90">90 days</option><option value="365">365 days</option></select></label><button className="button outline-button compact">Create key</button></form>
+        }}><label>Key label<input name="label" minLength={2} required/></label><fieldset className="key-scopes"><legend>Permissions</legend>
+          <label className="check"><input type="checkbox" name="scope" value="scans:read" defaultChecked/> Read scan results, reports, and report exports</label>
+          <label className="check"><input type="checkbox" name="scope" value="scans:create"/> Upload a metadata bundle to start a scan</label>
+          <label className="check"><input type="checkbox" name="scope" value="bundles:read"/> Download original uploaded metadata bundles</label>
+          <label className="check"><input type="checkbox" name="scope" value="monitors:read"/> Read monitor configuration and history</label>
+          <label className="check"><input type="checkbox" name="scope" value="alerts:read"/> Read workspace alerts</label>
+          <label className="check"><input type="checkbox" name="scope" value="reviews:read"/> Read review decisions and evidence packets</label>
+        </fieldset><label>Expires after<select name="expires" defaultValue="90"><option value="30">30 days</option><option value="90">90 days</option><option value="365">365 days</option></select></label><button className="button outline-button compact">Create key</button></form>
         {createdKey && <p>Copy this key now; it is shown once. <code className="wrap">{createdKey}</code></p>}
       </div>}
-        {owner && billing && <div className="surface"><h2>Subscription</h2><p>{billing.account ? billing.account.plan + " · " + billing.account.status : "Explorer allowance"} · {billing.runLimit} evidence runs/month · {billing.tableLimit} Iceberg tables/capture · {billing.monitorLimit} scheduled monitors</p>
-          {billing.account?.plan === "design_partner" && ["active", "trialing", "on_trial", "trial"].includes(billing.account.status) && <p className="inline-note">Design Partner scope: {billing.scope ? <code>s3://{billing.scope.bucket}/{billing.scope.prefix}</code> : "Not confirmed yet. The first scan or monitor configuration locks one prefix after it is agreed."}</p>}
+        {owner && billing && <div className="surface"><h2>Subscription</h2>
+          {billingReturn === "cancel" && <p className="inline-note" role="status">You returned from checkout without a success confirmation. Your current subscription state is shown below.</p>}
+          {billingReturn === "return" && <p className="inline-note" role="status">{billingReturnStatus === "confirmed"
+            ? "Subscription confirmed by the billing provider. Your workspace plan and limits are shown below."
+            : billingReturnStatus === "not_confirmed"
+              ? "We haven’t received a confirmed subscription update yet. No paid access is shown until the provider’s signed event is processed. Refresh this page in a moment or contact support if you completed checkout."
+              : "Checkout returned. Waiting for the billing provider’s signed subscription update; paid access will appear here after it is verified."}</p>}
+          <p>{billing.account ? billing.account.plan + " · " + billing.account.status : "Explorer allowance"} · {billing.runLimit} evidence runs/month · {billing.tableLimit} Iceberg tables/capture · {billing.monitorLimit} scheduled monitors</p>
+          {billing.account?.status === "past_due" && billing.account.past_due_ends_at && <p className="inline-note">Payment is overdue. Your paid limits remain available until {new Date(billing.account.past_due_ends_at).toLocaleString()}.</p>}
+          {billing.account?.plan === "design_partner" && ["active", "trialing", "on_trial", "trial", "past_due"].includes(billing.account.status) && <p className="inline-note">Design Partner scope: {billing.scope ? <code>s3://{billing.scope.bucket}/{billing.scope.prefix}</code> : "Not confirmed yet. The first scan or monitor configuration locks one prefix after it is agreed."}</p>}
         <details><summary>Billing details for workpapers</summary>
           <form className="form-stack" onSubmit={event => {
             event.preventDefault(); const data = new FormData(event.currentTarget);
@@ -377,7 +492,7 @@ function WorkspaceDetail({ current, initialPlan }: { current: Membership; initia
             window.location.assign(result.url); });
         }}><label>Billing provider<select name="provider">{billing.providers.map(provider => <option key={provider}>{provider}</option>)}</select></label>
           <label>Plan<select name="plan" defaultValue={initialPlan ?? "design_partner"}><option value="design_partner">Design Partner</option><option value="platform">Platform</option><option value="enterprise">Enterprise</option></select></label>
-          <button className="button solid compact">Open hosted checkout</button></form> : <p className="inline-note">Hosted checkout is available when a provider is configured.</p>}
+          <button className="button solid compact">Open hosted checkout</button></form> : <p className="inline-note">Online checkout is temporarily unavailable while billing activation is being finalized. <Link href="/contact">Contact Bergscope</Link> and we’ll help you choose a plan.</p>}
         {billing.account?.provider === "stripe" && <button className="button outline-button compact" onClick={() =>
           void perform(async () => { const result = await api<{ url: string }>(root + "billing/portal", jsonPost({})); window.location.assign(result.url); })}>Open billing portal</button>}
         {billing.invoices.map(invoice => <a className="run-row" key={invoice.provider + invoice.provider_invoice}
@@ -394,4 +509,91 @@ function WorkspaceDetail({ current, initialPlan }: { current: Membership; initia
     </div>}
     </div>
   </div>;
+}
+
+function ReportReview({ root, runId, report, admin, team }: {
+  root: string; runId: string; report: Report; admin: boolean; team: TeamMember[];
+}) {
+  const [review, setReview] = useState<ReviewBundle>();
+  const [note, setNote] = useState("");
+  const [assignee, setAssignee] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const endpoint = root + "scans/" + runId + "/reviews";
+
+  const load = useCallback(async () => {
+    const data = await api<ReviewBundle>(endpoint);
+    setReview(data);
+    if (data.case?.assigned_to) setAssignee(data.case.assigned_to);
+  }, [endpoint]);
+
+  useEffect(() => {
+    let active = true;
+    api<ReviewBundle>(endpoint).then(data => {
+      if (!active) return;
+      setReview(data);
+      if (data.case?.assigned_to) setAssignee(data.case.assigned_to);
+    }).catch((reason: Error) => {
+      if (active) setError(reason.message);
+    });
+    return () => { active = false; };
+  }, [endpoint]);
+
+  async function act(action: string, assignedTo?: string) {
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await api(endpoint, jsonPost({ action, assigned_to: assignedTo || null, note: note.trim() }));
+      await load(); setNote(""); setMessage("Review record updated.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Review update failed.");
+    } finally { setBusy(false); }
+  }
+
+  const reviewOpen = review?.case?.status === "pending" || review?.case?.status === "more_evidence";
+  return <section className="review-panel" aria-labelledby="governed-review-heading">
+    <div><p className="eyebrow">GOVERNED REVIEW</p><h3 id="governed-review-heading">Record a decision against this report</h3>
+      <p>Review decisions are linked to the signed report fingerprint. They do not change the scan or modify customer storage.</p>
+      <p className="review-fingerprint">Report fingerprint: <code>{report.fingerprint}</code></p>
+    </div>
+    {error && <p className="errors" role="alert">{error}</p>}
+    {message && <p className="inline-note" role="status">{message}</p>}
+    {!review && <p>Loading review history…</p>}
+    {review?.case === null && (admin ? <div className="review-controls">
+      <label>Assign reviewer (optional)<select value={assignee} onChange={event => setAssignee(event.target.value)}>
+        <option value="">Leave unassigned</option>{team.map(member => <option key={member.id} value={member.id}>{member.email} · {member.role}</option>)}
+      </select></label>
+      <label>Opening note (optional)<textarea value={note} onChange={event => setNote(event.target.value)} maxLength={2000}/></label>
+      <button className="button solid compact" disabled={busy} onClick={() => void act("open", assignee)}>Open review case</button>
+    </div> : <p>No review case has been opened for this report.</p>)}
+    {review?.case && <>
+      <div className="review-case-summary"><strong>{review.case.status.replaceAll("_", " ")}</strong>
+        <span>{review.case.assigned_to_email ? `Assigned to ${review.case.assigned_to_email}` : "No reviewer assigned"}</span>
+        <small>Opened by {review.case.opened_by_email || "a former member"} · updated {new Date(review.case.updated_at).toLocaleString()}</small>
+      </div>
+      <a className="button outline-button compact" href={"/api/" + endpoint + "/export"}>Download report and review packet</a>
+      {review.can_assign && reviewOpen && <div className="review-controls review-assignment">
+        <label>Reviewer<select value={assignee} onChange={event => setAssignee(event.target.value)}>
+          <option value="">Select a reviewer</option>{team.map(member => <option key={member.id} value={member.id}>{member.email} · {member.role}</option>)}
+        </select></label>
+        <button className="button outline-button compact" disabled={busy || !assignee} onClick={() => void act("assign", assignee)}>Assign reviewer</button>
+      </div>}
+      {review.can_decide && reviewOpen && <div className="review-controls">
+        <label>Decision note<textarea value={note} onChange={event => setNote(event.target.value)} maxLength={2000}
+          placeholder="Explain the evidence reviewed or the gap to resolve."/></label>
+        <div className="inline-actions">
+          <button className="button solid compact" disabled={busy} onClick={() => void act("approve")}>Approve evidence review</button>
+          <button className="button outline-button compact" disabled={busy || note.trim().length < 5} onClick={() => void act("request_evidence")}>Request more evidence</button>
+          <button className="button outline-button compact" disabled={busy || note.trim().length < 5} onClick={() => void act("reject")}>Reject with reason</button>
+        </div>
+      </div>}
+      {review.can_assign && !reviewOpen && <button className="button outline-button compact" disabled={busy}
+        onClick={() => void act("reopen")}>Reopen review case</button>}
+      <ol className="review-timeline">{review.events.map(event => <li key={event.id}>
+        <strong>{event.event_type.replaceAll("_", " ")}</strong><small>{event.actor_email || "Former member"} · {new Date(event.created_at).toLocaleString()}</small>
+        {event.assigned_to_email && <small>Reviewer: {event.assigned_to_email}</small>}
+        {event.note && <p>{event.note}</p>}
+      </li>)}</ol>
+    </>}
+  </section>;
 }

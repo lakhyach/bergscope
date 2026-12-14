@@ -1,7 +1,7 @@
 import base64
 import hmac
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from types import SimpleNamespace
 from uuid import uuid4
@@ -136,6 +136,7 @@ def test_dodo_checkout_uses_live_product_and_workspace_metadata(monkeypatch):
     monkeypatch.setattr(billing.httpx, "post", post)
     monkeypatch.setenv("DODO_SANDBOX", "false")
     monkeypatch.setenv("DODO_API_KEY", "live_test_key")
+    monkeypatch.setenv("DODO_WEBHOOK_SECRET", "whsec_fixture_secret")
     monkeypatch.setenv("DODO_PRICE_PLATFORM", "pdt_platform")
     monkeypatch.setenv("APP_ORIGIN", "https://bergscope.com")
 
@@ -147,10 +148,37 @@ def test_dodo_checkout_uses_live_product_and_workspace_metadata(monkeypatch):
     assert request["json"] == {
         "product_cart": [{"product_id": "pdt_platform", "quantity": 1}],
         "metadata": {"workspace": str(workspace)},
-        "return_url": "https://bergscope.com/workspace",
+        "return_url": "https://bergscope.com/workspace?billing=return",
         "customer": {"email": "buyer@example.test"},
     }
     assert request["timeout"] == 15
+
+
+def test_checkout_is_blocked_until_signed_entitlement_delivery_is_configured(monkeypatch):
+    monkeypatch.delenv("DODO_WEBHOOK_SECRET", raising=False)
+    monkeypatch.setenv("DODO_API_KEY", "live_test_key")
+    monkeypatch.setenv("DODO_PRICE_PLATFORM", "pdt_platform")
+    monkeypatch.setenv("DODO_SANDBOX", "false")
+
+    def unexpected_request(*args, **kwargs):
+        raise AssertionError("checkout must not be created without a webhook secret")
+
+    monkeypatch.setattr(billing.httpx, "post", unexpected_request)
+    with pytest.raises(LookupError, match="signed entitlement delivery"):
+        billing.checkout("dodo", "platform", uuid4(), "buyer@example.test")
+
+
+def test_provider_readiness_requires_live_credentials_and_plan(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("DODO_API_KEY", "live_test_key")
+    monkeypatch.setenv("DODO_WEBHOOK_SECRET", "whsec_fixture_secret")
+    monkeypatch.setenv("DODO_PRICE_PLATFORM", "pdt_platform")
+    monkeypatch.setenv("DODO_SANDBOX", "false")
+
+    assert billing.provider_checkout_ready("dodo", "platform")
+    assert not billing.provider_checkout_ready("dodo", "enterprise")
+    monkeypatch.setenv("DODO_SANDBOX", "true")
+    assert not billing.provider_checkout_ready("dodo", "platform")
 
 
 def test_dodo_subscription_webhook_maps_product_to_plan(monkeypatch):
@@ -167,7 +195,28 @@ def test_dodo_subscription_webhook_maps_product_to_plan(monkeypatch):
     assert str(event.workspace) == workspace
     assert event.kind == "subscription"
     assert event.values == {"subscription": "sub_test", "customer": "cus_test",
-                            "status": "active", "plan": "enterprise"}
+                            "status": "active", "plan": "enterprise", "past_due_ends_at": None}
+
+
+def test_dodo_past_due_webhook_preserves_access_only_until_grace_deadline(monkeypatch):
+    now = datetime.now(UTC)
+    deadline = now.replace(microsecond=0)
+    workspace = str(uuid4())
+    product_id = "pdt_platform"
+    monkeypatch.setenv("DODO_PRICE_PLATFORM", product_id)
+    raw = json.dumps({"type": "subscription.past_due", "timestamp": now.isoformat(), "data": {
+        "subscription_id": "sub_test", "product_id": product_id, "status": "past_due",
+        "past_due_ends_at": deadline.isoformat(), "metadata": {"workspace": workspace},
+        "customer": {"customer_id": "cus_test"},
+    }}).encode()
+
+    event = normal_event("dodo", json.loads(raw), raw, {"webhook-id": "evt_test"})
+
+    assert event.values["past_due_ends_at"] == deadline
+    account = {"status": "past_due", "past_due_ends_at": deadline}
+    assert billing.account_has_paid_access(account, now=now.replace(microsecond=0) - timedelta(seconds=1))
+    assert not billing.account_has_paid_access(account, now=deadline)
+    assert not billing.account_has_paid_access({"status": "past_due", "past_due_ends_at": None}, now=now)
 
 
 def test_plan_limits_match_published_tiers():
@@ -191,12 +240,12 @@ def test_entitlements_match_all_published_plan_quotas():
 
 
 class ScopeTransaction:
-    def __init__(self, plan, status="active"):
-        self.account = {"plan": plan, "status": status}
+    def __init__(self, plan, status="active", past_due_ends_at=None):
+        self.account = {"plan": plan, "status": status, "past_due_ends_at": past_due_ends_at}
         self.scope = None
 
     def execute(self, statement, params):
-        if "SELECT plan,status FROM billing_accounts" in statement:
+        if "FROM billing_accounts" in statement:
             return SimpleNamespace(fetchone=lambda: self.account)
         if "SELECT bucket,prefix FROM workspace_plan_scopes" in statement:
             return SimpleNamespace(fetchone=lambda: self.scope)
@@ -233,6 +282,17 @@ def test_other_plans_do_not_bind_a_single_prefix():
     enforce_design_partner_scope(tx, workspace, Scope(bucket="customer-lake", prefix="two"))
 
     assert tx.scope is None
+
+
+def test_design_partner_scope_remains_bound_during_past_due_grace():
+    deadline = datetime.now(UTC).replace(microsecond=0) + timedelta(hours=1)
+    tx = ScopeTransaction("design_partner", status="past_due", past_due_ends_at=deadline)
+    existing = {"bucket": "customer-lake", "prefix": "warehouse/events/"}
+    tx.scope = existing
+
+    with pytest.raises(PlanScopeExceeded):
+        enforce_design_partner_scope(tx, uuid4(), Scope(bucket="customer-lake", prefix="warehouse/archive"))
+    assert tx.scope == existing
 
 
 def test_table_allowance_counts_distinct_active_tables_and_rejects_overage():

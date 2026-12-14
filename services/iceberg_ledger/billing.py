@@ -102,6 +102,28 @@ def configured_plan(provider, price):
     return None
 
 
+def provider_checkout_ready(provider, plan=None):
+    """Require both checkout and signed entitlement delivery before taking payment."""
+    names = {
+        "stripe": ("STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"),
+        "paddle": ("PADDLE_API_KEY", "PADDLE_WEBHOOK_SECRET"),
+        "dodo": ("DODO_API_KEY", "DODO_WEBHOOK_SECRET"),
+    }
+    required = names.get(provider)
+    if not required or not all(os.environ.get(name) for name in required):
+        return False
+    if plan is not None and (plan not in PLANS or not os.environ.get(f"{provider.upper()}_PRICE_{plan.upper()}")):
+        return False
+    if os.environ.get("APP_ENV") == "production":
+        if provider == "stripe" and not os.environ["STRIPE_SECRET_KEY"].startswith("sk_live_"):
+            return False
+        if provider == "paddle" and os.environ.get("PADDLE_SANDBOX", "true").lower() != "false":
+            return False
+        if provider == "dodo" and os.environ.get("DODO_SANDBOX", "true").lower() != "false":
+            return False
+    return True
+
+
 def normal_event(provider: ProviderName, body, raw, headers):
     data = body["data"]
     if provider == "stripe":
@@ -164,7 +186,9 @@ def normal_event(provider: ProviderName, body, raw, headers):
         if event_type.startswith("subscription."):
             customer = data.get("customer") or {}
             values = {"subscription": data["subscription_id"], "customer": customer.get("customer_id"),
-                      "status": data["status"], "plan": configured_plan(provider, data.get("product_id"))}
+                      "status": data["status"], "plan": configured_plan(provider, data.get("product_id")),
+                      "past_due_ends_at": parse_time(data["past_due_ends_at"])
+                      if data.get("past_due_ends_at") else None}
             kind = "subscription"
         elif event_type == "payment.succeeded":
             customer = data.get("customer") or {}
@@ -195,19 +219,20 @@ def persist_event(provider, event: BillingEvent):
         if event.kind == "subscription":
             old = tx.execute("SELECT status FROM billing_accounts WHERE workspace_id=%s", (event.workspace,)).fetchone()
             changed = tx.execute(
-                """INSERT INTO billing_accounts(workspace_id,provider,subscription,customer,status,plan,event_time)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(workspace_id) DO UPDATE SET provider=excluded.provider,
+                """INSERT INTO billing_accounts(workspace_id,provider,subscription,customer,status,plan,event_time,
+                   past_due_ends_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+                   ON CONFLICT(workspace_id) DO UPDATE SET provider=excluded.provider,
                    subscription=excluded.subscription,customer=excluded.customer,status=excluded.status,
-                   plan=excluded.plan,event_time=excluded.event_time
+                   plan=excluded.plan,event_time=excluded.event_time,past_due_ends_at=excluded.past_due_ends_at
                    WHERE billing_accounts.event_time < excluded.event_time
                    AND (billing_accounts.provider=excluded.provider OR billing_accounts.status NOT IN
-                        ('active','trialing','on_trial','trial'))""",
+                        ('active','trialing','on_trial','trial','past_due'))""",
                 (event.workspace, provider, values["subscription"], values["customer"], values["status"],
-                 values["plan"], event.at),
+                 values["plan"], event.at, values.get("past_due_ends_at")),
             )
-            if changed.rowcount and not (
-                values["status"] in ACTIVE and values["plan"] == "design_partner"
-            ):
+            if changed.rowcount and not (account_has_paid_access({
+                "status": values["status"], "past_due_ends_at": values.get("past_due_ends_at")
+            }) and values["plan"] == "design_partner"):
                 tx.execute("DELETE FROM workspace_plan_scopes WHERE workspace_id=%s", (event.workspace,))
             if changed.rowcount and values["status"] == "active" and values["plan"] in PLANS and (
                 not old or old["status"] != "active"
@@ -228,6 +253,8 @@ def persist_event(provider, event: BillingEvent):
 
 
 def checkout(provider, plan, workspace, email):
+    if not provider_checkout_ready(provider, plan):
+        raise LookupError("Billing checkout and signed entitlement delivery are not fully configured")
     price = os.environ.get(f"{provider.upper()}_PRICE_{plan.upper()}")
     origin = os.environ.get("APP_ORIGIN", "http://localhost:3000")
     if not price:
@@ -236,8 +263,8 @@ def checkout(provider, plan, workspace, email):
         client = stripe.StripeClient(os.environ["STRIPE_SECRET_KEY"])
         result = client.v1.checkout.sessions.create({
             "mode": "subscription", "customer_email": email, "tax_id_collection": {"enabled": True},
-            "line_items": [{"price": price, "quantity": 1}], "success_url": f"{origin}/workspace",
-            "cancel_url": f"{origin}/workspace",
+            "line_items": [{"price": price, "quantity": 1}], "success_url": f"{origin}/workspace?billing=return",
+            "cancel_url": f"{origin}/workspace?billing=cancel",
             "subscription_data": {"metadata": {"workspace": str(workspace)}, "trial_period_days": 14},
         })
         return result.url
@@ -252,7 +279,7 @@ def checkout(provider, plan, workspace, email):
         base = "https://test.dodopayments.com" if os.environ.get("DODO_SANDBOX", "true") == "true" else "https://live.dodopayments.com"
         response = httpx.post(base + "/checkouts", headers={"Authorization": "Bearer " + os.environ["DODO_API_KEY"]},
                               json={"product_cart": [{"product_id": price, "quantity": 1}],
-                                    "metadata": {"workspace": str(workspace)}, "return_url": origin + "/workspace",
+                                    "metadata": {"workspace": str(workspace)}, "return_url": origin + "/workspace?billing=return",
                                     "customer": {"email": email}}, timeout=15)
         response.raise_for_status()
         return response.json()["checkout_url"]
@@ -260,17 +287,30 @@ def checkout(provider, plan, workspace, email):
 
 
 def limits(tx, workspace):
-    account = tx.execute("SELECT plan,status FROM billing_accounts WHERE workspace_id=%s", (workspace,)).fetchone()
-    if account and account["plan"] in PLANS and account["status"] in ACTIVE:
+    account = tx.execute("SELECT plan,status,past_due_ends_at FROM billing_accounts WHERE workspace_id=%s",
+                         (workspace,)).fetchone()
+    if account and account["plan"] in PLANS and account_has_paid_access(account):
         return PLAN_LIMITS[account["plan"]]
     return FREE_LIMITS
 
 
 def monitor_limit(tx, workspace):
-    account = tx.execute("SELECT plan,status FROM billing_accounts WHERE workspace_id=%s", (workspace,)).fetchone()
-    if account and account["plan"] in MONITOR_LIMITS and account["status"] in ACTIVE:
+    account = tx.execute("SELECT plan,status,past_due_ends_at FROM billing_accounts WHERE workspace_id=%s",
+                         (workspace,)).fetchone()
+    if account and account["plan"] in MONITOR_LIMITS and account_has_paid_access(account):
         return MONITOR_LIMITS[account["plan"]]
     return 1
+
+
+def account_has_paid_access(account, *, now=None):
+    """Honor Dodo's billing grace window, but only through its explicit deadline."""
+    status = account["status"]
+    if status in ACTIVE:
+        return True
+    if status != "past_due":
+        return False
+    grace_deadline = account.get("past_due_ends_at")
+    return bool(grace_deadline and grace_deadline > (now or datetime.now(UTC)))
 
 
 def enforce_design_partner_scope(tx, workspace, scope, *, bind_if_unset=True):
@@ -280,8 +320,9 @@ def enforce_design_partner_scope(tx, workspace, scope, *, bind_if_unset=True):
     lock serializes concurrent first requests so two prefixes cannot be bound.
     Other plans retain their existing multi-prefix behavior.
     """
-    account = tx.execute("SELECT plan,status FROM billing_accounts WHERE workspace_id=%s", (workspace,)).fetchone()
-    if not account or account["plan"] != "design_partner" or account["status"] not in ACTIVE:
+    account = tx.execute("SELECT plan,status,past_due_ends_at FROM billing_accounts WHERE workspace_id=%s",
+                         (workspace,)).fetchone()
+    if not account or account["plan"] != "design_partner" or not account_has_paid_access(account):
         return
 
     tx.execute("SELECT id FROM workspaces WHERE id=%s FOR UPDATE", (workspace,))

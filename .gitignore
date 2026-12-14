@@ -24,4 +24,6 @@ showcase-output/
 playwright-report/
 test-results/
 
-apps/web/.next-preflight/
+# Local Next.js verification builds and generated browser-review screenshots.
+apps/web/.next-*/
+/artifacts/
