@@ -1,0 +1,69 @@
+name: Publish production containers
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "docs/**"
+      - "*.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/metadata-action@v5
+        id: engine-meta
+        with:
+          images: ghcr.io/${{ github.repository }}-engine
+          tags: |
+            type=raw,value=release
+            type=sha,format=long
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.engine-meta.outputs.tags }}
+          labels: ${{ steps.engine-meta.outputs.labels }}
+          cache-from: type=gha,scope=engine
+          cache-to: type=gha,mode=max,scope=engine
+
+      - uses: docker/metadata-action@v5
+        id: web-meta
+        with:
+          images: ghcr.io/${{ github.repository }}-web
+          tags: |
+            type=raw,value=release
+            type=sha,format=long
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./apps/web
+          push: true
+          tags: ${{ steps.web-meta.outputs.tags }}
+          labels: ${{ steps.web-meta.outputs.labels }}
+          build-args: |
+            NEXT_PUBLIC_SITE_URL=https://bergscope.com
+            NEXT_PUBLIC_APP_URL=https://bergscope.com
+            NEXT_PUBLIC_GA_MEASUREMENT_ID=${{ vars.NEXT_PUBLIC_GA_MEASUREMENT_ID }}
+            NEXT_PUBLIC_ALGOLIA_APP_ID=${{ vars.NEXT_PUBLIC_ALGOLIA_APP_ID }}
+            NEXT_PUBLIC_ALGOLIA_SEARCH_API_KEY=${{ vars.NEXT_PUBLIC_ALGOLIA_SEARCH_API_KEY }}
+            NEXT_PUBLIC_ALGOLIA_INDEX_NAME=${{ vars.NEXT_PUBLIC_ALGOLIA_INDEX_NAME }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
