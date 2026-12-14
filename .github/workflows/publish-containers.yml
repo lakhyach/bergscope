@@ -82,10 +82,127 @@ jobs:
           test -n "$HOSTINGER_API_KEY" || { echo "Missing repository secret HOSTINGER_API_KEY"; exit 1; }
           test -n "$HOSTINGER_VM_ID" || { echo "Missing repository variable HOSTINGER_VM_ID"; exit 1; }
 
-      - name: Deploy Bergscope Compose project
-        uses: hostinger/deploy-on-vps@v2
-        with:
-          api-key: ${{ secrets.HOSTINGER_API_KEY }}
-          virtual-machine: ${{ vars.HOSTINGER_VM_ID }}
-          project-name: bergscope-production
-          docker-compose-path: compose.hostinger.yml
+      - name: Capture current Bergscope container IDs
+        id: before
+        env:
+          HOSTINGER_API_KEY: ${{ secrets.HOSTINGER_API_KEY }}
+          HOSTINGER_VM_ID: ${{ vars.HOSTINGER_VM_ID }}
+        run: |
+          set -euo pipefail
+          endpoint="https://developers.hostinger.com/api/vps/v1/virtual-machines/${HOSTINGER_VM_ID}/docker/bergscope-production/containers"
+          curl --fail --silent --show-error "$endpoint" \
+            -H "Authorization: Bearer ${HOSTINGER_API_KEY}" \
+            -H "Accept: application/json" \
+            -o /tmp/bergscope-containers-before.json
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          raw = json.load(open('/tmp/bergscope-containers-before.json'))
+          def records(value):
+              if isinstance(value, list):
+                  return [x for x in value if isinstance(x, dict)]
+              if isinstance(value, dict):
+                  for key in ('data', 'containers', 'items'):
+                      if key in value:
+                          found = records(value[key])
+                          if found:
+                              return found
+                  for value2 in value.values():
+                      found = records(value2)
+                      if found:
+                          return found
+              return []
+          rows = records(raw)
+          if len(rows) < 4:
+              raise SystemExit('Hostinger did not report all four existing Bergscope containers; refusing to update.')
+          ids = [str(row.get('id', '')) for row in rows if row.get('id')]
+          print('ids=' + ','.join(ids))
+          PY
+
+      - name: Pull and recreate the existing Bergscope project
+        env:
+          HOSTINGER_API_KEY: ${{ secrets.HOSTINGER_API_KEY }}
+          HOSTINGER_VM_ID: ${{ vars.HOSTINGER_VM_ID }}
+        run: |
+          set -euo pipefail
+          endpoint="https://developers.hostinger.com/api/vps/v1/virtual-machines/${HOSTINGER_VM_ID}/docker/bergscope-production/update"
+          code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            --request POST "$endpoint" \
+            -H "Authorization: Bearer ${HOSTINGER_API_KEY}" \
+            -H "Accept: application/json")"
+          if [ "$code" != "200" ]; then
+            echo "Hostinger rejected the Bergscope project update (HTTP $code)."
+            exit 1
+          fi
+          echo "Hostinger accepted the existing-project update; waiting for its containers to refresh."
+
+      - name: Verify new containers and public page
+        env:
+          HOSTINGER_API_KEY: ${{ secrets.HOSTINGER_API_KEY }}
+          HOSTINGER_VM_ID: ${{ vars.HOSTINGER_VM_ID }}
+          PREVIOUS_CONTAINER_IDS: ${{ steps.before.outputs.ids }}
+        run: |
+          set -euo pipefail
+          endpoint="https://developers.hostinger.com/api/vps/v1/virtual-machines/${HOSTINGER_VM_ID}/docker/bergscope-production/containers"
+          verified=false
+          for attempt in $(seq 1 24); do
+            if ! curl --fail --silent --show-error "$endpoint" \
+              -H "Authorization: Bearer ${HOSTINGER_API_KEY}" \
+              -H "Accept: application/json" \
+              -o /tmp/bergscope-containers-after.json; then
+              sleep 10
+              continue
+            fi
+            if python - <<'PY'
+          import json, os, sys
+          raw = json.load(open('/tmp/bergscope-containers-after.json'))
+          def records(value):
+              if isinstance(value, list):
+                  return [x for x in value if isinstance(x, dict)]
+              if isinstance(value, dict):
+                  for key in ('data', 'containers', 'items'):
+                      if key in value:
+                          found = records(value[key])
+                          if found:
+                              return found
+                  for value2 in value.values():
+                      found = records(value2)
+                      if found:
+                          return found
+              return []
+          rows = records(raw)
+          before = set(filter(None, os.environ['PREVIOUS_CONTAINER_IDS'].split(',')))
+          def field(row, *names):
+              lowered = {str(k).lower(): v for k, v in row.items()}
+              return next((lowered[n.lower()] for n in names if n.lower() in lowered), '')
+          services = {}
+          for row in rows:
+              name = str(field(row, 'name')).lower()
+              service = next((s for s in ('web', 'api', 'worker', 'scheduler') if s in name), None)
+              if service:
+                  services[service] = row
+          if set(services) != {'web', 'api', 'worker', 'scheduler'}:
+              sys.exit(1)
+          if any(str(field(row, 'state')).lower() != 'running' for row in services.values()):
+              sys.exit(1)
+          if str(field(services['web'], 'id')) in before:
+              sys.exit(1)
+          print('All four Bergscope containers are running and the web container was recreated.')
+          PY
+            then
+              verified=true
+              break
+            fi
+            sleep 10
+          done
+          if [ "$verified" != true ]; then
+            echo "Hostinger did not confirm a refreshed, running Bergscope web container within four minutes."
+            exit 1
+          fi
+
+          curl --fail --silent --show-error --retry 6 --retry-delay 10 https://bergscope.com/ \
+            -o /tmp/bergscope-home.html
+          if grep -Eiq 'Lakhyajit Changmai|Chiring Chapori|86388[[:space:]]*10072' /tmp/bergscope-home.html; then
+            echo "The public homepage is still serving personal contact details; deployment verification failed."
+            exit 1
+          fi
+          echo "The public homepage responds and no longer contains the removed personal contact details."
