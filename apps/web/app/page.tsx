@@ -48,9 +48,9 @@ export default function Home({ productPage = false }: { productPage?: boolean })
   return <>
     <section id="product" className="hero shell">
       <div className="hero-copy">
-        <div className="eyebrow"><span className="status-dot"/> {productPage ? "ICEBERG STORAGE EVIDENCE PLATFORM" : "ICEBERG STORAGE ACCOUNTABILITY"}</div>
-        <h1>{productPage ? <>Trace every Iceberg file.<br/><em>Prove what remains.</em></> : <>Find hidden storage.<br/> <em>Prove what was deleted.</em></>}</h1>
-        <p>{productPage ? "Reconcile catalog metadata with live and retained object versions. Identify potential recovery candidates and produce bounded, replayable deletion evidence." : "Trace orphan files and hidden S3 versions back to Iceberg metadata. Estimate potentially recoverable storage spend and give reviewers signed, replayable evidence."}</p>
+        <div className="eyebrow"><span className="status-dot"/> {productPage ? "BERGSCOPE INSPECTOR 1.0" : "ICEBERG STORAGE ACCOUNTABILITY"}</div>
+        <h1>{productPage ? <>The evidence layer for Iceberg storage you run in production today.</> : <>Find hidden storage.<br/> <em>Prove what was deleted.</em></>}</h1>
+        <p>{productPage ? "Reconcile Iceberg’s declared file references with observable object versions. Find reviewable recovery candidates and produce scope-bounded evidence without changing your tables or deleting storage." : "Trace orphan files and hidden S3 versions back to Iceberg metadata. Estimate potentially recoverable storage spend and give reviewers signed, replayable evidence."}</p>
         <div className="hero-actions">
           <Link className="button solid" href="/workspace/signup">Create a workspace <ArrowRight size={17}/></Link>
           <Link className="button plain" href="/reports/polaris">Explore a sample report <ArrowRight size={17}/></Link>
@@ -136,18 +136,6 @@ export default function Home({ productPage = false }: { productPage?: boolean })
     </section>
 
     {productPage && <RoadmapSection/>}
-
-    <section id="pricing" className="pricing-section">
-      <div className="shell">
-        <div className="section-head section-head-single"><div><p className="eyebrow">DESIGN-PARTNER PRICING</p><h2>Start with one prefix.</h2></div></div>
-        <p className="section-note">Try the sandbox and offline Inspector first. Design partners can start at $299/month; standard plans scale with monitored scope and evidence runs. Prices are listed in USD; your hosted checkout shows the converted amount and applicable taxes before payment.</p>
-        <div className="pricing-grid">
-          <article><h3>Design Partner</h3><p className="price">$299 <small>/ month</small></p><p>Founding design-partner subscription for one Iceberg scope: up to 10 read-only evidence runs per month, 25 tables per capture, and 2 scheduled monitors. Includes onboarding feedback sessions during MVP development; scope is validated jointly.</p><Link className="button outline-button" href="/workspace/signup?plan=design_partner">Join the design-partner pilot <ArrowRight size={16}/></Link></article>
-          <article><h3>Platform</h3><p className="price">$499 <small>/ month</small></p><p>Up to 30 Iceberg evidence runs per month, 100 tables per capture, and 10 scheduled monitors. Includes read-only storage reconciliation and replayable deletion workpapers.</p><Link className="button outline-button" href="/workspace/signup?plan=platform">Open a workspace <ArrowRight size={16}/></Link></article>
-          <article><h3>Enterprise</h3><p className="price">$1,499 <small>/ month</small></p><p>Up to 150 evidence runs per month, 500 tables per capture, and 50 scheduled monitors, with scoped catalog onboarding review and enterprise support.</p><Link className="button outline-button" href="/workspace/signup?plan=enterprise">Explore Enterprise <ArrowRight size={16}/></Link></article>
-        </div>
-      </div>
-    </section>
 
     <section className="closing-cta">
       <div className="shell closing-cta-inner"><div><p className="eyebrow"><span className="status-dot"/> START WITH A SAFE DEMO</p><h2>Know what stayed behind.</h2><p>Run a scan, inspect its lineage, and give your team an evidence packet they can replay.</p></div><div className="closing-actions"><SandboxTrigger/><Link href="/trust" className="button outline-button">Read security notes <ArrowUpRight size={16}/></Link></div></div>

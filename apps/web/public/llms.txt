@@ -6,6 +6,7 @@ Bergscope reconciles Iceberg metadata references with observable object-storage 
 
 ## Public product pages
 - [Product overview](https://bergscope.com/product): product workflows, architecture, solutions, and pricing.
+- [Plans and pricing](https://bergscope.com/pricing): monthly plans, published usage allowances, and subscription onboarding details.
 - [Contact Bergscope](https://bergscope.com/contact): request a product, security, billing, or design-partner conversation.
 - [Documentation and API integration](https://bergscope.com/docs): product evidence model, review workflow, exports, report verification, and workspace API key reference.
 - [Open-source CLI](https://github.com/lakhyach/bergscope/tree/main/cli): command-line capture and local verification workflows.

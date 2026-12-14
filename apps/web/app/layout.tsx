@@ -25,7 +25,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <head>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify([
         { "@context": "https://schema.org", "@type": "WebSite", name: "Bergscope", alternateName: ["Bergscope Iceberg Storage Intelligence"], url: origin },
-        { "@context": "https://schema.org", "@type": "Organization", name: "Bergscope", url: origin, logo: new URL("/favicon-256.png", origin).href, contactPoint: { "@type": "ContactPoint", email: "hello@bergscope.com", contactType: "customer support" } },
+        { "@context": "https://schema.org", "@type": "Organization", name: "Bergscope", url: origin, logo: new URL("/favicon-256.png", origin).href, address: { "@type": "PostalAddress", streetAddress: "Chiring Chapori", addressLocality: "Dibrugarh", addressRegion: "Assam", postalCode: "786001", addressCountry: "IN" }, contactPoint: { "@type": "ContactPoint", email: "hello@bergscope.com", telephone: "+918638810072", contactType: "customer support" } },
         { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Bergscope", applicationCategory: "BusinessApplication", operatingSystem: "Web", url: origin, description: "Iceberg storage leak detection and bounded deletion evidence with object-version reconciliation." },
       ]) }} />
       <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -52,6 +52,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <HomeBrandLink />
             <p>Storage accountability and deletion evidence for Apache Iceberg.</p>
             <span className="footer-assurance"><ShieldCheck size={14}/> Read-only observation · Replayable reports</span>
+            <address className="footer-operator-details">
+              <span>Operated by Lakhyajit Changmai</span>
+              <span>Chiring Chapori, Dibrugarh, Assam 786001, India</span>
+              <a href="tel:+918638810072">+91 86388 10072</a>
+              <a href="mailto:hello@bergscope.com">hello@bergscope.com</a>
+            </address>
           </div>
           <nav aria-label="Product"><strong>Product</strong><Link href="/product">Platform overview</Link><a href="https://github.com/lakhyach/bergscope/tree/main/cli" target="_blank" rel="noreferrer">Open-source CLI</a></nav>
           <nav aria-label="Resources"><strong>Resources</strong><Link href="/docs">Documentation</Link><Link href="/blog">Field notes</Link><Link href="/events">Events and office hours</Link><Link href="/calculator">Storage cost calculator</Link><Link href="/reports/polaris">Sample audit report</Link><Link href="/verify">Report verifier</Link></nav>

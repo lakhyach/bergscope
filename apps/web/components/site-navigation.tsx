@@ -9,7 +9,7 @@ import { ProductMenu } from "@/components/product-menu";
 export function SiteNavigation() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const active = pathname === "/" ? "home" : pathname.startsWith("/product") ? "product" : pathname.startsWith("/blog") ? "blog" : pathname.startsWith("/events") ? "events" : pathname.startsWith("/docs") ? "docs" : undefined;
+  const active = pathname === "/" ? "home" : pathname.startsWith("/product") ? "product" : pathname.startsWith("/blog") ? "blog" : pathname.startsWith("/events") ? "events" : pathname.startsWith("/docs") ? "docs" : pathname.startsWith("/pricing") ? "pricing" : undefined;
 
   return <>
     <button
@@ -30,6 +30,7 @@ export function SiteNavigation() {
       <Link href="/blog" className={active === "blog" ? "is-active" : undefined} aria-current={active === "blog" ? "page" : undefined} onClick={() => setMobileOpen(false)}>Blog</Link>
       <Link href="/events" className={active === "events" ? "is-active" : undefined} aria-current={active === "events" ? "page" : undefined} onClick={() => setMobileOpen(false)}>Events</Link>
       <Link href="/docs" className={active === "docs" ? "is-active" : undefined} aria-current={active === "docs" ? "page" : undefined} onClick={() => setMobileOpen(false)}>Documentation</Link>
+      <Link href="/pricing" className={active === "pricing" ? "is-active" : undefined} aria-current={active === "pricing" ? "page" : undefined} onClick={() => setMobileOpen(false)}>Pricing</Link>
     </nav>
   </>;
 }

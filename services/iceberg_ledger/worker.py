@@ -4,7 +4,14 @@ from uuid import UUID, uuid4
 from celery import Celery
 from psycopg.types.json import Jsonb
 
-from .billing import charge_run, check_table_limit, limits, store_meter_event
+from .billing import (
+    PlanScopeExceeded,
+    charge_run,
+    check_table_limit,
+    enforce_design_partner_scope,
+    limits,
+    store_meter_event,
+)
 from .bundle import read_bundle
 from .db import transaction
 from .engine import analyze
@@ -16,7 +23,11 @@ queue = Celery("ledger", broker=os.environ.get("REDIS_URL", "redis://localhost:6
 queue.conf.update(
     task_ignore_result=True, task_serializer="json", accept_content=["json"], task_acks_late=True,
     task_reject_on_worker_lost=True, worker_prefetch_multiplier=1, broker_connection_retry_on_startup=True,
-    broker_transport_options={"visibility_timeout": 900}, task_time_limit=330, task_soft_time_limit=300,
+    # Redis Insights showed the free-tier budget was dominated by idle BRPOP
+    # reads from this worker. A 10s blocking pop cuts empty-queue polls while
+    # still waking immediately when a task is enqueued.
+    broker_transport_options={"visibility_timeout": 900, "polling_interval": 10},
+    task_time_limit=330, task_soft_time_limit=300,
     beat_schedule={"recover-and-dispatch": {"task": "ledger.recover", "schedule": 30}},
 )
 
@@ -126,7 +137,15 @@ def recover():
                 """UPDATE monitors SET next_run=now() + (schedule_hours * interval '1 hour')
                    WHERE workspace_id=%s AND enabled AND next_run<=now() RETURNING id,config""", (workspace,),
             ).fetchall()
-            for monitor in active:
+            for monitor in sorted(active, key=lambda entry: str(entry["id"])):
+                try:
+                    enforce_design_partner_scope(
+                        tx, workspace, monitor["config"]["scope"], bind_if_unset=False
+                    )
+                except PlanScopeExceeded:
+                    # Keep the monitor enabled for visibility and recovery, but
+                    # do not run it outside the plan's single agreed prefix.
+                    continue
                 if not charge_run(tx, workspace):
                     continue
                 tx.execute(

@@ -24,6 +24,9 @@ ENV NODE_ENV=production HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public
+# Next.js creates the image optimization cache at runtime. The standalone
+# directory is copied as root, so prepare the cache before dropping privileges.
+RUN mkdir -p /app/.next/cache && chown -R node:node /app/.next
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]

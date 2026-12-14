@@ -6,11 +6,66 @@ from hashlib import sha256
 from types import SimpleNamespace
 from uuid import uuid4
 
+import pytest
+import redis
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from iceberg_ledger import api as api_module
 from iceberg_ledger import billing
 from iceberg_ledger.api import app
-from iceberg_ledger.billing import authenticated_body, check_table_limit, normal_event, table_count
+from iceberg_ledger.billing import (
+    PlanScopeExceeded,
+    authenticated_body,
+    check_table_limit,
+    enforce_design_partner_scope,
+    normal_event,
+    table_count,
+)
 from iceberg_ledger.bundle import Root
+from iceberg_ledger.model import Scope
+from iceberg_ledger.worker import queue
+
+
+def test_celery_redis_queue_uses_long_blocking_pop_to_limit_idle_reads():
+    options = queue.conf.broker_transport_options
+    assert options["visibility_timeout"] == 900
+    assert options["polling_interval"] == 10
+
+
+def test_only_public_sandbox_rate_limit_falls_back_when_redis_is_unavailable(monkeypatch):
+    class Pipeline:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def incr(self, _key):
+            return self
+
+        def expire(self, _key, _seconds):
+            return self
+
+        def execute(self):
+            raise redis.RedisError("monthly command quota exhausted")
+
+    class Client:
+        def pipeline(self):
+            return Pipeline()
+
+    monkeypatch.setattr(api_module, "redis_client", Client)
+    monkeypatch.setattr(api_module, "PROD", True)
+    api_module._local_rate_windows.clear()
+
+    bucket = "sandbox-test-" + str(uuid4())
+    api_module.rate(bucket, 1, local_fallback=True)
+    with pytest.raises(HTTPException) as limited:
+        api_module.rate(bucket, 1, local_fallback=True)
+    assert limited.value.status_code == 429
+
+    with pytest.raises(HTTPException) as protected:
+        api_module.rate("account:signup-test-" + str(uuid4()), 1)
+    assert protected.value.status_code == 503
 
 
 def test_ungated_sandbox_verifier_and_exports():
@@ -122,6 +177,62 @@ def test_plan_limits_match_published_tiers():
         "enterprise": (150, 500),
     }
     assert billing.FREE_LIMITS == (3, 1)
+    assert billing.MONITOR_LIMITS == {"design_partner": 2, "platform": 10, "enterprise": 50}
+
+
+def test_entitlements_match_all_published_plan_quotas():
+    for plan, (runs, tables) in billing.PLAN_LIMITS.items():
+        tx = ScopeTransaction(plan)
+        assert billing.limits(tx, uuid4()) == (runs, tables)
+        assert billing.monitor_limit(tx, uuid4()) == billing.MONITOR_LIMITS[plan]
+    free = ScopeTransaction("design_partner", status="canceled")
+    assert billing.limits(free, uuid4()) == billing.FREE_LIMITS
+    assert billing.monitor_limit(free, uuid4()) == 1
+
+
+class ScopeTransaction:
+    def __init__(self, plan, status="active"):
+        self.account = {"plan": plan, "status": status}
+        self.scope = None
+
+    def execute(self, statement, params):
+        if "SELECT plan,status FROM billing_accounts" in statement:
+            return SimpleNamespace(fetchone=lambda: self.account)
+        if "SELECT bucket,prefix FROM workspace_plan_scopes" in statement:
+            return SimpleNamespace(fetchone=lambda: self.scope)
+        if "INSERT INTO workspace_plan_scopes" in statement:
+            self.scope = {"bucket": params[1], "prefix": params[2]}
+            return SimpleNamespace()
+        return SimpleNamespace(fetchone=lambda: None)
+
+
+def test_design_partner_scope_is_bound_once_and_enforced():
+    tx = ScopeTransaction("design_partner")
+    workspace = uuid4()
+    first = Scope(bucket="customer-lake", prefix="warehouse/events")
+    same = Scope(bucket="customer-lake", prefix="warehouse/events/")
+    other = Scope(bucket="customer-lake", prefix="warehouse/archive")
+
+    enforce_design_partner_scope(tx, workspace, first)
+    enforce_design_partner_scope(tx, workspace, same)
+
+    assert tx.scope == {"bucket": "customer-lake", "prefix": "warehouse/events/"}
+    try:
+        enforce_design_partner_scope(tx, workspace, other)
+    except PlanScopeExceeded as error:
+        assert "one Iceberg S3 bucket prefix" in str(error)
+    else:
+        raise AssertionError("a second Design Partner prefix was accepted")
+
+
+def test_other_plans_do_not_bind_a_single_prefix():
+    tx = ScopeTransaction("platform")
+    workspace = uuid4()
+
+    enforce_design_partner_scope(tx, workspace, Scope(bucket="customer-lake", prefix="one"))
+    enforce_design_partner_scope(tx, workspace, Scope(bucket="customer-lake", prefix="two"))
+
+    assert tx.scope is None
 
 
 def test_table_allowance_counts_distinct_active_tables_and_rejects_overage():

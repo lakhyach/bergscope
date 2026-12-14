@@ -12,11 +12,13 @@ type Person = { email: string; workspaces: Membership[] };
 type Run = { id: string; status: string; kind: string; created_at: string; error?: string };
 type RunResult = { status: string; report: Report | null; error?: string };
 type Notice = { run_id: string; kind: string; detail: Record<string, unknown> };
-type Monitor = { id: string; name: string; schedule_hours: number; enabled: boolean };
+type Monitor = { id: string; name: string; schedule_hours: number; enabled: boolean;
+  scope_state: "allowed" | "needs_confirmation" | "outside_scope" };
 type TeamMember = { id: string; email: string; role: string };
 type Token = { id: string; label: string; created_at: string; expires_at: string | null; last_used_at: string | null };
 type Billing = { account: { plan: string; status: string; provider: string } | null; runLimit: number;
   tableLimit: number; monitorLimit: number;
+  scope: { bucket: string; prefix: string; bound_at: string } | null;
   profile: { buyer_name: string; country: string; tax_id: string | null } | null;
   providers: string[]; invoices: { provider: string; provider_invoice: string; currency: string; minor_amount: number }[] };
 type Analytics = { events: { name: string; count: number }[]; timeToValueSeconds: number | null;
@@ -317,10 +319,11 @@ function WorkspaceDetail({ current, initialPlan }: { current: Membership; initia
       <div className="workspace-grid">
         <div className="surface"><h2>Scheduled monitors</h2>
           {monitors.length ? monitors.map(monitor => <div className="run-row" key={monitor.id}>
-            <span>{monitor.name} <small>{monitor.enabled ? "Every " + monitor.schedule_hours + " h" : "Disabled"}</small></span>
+             <span>{monitor.name} <small>{monitor.scope_state === "needs_confirmation" ? "Paused · confirm the plan scope first" : monitor.scope_state === "outside_scope" ? "Paused · outside the active plan scope" : monitor.enabled ? "Every " + monitor.schedule_hours + " h" : "Disabled"}</small></span>
             {monitor.enabled && admin && <button className="button outline-button compact" onClick={() => void perform(async () => {
               await api(root + "monitors/" + monitor.id, { method: "DELETE" }); await refresh(); })}>Disable</button>}
           </div>) : <p>No monitors scheduled.</p>}
+           {monitors.some(monitor => monitor.scope_state !== "allowed") && <p className="inline-note">The Design Partner plan covers one agreed S3 bucket prefix. A monitor waits until that scope is confirmed and will not run outside it. <Link href="/contact">Contact Bergscope to review the scope</Link>.</p>}
         </div>
         <div className="surface"><h2>Alerts</h2>{alerts.length ? alerts.map(alert =>
           <button className="run-row" key={alert.run_id + alert.kind} onClick={() => { setTab("runs"); selectRun(alert.run_id); }}>
@@ -350,7 +353,8 @@ function WorkspaceDetail({ current, initialPlan }: { current: Membership; initia
         }}><label>Key label<input name="label" minLength={2} required/></label><label>Expires after<select name="expires" defaultValue="90"><option value="30">30 days</option><option value="90">90 days</option><option value="365">365 days</option></select></label><button className="button outline-button compact">Create key</button></form>
         {createdKey && <p>Copy this key now; it is shown once. <code className="wrap">{createdKey}</code></p>}
       </div>}
-      {owner && billing && <div className="surface"><h2>Subscription</h2><p>{billing.account ? billing.account.plan + " · " + billing.account.status : "Explorer allowance"} · {billing.runLimit} evidence runs/month · {billing.tableLimit} Iceberg tables/capture · {billing.monitorLimit} scheduled monitors</p>
+        {owner && billing && <div className="surface"><h2>Subscription</h2><p>{billing.account ? billing.account.plan + " · " + billing.account.status : "Explorer allowance"} · {billing.runLimit} evidence runs/month · {billing.tableLimit} Iceberg tables/capture · {billing.monitorLimit} scheduled monitors</p>
+          {billing.account?.plan === "design_partner" && ["active", "trialing", "on_trial", "trial"].includes(billing.account.status) && <p className="inline-note">Design Partner scope: {billing.scope ? <code>s3://{billing.scope.bucket}/{billing.scope.prefix}</code> : "Not confirmed yet. The first scan or monitor configuration locks one prefix after it is agreed."}</p>}
         <details><summary>Billing details for workpapers</summary>
           <form className="form-stack" onSubmit={event => {
             event.preventDefault(); const data = new FormData(event.currentTarget);

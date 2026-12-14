@@ -6,9 +6,12 @@ import logging
 import os
 import re
 import secrets
+import threading
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
+from collections import OrderedDict
+from time import monotonic
 from typing import Literal
 from urllib.parse import urlencode
 from uuid import UUID, uuid4
@@ -36,12 +39,15 @@ from .access import (
 )
 from .billing import (
     PLANS,
+    PlanScopeExceeded,
     ProviderName,
     authenticated_body,
     charge_run,
     check_table_limit,
     checkout,
+    enforce_design_partner_scope,
     limits,
+    monitor_limit,
     normal_event,
     persist_event,
 )
@@ -59,6 +65,9 @@ from .worker import run_scan
 
 log = logging.getLogger("uvicorn.error")
 PROD = os.environ.get("APP_ENV") == "production"
+_local_rate_lock = threading.Lock()
+_local_rate_windows: OrderedDict[str, tuple[float, int]] = OrderedDict()
+_LOCAL_RATE_WINDOW_LIMIT = 4096
 
 
 @lru_cache
@@ -67,7 +76,23 @@ def redis_client():
                                 socket_timeout=2, socket_connect_timeout=2)
 
 
-def rate(bucket, cap, seconds=60, request: Request | None = None):
+def _local_rate_count(key: str, seconds: int) -> int:
+    """Bounded per-process fallback for non-sensitive public demo traffic."""
+    now = monotonic()
+    with _local_rate_lock:
+        expired = [identity for identity, (expires, _) in _local_rate_windows.items() if expires <= now]
+        for identity in expired:
+            _local_rate_windows.pop(identity, None)
+        expires, count = _local_rate_windows.get(key, (now + seconds, 0))
+        count += 1
+        _local_rate_windows[key] = (expires, count)
+        _local_rate_windows.move_to_end(key)
+        while len(_local_rate_windows) > _LOCAL_RATE_WINDOW_LIMIT:
+            _local_rate_windows.popitem(last=False)
+        return count
+
+
+def rate(bucket, cap, seconds=60, request: Request | None = None, *, local_fallback=False):
     try:
         if request is not None:
             peer = request.client.host if request.client else "unknown"
@@ -83,6 +108,11 @@ def rate(bucket, cap, seconds=60, request: Request | None = None):
         if count > cap:
             raise HTTPException(429, "Rate limit reached", headers={"Retry-After": str(seconds)})
     except redis.RedisError as error:
+        if local_fallback:
+            fallback_count = _local_rate_count(key, seconds)
+            if fallback_count > cap:
+                raise HTTPException(429, "Rate limit reached", headers={"Retry-After": str(seconds)}) from error
+            return
         if PROD or bucket.startswith("account:"):
             raise HTTPException(503, "Rate-limiting service is unavailable") from error
 
@@ -159,14 +189,14 @@ def require_scenario(name):
 @api.get("/demo/{name}")
 def sandbox(name: str, request: Request):
     require_scenario(name)
-    rate("sandbox", 240, request=request)
+    rate("sandbox", 240, request=request, local_fallback=True)
     return sandbox_report(name)
 
 
 @api.get("/demo/{name}/bundle")
 def sample_bundle(name: str, request: Request):
     require_scenario(name)
-    rate("sandbox", 240, request=request)
+    rate("sandbox", 240, request=request, local_fallback=True)
     return Response(demo_bundle(name), media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="iceberg-{name}.zip"'})
 
@@ -174,7 +204,7 @@ def sample_bundle(name: str, request: Request):
 @api.get("/demo/{name}/export/{kind}")
 def sandbox_export(name: str, kind: str, request: Request):
     require_scenario(name)
-    rate("sandbox", 240, request=request)
+    rate("sandbox", 240, request=request, local_fallback=True)
     return public_download(sandbox_report(name), kind)
 
 
@@ -576,11 +606,15 @@ def policy(data: CaptureConfig):
         raise HTTPException(422, str(error)) from None
 
 
-def enqueue(workspace, kind, raw, config):
+def enqueue(workspace, kind, raw, config, scope):
     identity = uuid4()
     with transaction(workspace) as tx:
         if not charge_run(tx, workspace):
             raise HTTPException(402, "Monthly scan allowance reached. Review billing.")
+        try:
+            enforce_design_partner_scope(tx, workspace, scope)
+        except PlanScopeExceeded as error:
+            raise HTTPException(402, str(error)) from None
         tx.execute("""INSERT INTO runs(workspace_id,id,kind,status,bundle,config)
                       VALUES (%s,%s,%s,'queued',%s,%s)""", (workspace, identity, kind, raw, Jsonb(config)))
     try:
@@ -608,7 +642,7 @@ async def upload(workspace: UUID, request: Request):
         check_table_limit(bundle, table_limit)
     except ValueError:
         raise HTTPException(402, f"This plan supports up to {table_limit} Iceberg tables per capture") from None
-    return await asyncio.to_thread(enqueue, workspace, "offline", raw, {})
+    return await asyncio.to_thread(enqueue, workspace, "offline", raw, {}, bundle.inventory.scope)
 
 
 def check_live_config(workspace, config):
@@ -627,7 +661,7 @@ def live_scan(workspace: UUID, config: CaptureConfig, request: Request):
     workspace_access(request, workspace, "admin", allow_key=False)
     check_live_config(workspace, config)
     rate("runs:" + str(workspace), 20)
-    return enqueue(workspace, "live", None, config.model_dump(mode="json"))
+    return enqueue(workspace, "live", None, config.model_dump(mode="json"), config.scope)
 
 
 def get_run(workspace, identity, column="status"):
@@ -723,8 +757,17 @@ class Monitor(Model):
 def monitors(workspace: UUID, request: Request):
     workspace_access(request, workspace)
     with transaction(workspace) as tx:
-        return tx.execute("""SELECT id,name,schedule_hours,next_run,enabled FROM monitors WHERE workspace_id=%s
-                             ORDER BY next_run""", (workspace,)).fetchall()
+        return tx.execute("""SELECT m.id,m.name,m.schedule_hours,m.next_run,m.enabled,
+                                    CASE WHEN b.plan='design_partner' AND b.status IN ('active','trialing','on_trial','trial')
+                                         AND s.workspace_id IS NULL THEN 'needs_confirmation'
+                                         WHEN b.plan='design_partner' AND b.status IN ('active','trialing','on_trial','trial')
+                                         AND (m.config->'scope'->>'bucket' <> s.bucket
+                                              OR m.config->'scope'->>'prefix' <> s.prefix)
+                                         THEN 'outside_scope' ELSE 'allowed' END AS scope_state
+                             FROM monitors m
+                             LEFT JOIN billing_accounts b ON b.workspace_id=m.workspace_id
+                             LEFT JOIN workspace_plan_scopes s ON s.workspace_id=m.workspace_id
+                             WHERE m.workspace_id=%s ORDER BY m.next_run""", (workspace,)).fetchall()
 
 
 @api.post("/workspaces/{workspace}/monitors", status_code=201)
@@ -735,10 +778,14 @@ def monitor(workspace: UUID, data: Monitor, request: Request):
     identity = uuid4()
     with transaction(workspace) as tx:
         tx.execute("SELECT id FROM workspaces WHERE id=%s FOR UPDATE", (workspace,))
-        _, table_limit = limits(tx, workspace)
+        allowed_monitors = monitor_limit(tx, workspace)
+        try:
+            enforce_design_partner_scope(tx, workspace, data.config.scope)
+        except PlanScopeExceeded as error:
+            raise HTTPException(402, str(error)) from None
         count = tx.execute("SELECT count(*) AS n FROM monitors WHERE workspace_id=%s AND enabled",
                            (workspace,)).fetchone()["n"]
-        if count >= max(1, table_limit // 10):
+        if count >= allowed_monitors:
             raise HTTPException(402, "Monitor limit reached")
         tx.execute("""INSERT INTO monitors(workspace_id,id,name,config,schedule_hours)
                       VALUES (%s,%s,%s,%s,%s)""",
@@ -822,12 +869,15 @@ def billing(workspace: UUID, request: Request):
                                  WHERE workspace_id=%s ORDER BY paid_at DESC LIMIT 100""", (workspace,)).fetchall()
         profile = tx.execute("SELECT buyer_name,country,tax_id FROM billing_profiles WHERE workspace_id=%s",
                              (workspace,)).fetchone()
+        scope = tx.execute("SELECT bucket,prefix,bound_at FROM workspace_plan_scopes WHERE workspace_id=%s",
+                           (workspace,)).fetchone()
         maximum, table_limit = limits(tx, workspace)
+        allowed_monitors = monitor_limit(tx, workspace)
     enabled = [provider for provider in ("stripe", "paddle", "dodo")
                if all(os.environ.get(f"{provider.upper()}_PRICE_{plan.upper()}") for plan in PLANS)]
     return {"account": data, "runLimit": maximum, "tableLimit": table_limit,
-            "monitorLimit": max(1, table_limit // 10), "providers": enabled,
-            "invoices": invoices, "profile": profile}
+            "monitorLimit": allowed_monitors, "providers": enabled,
+            "invoices": invoices, "profile": profile, "scope": scope}
 
 
 @api.post("/workspaces/{workspace}/billing/profile")

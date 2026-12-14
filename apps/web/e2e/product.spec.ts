@@ -27,6 +27,11 @@ test("public legal pages are linked and optional analytics respects consent", as
   const measurementId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
   await page.goto("/");
   await page.goto("/docs");
+  await expect(page.getByLabel("Documentation version")).toHaveValue("current");
+  await expect(page.getByLabel("Documentation version").locator("option")).toHaveText("2.0 (current)");
+  await expect(page.getByRole("heading", { name: "Frequently asked questions" })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Bergscope architecture/ })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Documentation chapters" }).getByText("Connect sources")).toBeVisible();
   const companyNavigation = page.getByRole("navigation", { name: "Company" });
   for (const label of ["Privacy", "Cookies & analytics", "Terms", "Refunds & cancellation", "Grievance redressal"]) {
     await expect(companyNavigation.getByRole("link", { name: label, exact: true })).toBeVisible();
@@ -55,23 +60,53 @@ test("public legal pages are linked and optional analytics respects consent", as
     expect(response?.ok()).toBeTruthy();
     await expect(page.locator("h1")).toBeVisible();
   }
+  await page.goto("/terms");
+  await expect(page.getByText("Dibrugarh, Assam, India", { exact: false })).toBeVisible();
+  await expect(page.getByRole("link", { name: "+91 86388 10072" })).toHaveAttribute("href", "tel:+918638810072");
+});
+
+test("product page presents the Enterprise-style product overview", async ({ page }) => {
+  await page.goto("/product");
+  await expect(page.getByText("BERGSCOPE INSPECTOR 1.0")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The evidence layer for Iceberg storage you run in production today." })).toBeVisible();
+  await expect(page.getByText(/Reconcile Iceberg’s declared file references/)).toBeVisible();
 });
 
 test("pricing preserves the selected tier through workspace creation", async ({ page }) => {
   await page.route("**/api/auth/me", route => route.fulfill({ status: 401, contentType: "application/json", body: "{}" }));
   await page.route("**/api/auth/providers", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ github: false }) }));
-  await page.goto("/");
+  await page.goto("/pricing");
+  await expect(page.getByRole("heading", { name: "Evidence reviews that fit your lakehouse." })).toBeVisible();
+  await expect(page.getByText("BERGSCOPE PLANS", { exact: true })).toBeVisible();
+  for (const [plan, limits] of [
+    ["Design Partner", ["10 evidence runs per month", "25 Iceberg tables per capture", "2 scheduled monitors", "One agreed S3 bucket prefix"]],
+    ["Platform", ["30 evidence runs per month", "100 Iceberg tables per capture", "10 scheduled monitors", "Multiple configured prefixes"]],
+    ["Enterprise", ["150 evidence runs per month", "500 Iceberg tables per capture", "50 scheduled monitors", "Multiple configured prefixes"]],
+  ] as const) {
+    const card = page.locator(".pricing-grid article").filter({ has: page.getByRole("heading", { name: plan, exact: true }) });
+    for (const limit of limits) await expect(card.getByText(limit, { exact: true })).toBeVisible();
+    if (plan === "Enterprise") {
+      const colors = await card.evaluate(element => ({
+        background: getComputedStyle(element).backgroundImage,
+        heading: getComputedStyle(element.querySelector("h2")!).color,
+        summary: getComputedStyle(element.querySelector(".pricing-summary")!).color,
+      }));
+      expect(colors.background).toContain("linear-gradient");
+      expect(colors.heading).toBe("rgb(255, 255, 255)");
+      expect(colors.summary).toBe("rgb(219, 229, 247)");
+    }
+  }
 
   for (const option of [
     { link: "Join the design-partner pilot", plan: "Design Partner" },
-    { link: "Open a workspace", plan: "Platform" },
+    { link: "Choose Platform", plan: "Platform" },
     { link: "Explore Enterprise", plan: "Enterprise" },
   ]) {
     await page.getByRole("link", { name: new RegExp(option.link) }).click();
     await expect(page).toHaveURL(/\/workspace\/signup\?plan=/);
     await expect(page.getByText(new RegExp(`Selected plan: ${option.plan}`))).toBeVisible();
     expect(await page.locator('input[name="legal_acceptance"]').evaluate((input: HTMLInputElement) => input.required && input.validity.valueMissing)).toBeTruthy();
-    await page.goto("/");
+    await page.goto("/pricing");
   }
 });
 
@@ -211,6 +246,19 @@ test("versioning and clean cases run and the mobile calculator works", async ({ 
   await expect(page.getByText("$27.37", { exact: false })).toBeVisible();
   const widths = await page.evaluate(() => ({ screen: window.innerWidth, document: document.documentElement.scrollWidth }));
   expect(widths.document).toBeLessThanOrEqual(widths.screen);
+});
+
+test("mobile documentation navigation and architecture diagram fit without horizontal scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/docs");
+  const dimensions = await page.evaluate(() => ({ viewport: innerWidth, document: document.documentElement.scrollWidth }));
+  expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
+  await page.getByText("Browse documentation", { exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Documentation contents" }).getByRole("link", { name: "Amazon S3 and AWS Glue" })).toBeVisible();
+  await page.getByRole("link", { name: "Architecture and concepts", exact: true }).click();
+  await expect(page.getByRole("img", { name: /Bergscope architecture/ })).toBeVisible();
+  const afterNavigation = await page.evaluate(() => ({ viewport: innerWidth, document: document.documentElement.scrollWidth }));
+  expect(afterNavigation.document).toBeLessThanOrEqual(afterNavigation.viewport);
 });
 
 test("workspace offline scan queues, streams and publishes a receipt", async ({ page, request, baseURL }) => {

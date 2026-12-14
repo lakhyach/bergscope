@@ -22,7 +22,16 @@ PLAN_LIMITS = {
     "platform": (30, 100),
     "enterprise": (150, 500),
 }
+MONITOR_LIMITS = {
+    "design_partner": 2,
+    "platform": 10,
+    "enterprise": 50,
+}
 FREE_LIMITS = (3, 1)
+
+
+class PlanScopeExceeded(ValueError):
+    """A requested storage prefix falls outside the Design Partner entitlement."""
 
 
 @dataclass(frozen=True)
@@ -196,6 +205,10 @@ def persist_event(provider, event: BillingEvent):
                 (event.workspace, provider, values["subscription"], values["customer"], values["status"],
                  values["plan"], event.at),
             )
+            if changed.rowcount and not (
+                values["status"] in ACTIVE and values["plan"] == "design_partner"
+            ):
+                tx.execute("DELETE FROM workspace_plan_scopes WHERE workspace_id=%s", (event.workspace,))
             if changed.rowcount and values["status"] == "active" and values["plan"] in PLANS and (
                 not old or old["status"] != "active"
             ):
@@ -251,6 +264,44 @@ def limits(tx, workspace):
     if account and account["plan"] in PLANS and account["status"] in ACTIVE:
         return PLAN_LIMITS[account["plan"]]
     return FREE_LIMITS
+
+
+def monitor_limit(tx, workspace):
+    account = tx.execute("SELECT plan,status FROM billing_accounts WHERE workspace_id=%s", (workspace,)).fetchone()
+    if account and account["plan"] in MONITOR_LIMITS and account["status"] in ACTIVE:
+        return MONITOR_LIMITS[account["plan"]]
+    return 1
+
+
+def enforce_design_partner_scope(tx, workspace, scope, *, bind_if_unset=True):
+    """Bind a Design Partner workspace to one bucket/prefix pair.
+
+    The scope is bound on the first accepted scan or monitor. The workspace row
+    lock serializes concurrent first requests so two prefixes cannot be bound.
+    Other plans retain their existing multi-prefix behavior.
+    """
+    account = tx.execute("SELECT plan,status FROM billing_accounts WHERE workspace_id=%s", (workspace,)).fetchone()
+    if not account or account["plan"] != "design_partner" or account["status"] not in ACTIVE:
+        return
+
+    tx.execute("SELECT id FROM workspaces WHERE id=%s FOR UPDATE", (workspace,))
+    existing = tx.execute(
+        "SELECT bucket,prefix FROM workspace_plan_scopes WHERE workspace_id=%s FOR UPDATE", (workspace,)
+    ).fetchone()
+    bucket = scope["bucket"] if isinstance(scope, dict) else scope.bucket
+    prefix = scope["prefix"] if isinstance(scope, dict) else scope.prefix
+    if existing:
+        if existing["bucket"] != bucket or existing["prefix"] != prefix:
+            raise PlanScopeExceeded(
+                "Design Partner includes one Iceberg S3 bucket prefix. Contact support to review a scope change."
+            )
+        return
+    if not bind_if_unset:
+        raise PlanScopeExceeded("Confirm the Design Partner prefix with a manual scan before monitors can run.")
+    tx.execute(
+        "INSERT INTO workspace_plan_scopes(workspace_id,bucket,prefix) VALUES (%s,%s,%s)",
+        (workspace, bucket, prefix),
+    )
 
 
 def table_count(bundle):
