@@ -656,7 +656,7 @@ input[type="checkbox"] { width: 18px; min-height: 18px; accent-color: var(--ds-v
 .architecture-shell .section-head { margin-bottom: 8px; }
 .architecture-shell > .section-note { margin-bottom: 30px; }
 .architecture-highlight { position: relative; isolation: isolate; overflow: hidden; background: linear-gradient(108deg,#6545e8 0%,#5b40d8 54%,#385bdc 100%); border-color: #8abdff; box-shadow: 0 0 0 1px #765ce94d,0 10px 30px #355bc34d,0 0 34px #5c61ff25; }
-.architecture-highlight::after { position: absolute; z-index: -1; inset: 0; background: linear-gradient(108deg,transparent 22%,#ffffff29 48%,transparent 70%); content: ""; transform: translateX(-110%); animation: architecture-sheen 6s 1.2s ease-in-out infinite; }
+.architecture-highlight::after { position: absolute; z-index: -1; inset: 0; background: linear-gradient(108deg,transparent 22%,#ffffff18 48%,transparent 70%); content: ""; transform: translateX(-110%); animation: architecture-sheen 10s 1.2s var(--ease) infinite; }
 .architecture-highlight > div { display: flex; align-items: center; gap: 11px; }
 .architecture-highlight > div > span { padding: 4px 9px; color: #fff; background: #12224d36; border: 1px solid #ffffff6b; border-radius: 999px; font: 600 .61rem var(--ds-code); letter-spacing: .05em; }
 .architecture-sources { grid-template-columns: repeat(6,minmax(0,1fr)); }
