@@ -1177,6 +1177,31 @@ def monitor_history(workspace: UUID, identity: UUID, request: Request):
     return snapshots
 
 
+@api.get("/workspaces/{workspace}/monitors/{identity}/history/export")
+def export_monitor_history(workspace: UUID, identity: UUID, request: Request):
+    """Issue a signed, bounded drift packet for a monitor's completed history."""
+    snapshots = monitor_history(workspace, identity, request)
+    packet = {
+        "schema": "bergscope.monitor-drift.v1",
+        "workspaceId": str(workspace),
+        "monitorId": str(identity),
+        "observations": jsonable_encoder(snapshots),
+        "limitations": [
+            "History is limited to the 50 most recent completed monitor runs.",
+            "Comparisons are emitted only when capture settings and coverage match.",
+            "A finding no longer flagged is not proof that an object was deleted or recovered.",
+            "This packet records Bergscope's observations; it is not an instruction to delete data.",
+        ],
+    }
+    return JSONResponse(
+        sign(packet, key_from_env()),
+        headers={
+            "Content-Disposition": f'attachment; filename="bergscope-drift-{identity}.json"',
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
 @api.get("/workspaces/{workspace}/alerts")
 def alerts(workspace: UUID, request: Request):
     workspace_access(request, workspace, api_scope="alerts:read")

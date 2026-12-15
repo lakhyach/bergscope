@@ -106,7 +106,7 @@ Use `docker compose ps` to view service health and `docker compose logs -f web a
 
 ## Inspector CLI
 
-The CLI is a read-only companion for offline inspection and scoped S3-compatible captures. See the complete [CLI guide](cli/README.md) for bundle contents, permissions, output formats, and limitations.
+The CLI is a read-only companion for offline inspection, scoped captures, and customer-run workspace submissions. When hosted AWS identity is unavailable, `iceberg-ledger submit` captures with the customer's local AWS credentials, uploads a metadata-only bundle, and saves the verified signed report. AWS credentials remain with the customer; the bundle and report remain sensitive evidence. See the complete [CLI guide](cli/README.md) for setup, permissions, data handling, and limitations.
 
 Install from the repository root:
 

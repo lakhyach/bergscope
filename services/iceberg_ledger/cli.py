@@ -2,7 +2,12 @@ import argparse
 import json
 import os
 import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
+from uuid import UUID
 
 import boto3
 
@@ -11,6 +16,8 @@ from .connectors import CLIENT_CONFIG, capture_bundle, glue_roots, s3_client
 from .engine import analyze
 from .model import AnalysisOptions, Scope
 from .signing import key_from_env, sign, verify
+
+MAX_API_RESPONSE = 128 * 1024**2
 
 
 def from_s3(args):
@@ -45,6 +52,128 @@ def print_json(value, output=None):
         print(encoded, end="")
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never forward a workspace bearer token to a redirect target."""
+
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        return None
+
+
+class _APIHTTPError(RuntimeError):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+def _api_base(value):
+    parsed = urllib.parse.urlsplit(value)
+    if (parsed.scheme not in {"https", "http"} or not parsed.hostname or parsed.username or parsed.password
+            or parsed.query or parsed.fragment):
+        raise ValueError("API URL must be an HTTPS origin/path without credentials, query, or fragment")
+    if parsed.scheme == "http" and parsed.hostname not in {"localhost", "127.0.0.1", "::1"}:
+        raise ValueError("Use HTTPS for a non-local Bergscope API URL")
+    return value.rstrip("/")
+
+
+def _api_request(opener, url, token, *, method="GET", body=None, content_type="application/json", timeout=30):
+    request = urllib.request.Request(
+        url, data=body, method=method,
+        headers={"Authorization": "Bearer " + token, "Accept": "application/json",
+                 "Content-Type": content_type, "User-Agent": "Bergscope-Inspector-CLI/0.1"},
+    )
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            payload = response.read(MAX_API_RESPONSE + 1)
+    except urllib.error.HTTPError as error:
+        detail = error.read(2048).decode("utf-8", errors="replace").strip()
+        message = f"Bergscope API returned HTTP {error.code}: {detail or error.reason}"
+        if error.code == 429 or error.code >= 500:
+            raise ConnectionError(message) from None
+        raise _APIHTTPError(error.code, message) from None
+    except urllib.error.URLError as error:
+        raise ConnectionError(f"Could not reach the Bergscope API: {error.reason}") from None
+    if len(payload) > MAX_API_RESPONSE:
+        raise RuntimeError("Bergscope API response exceeded the 128 MiB client limit")
+    try:
+        return json.loads(payload)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise RuntimeError("Bergscope API returned an invalid JSON response") from None
+
+
+def submit_capture(args):
+    """Capture with the caller's AWS credentials, then submit one bundle to a workspace."""
+    token = os.environ.get("BERGSCOPE_API_KEY", "").strip()
+    if not token:
+        raise ValueError("Set BERGSCOPE_API_KEY to a workspace key with scans:create and scans:read permissions")
+    try:
+        workspace = str(UUID(args.workspace))
+    except ValueError:
+        raise ValueError("Workspace must be a valid workspace UUID") from None
+    if not 1 <= args.wait_seconds <= 1800:
+        raise ValueError("Wait time must be between 1 and 1800 seconds")
+    base = _api_base(args.api_url)
+    output = Path(args.out)
+    if output.exists() and not args.force:
+        raise ValueError(f"Output already exists: {output}. Choose another path or pass --force to replace it.")
+
+    print("Capturing metadata with the local AWS credential chain…", file=sys.stderr)
+    bundle = from_s3(args)
+    opener = urllib.request.build_opener(_NoRedirect)
+    endpoint = f"{base}/workspaces/{workspace}/scans/bundle"
+    print("Uploading the metadata-only bundle to the workspace…", file=sys.stderr)
+    try:
+        accepted = _api_request(opener, endpoint, token, method="POST", body=bundle,
+                                content_type="application/zip", timeout=120)
+    except ConnectionError as error:
+        raise RuntimeError(
+            f"The upload response was interrupted and the run may have been accepted: {error}. "
+            "Check workspace run history before retrying."
+        ) from None
+    run_id = accepted.get("id") if isinstance(accepted, dict) else None
+    try:
+        run_id = str(UUID(run_id))
+    except (ValueError, TypeError, AttributeError):
+        raise RuntimeError("The workspace accepted the upload without returning a valid run ID. Check run history before retrying.") from None
+
+    run_url = f"{base}/workspaces/{workspace}/scans/{run_id}"
+    deadline = time.monotonic() + args.wait_seconds
+    delay = 2
+    last_status = None
+    while True:
+        try:
+            result = _api_request(opener, run_url, token)
+            status = result.get("status") if isinstance(result, dict) else None
+        except (ConnectionError, RuntimeError) as error:
+            # HTTP client errors are permanent; transient network failures are safe to retry on GET.
+            if isinstance(error, RuntimeError) or time.monotonic() >= deadline:
+                raise RuntimeError(f"Run {run_id} was accepted, but status could not be confirmed: {error}. Check workspace run history before resubmitting.") from None
+            status = None
+        if status != last_status and status:
+            print(f"Workspace run {run_id}: {status}", file=sys.stderr)
+            last_status = status
+        if status == "completed":
+            report = result.get("report")
+            if not isinstance(report, dict) or not verify(report)["valid"]:
+                raise RuntimeError(f"Run {run_id} completed, but its report signature could not be verified. The report was not saved.")
+            output.parent.mkdir(parents=True, exist_ok=True)
+            temporary = output.with_name(output.name + ".tmp")
+            temporary.write_text(json.dumps(report, ensure_ascii=True, indent=2) + "\n", encoding="utf-8")
+            temporary.replace(output)
+            print(f"Run {run_id} completed; verified report saved to {output} "
+                  f"(fingerprint {report['fingerprint']}).", file=sys.stderr)
+            return 0
+        if status == "failed":
+            message = result.get("error") or "The workspace could not complete this capture."
+            raise RuntimeError(f"Run {run_id} failed: {message}. Review the run in the Bergscope workspace.")
+        if status not in {None, "queued", "running"}:
+            raise RuntimeError(f"Run {run_id} returned an unexpected status. Check workspace run history before retrying.")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError(f"Waited {args.wait_seconds} seconds for run {run_id}. It may still be processing; check workspace run history before resubmitting.")
+        time.sleep(min(delay, remaining))
+        delay = min(delay + 2, 10)
+
+
 def main():
     parser = argparse.ArgumentParser(prog="iceberg-ledger")
     parser.add_argument("--demo", nargs="?", const="polaris", choices=["polaris", "versioning", "clean"],
@@ -69,6 +198,28 @@ def main():
         mode.add_argument("--out", required=name == "capture")
         if name == "scan":
             mode.add_argument("--fail-on", choices=["leak", "inconclusive", "any"])
+    submit = modes.add_parser(
+        "submit", help="Capture from your local AWS identity and submit one metadata-only bundle to a workspace",
+    )
+    submit.add_argument("--bucket", required=True)
+    submit.add_argument("--prefix", required=True)
+    submit.add_argument("--metadata", action="append", default=[])
+    submit.add_argument("--baseline", action="append", default=[])
+    submit.add_argument("--targets", help="Text file of explicit S3 URIs")
+    submit.add_argument("--select", help='JSON baseline selector, e.g. {"partition":{"day":"2026-10-01"}}')
+    submit.add_argument("--catalog", help="Glue catalog account ID")
+    submit.add_argument("--namespace", action="append", default=[])
+    submit.add_argument("--profile", help="Local AWS profile; omit to use the standard AWS credential chain")
+    submit.add_argument("--region", default="us-east-1")
+    submit.add_argument("--endpoint", help="Custom S3-compatible endpoint for this local capture only")
+    submit.add_argument("--attest-complete", action="store_true",
+                        help="Attest all live table owners are included for this exclusive prefix")
+    submit.add_argument("--no-active-tables", action="store_true", help="Confirm a completely dropped scope")
+    submit.add_argument("--workspace", required=True, help="Destination Bergscope workspace UUID")
+    submit.add_argument("--api-url", default="https://bergscope.com/api", help="Bergscope API base URL")
+    submit.add_argument("--wait-seconds", type=int, default=300, help="Maximum report wait (1–1800 seconds)")
+    submit.add_argument("--out", required=True, help="Path for the verified signed JSON report")
+    submit.add_argument("--force", action="store_true", help="Replace an existing output file")
     audit = modes.add_parser("audit", help="Inspect a captured metadata-only bundle offline")
     audit.add_argument("bundle")
     audit.add_argument("--out")
@@ -115,6 +266,8 @@ def main():
             from .demo import demo_bundle
             Path(args.out).write_bytes(demo_bundle(args.scenario))
             return 0
+        if args.command == "submit":
+            return submit_capture(args)
         data = Path(args.bundle).read_bytes() if args.command == "audit" else from_s3(args)
         if args.command == "capture":
             Path(args.out).write_bytes(data)

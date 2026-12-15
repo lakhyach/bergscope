@@ -31,7 +31,8 @@ def install(app):
         REQUESTS.labels(request.method, route, response.status_code).inc()
         LATENCY.labels(route).observe(perf_counter() - start)
         response.headers["X-Content-Type-Options"] = "nosniff"
-        if request.url.path.startswith("/api/workspaces") or request.url.path.startswith("/api/auth"):
+        if ((request.url.path.startswith("/api/workspaces") or request.url.path.startswith("/api/auth"))
+                and "Cache-Control" not in response.headers):
             response.headers["Cache-Control"] = "no-store"
         return response
 

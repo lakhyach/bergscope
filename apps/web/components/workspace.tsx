@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Activity, ArrowRight, BookOpenCheck, Check, CircleAlert, Cloud, Database, FileCheck2, Github, HardDrive, KeyRound, Layers3, LogOut, RefreshCw, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { Activity, ArrowRight, BookOpenCheck, Check, CircleAlert, Cloud, Database, Download, FileCheck2, Github, HardDrive, KeyRound, Layers3, LogOut, RefreshCw, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { api, jsonPost, Report } from "@/lib/report";
 import { trackAnalyticsEvent } from "@/lib/analytics";
 import { ReportView } from "./sandbox";
@@ -564,7 +564,17 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
               await api(root + "monitors/" + monitor.id, { method: "DELETE" }); await refresh(); })}>Disable</button>}
           </div>) : <p>No monitors scheduled.</p>}
           {monitorHistory && <section className="monitor-history" aria-live="polite">
-            <h3>Recent evidence snapshots</h3>
+            <div className="report-header"><h3>Recent evidence snapshots</h3>
+              <button className="button outline-button compact" onClick={() => void perform(async () => {
+                const packet = await api<Record<string, unknown>>(root + "monitors/" + monitorHistory.id + "/history/export");
+                const url = URL.createObjectURL(new Blob([JSON.stringify(packet, null, 2)], { type: "application/json" }));
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = `bergscope-drift-${monitorHistory.id}.json`;
+                link.click();
+                window.setTimeout(() => URL.revokeObjectURL(url), 0);
+              })}><Download size={15}/> Download signed drift packet</button>
+            </div>
             <p>Showing up to 50 completed runs for this monitor. Compare estimates only when scope and coverage match; a coverage gap is inconclusive.</p>
             {monitorHistory.rows.length ? <div className="dashboard-list">{monitorHistory.rows.map(snapshot => <article className="run-row monitor-snapshot" key={snapshot.id}>
               <span><strong>{snapshot.verdict || "Evidence recorded"}</strong><small>{new Date(snapshot.changed_at).toLocaleString()} · {snapshot.summary?.findings ?? 0} findings · {snapshot.summary?.objects ?? 0} objects / {snapshot.summary?.versions ?? 0} versions</small>

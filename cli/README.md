@@ -47,6 +47,27 @@ iceberg-ledger audit capture.zip --out findings.json
 
 For Glue, add `--catalog 123456789012 --namespace warehouse`. For MinIO, add `--endpoint https://minio.example` and use credentials from the normal AWS environment/profile chain. Run `iceberg-ledger capture --help` for the complete option set.
 
+## Submit from your own AWS environment
+
+Hosted AWS scans require Bergscope to have a separately configured AWS caller identity. If that is unavailable, run the capture where your AWS profile or short-lived credentials already work, then let Bergscope analyze and sign the uploaded bundle. AWS credentials stay on the machine or CI runner doing the capture; the uploaded metadata bundle is still sensitive and is stored with the workspace until an administrator deletes the run. One accepted submission uses one run from the workspace's monthly allowance.
+
+Create a workspace API key with only `scans:create` and `scans:read`, then provide it through the environment rather than a command-line argument. Use an explicit output path so a repeated job does not silently replace a previous report:
+
+```console
+read -s -p "Bergscope API key: " BERGSCOPE_API_KEY
+export BERGSCOPE_API_KEY
+iceberg-ledger submit \
+  --workspace 00000000-0000-0000-0000-000000000000 \
+  --bucket example-lake --prefix warehouse/events \
+  --catalog 123456789012 --namespace analytics \
+  --region us-east-1 --wait-seconds 300 \
+  --out reports/iceberg-review.json
+```
+
+The CLI captures with the local AWS credential chain, uploads one ZIP bundle, waits for the workspace run, verifies the returned report's fingerprint and Ed25519 signature, and writes the signed JSON report only after verification succeeds. `--profile` selects a local AWS profile; `--api-url` targets a self-hosted Bergscope API. Use HTTPS for remote API URLs. If the wait expires or the network drops after upload, check workspace run history before submitting again because the accepted run may still be processing. The bundle and report can contain object paths and metadata; protect them like other customer evidence. Use `--force` only when you intend to replace an existing output file.
+
+For scheduled CI, use an expiring workspace key stored in the CI secret manager, a narrowly scoped AWS role, and a unique report path per run. Review the scope and report coverage; this workflow does not make incomplete inventory conclusive and does not change customer storage.
+
 The bundle contains metadata, manifests, and object inventory—not table-row files. Metadata can still contain object names, partition values, and file statistics, so review the bundle under your normal data-handling policy. Live capture does not modify catalogs, buckets, or objects. Exit codes `3` and `4` indicate observed leaks and incomplete evidence when the corresponding `--fail-on` mode is enabled.
 
 ## Build from source

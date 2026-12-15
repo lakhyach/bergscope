@@ -229,3 +229,26 @@ def test_monitor_history_caps_object_detail_for_large_customer_reports(monkeypat
     assert newer["comparison"]["delta"]["findingChanges"] == {"status": "detail_limit"}
     assert "_findings" not in newer
     assert "<= 5000" in queries[1]
+
+
+def test_monitor_history_export_is_signed_bounded_and_private(monkeypatch):
+    workspace, monitor = uuid4(), uuid4()
+    snapshots = [{"id": uuid4(), "status": "completed", "changed_at": "2026-12-14T10:00:00Z",
+                  "fingerprint": "a" * 64, "coverage_issues": [], "comparison": {"status": "baseline"}}]
+    monkeypatch.setattr(api_module, "monitor_history", lambda *_args: snapshots)
+
+    with TestClient(api_module.app) as client:
+        response = client.get(f"/api/workspaces/{workspace}/monitors/{monitor}/history/export")
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "private, no-store"
+    assert f"bergscope-drift-{monitor}.json" in response.headers["content-disposition"]
+    envelope = response.json()
+    verified = api_module.verify(envelope)
+    assert verified["valid"] is True
+    payload = envelope["payload"]
+    assert payload["schema"] == "bergscope.monitor-drift.v1"
+    assert payload["workspaceId"] == str(workspace)
+    assert payload["monitorId"] == str(monitor)
+    assert payload["observations"][0]["id"] == str(snapshots[0]["id"])
+    assert "not proof that an object was deleted or recovered" in payload["limitations"][2]
