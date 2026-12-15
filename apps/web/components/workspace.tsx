@@ -19,6 +19,9 @@ type ReviewBundle = { case: { id: string; status: "pending" | "approved" | "reje
   events: ReviewEvent[]; can_assign: boolean; can_decide: boolean };
 type Notice = { run_id: string; kind: string; detail: Record<string, unknown>; created_at: string;
   acknowledged_at: string | null; acknowledged_by: string | null; acknowledged_by_email: string | null };
+type NotificationPreference = { email_alerts: boolean; email_configured: boolean };
+type AlertDelivery = { id: string; kind: string; status: "pending" | "sending" | "sent" | "failed" | "cancelled";
+  attempt_count: number; next_attempt_at: string; sent_at: string | null; last_error: string | null; created_at: string };
 type Monitor = { id: string; name: string; schedule_hours: number; enabled: boolean; next_run: string;
   last_run_status: "queued" | "running" | "completed" | "failed" | null; last_run_at: string | null;
   last_run_error: string | null;
@@ -171,6 +174,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
   const [monitors, setMonitors] = useState<Monitor[]>([]);
   const [monitorHistory, setMonitorHistory] = useState<{ id: string; rows: MonitorSnapshot[] } | null>(null);
   const [alerts, setAlerts] = useState<Notice[]>([]);
+  const [notificationPreference, setNotificationPreference] = useState<NotificationPreference>();
+  const [alertDeliveries, setAlertDeliveries] = useState<AlertDelivery[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [tokens, setTokens] = useState<Token[]>([]);
   const [billing, setBilling] = useState<Billing>();
@@ -190,14 +195,17 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
   const [tab, setTab] = useState<"runs" | "monitor" | "settings">(initialPlan ? "settings" : "runs");
 
   const refresh = useCallback(async () => {
-    const [nextRuns, nextMonitors, nextAlerts, nextTeam] = await Promise.all([
+    const [nextRuns, nextMonitors, nextAlerts, nextTeam, nextNotificationPreference] = await Promise.all([
       api<Run[]>(root + "scans"), api<Monitor[]>(root + "monitors"), api<Notice[]>(root + "alerts"),
-      api<TeamMember[]>(root + "members"),
+      api<TeamMember[]>(root + "members"), api<NotificationPreference>(root + "notification-preferences"),
     ]);
     setRuns(nextRuns); setMonitors(nextMonitors); setAlerts(nextAlerts); setTeam(nextTeam);
+    setNotificationPreference(nextNotificationPreference);
     if (admin) {
-      const [nextKeys, nextAnalytics] = await Promise.all([api<Token[]>(root + "keys"), api<Analytics>(root + "analytics")]);
-      setTokens(nextKeys); setAnalytics(nextAnalytics);
+      const [nextKeys, nextAnalytics, nextAlertDeliveries] = await Promise.all([
+        api<Token[]>(root + "keys"), api<Analytics>(root + "analytics"), api<AlertDelivery[]>(root + "alert-deliveries"),
+      ]);
+      setTokens(nextKeys); setAnalytics(nextAnalytics); setAlertDeliveries(nextAlertDeliveries);
     }
     if (owner) setBilling(await api<Billing>(root + "billing"));
     setDataReady(true);
@@ -546,6 +554,34 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
       </div>
     </>}
     {tab === "settings" && <div className="workspace-grid">
+      <div className="surface"><h2>Alert notifications</h2>
+        <p>Get an email when a scheduled monitor records an alert. Emails include the alert type and workspace link, never object paths or source metadata.</p>
+        {notificationPreference && <label className="check"><input type="checkbox" checked={notificationPreference.email_alerts}
+          disabled={!notificationPreference.email_configured}
+          onChange={event => { const emailAlerts = event.currentTarget.checked; void perform(async () => {
+            const updated = await api<Pick<NotificationPreference, "email_alerts">>(root + "notification-preferences", {
+              method: "PUT", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ email_alerts: emailAlerts }),
+            });
+            setNotificationPreference({ ...notificationPreference, ...updated });
+            setMessage(updated.email_alerts ? "Alert emails enabled." : "Alert emails disabled.");
+          }); }}/>
+          Email alerts for my account</label>}
+        {notificationPreference && !notificationPreference.email_configured && <p className="inline-note" role="status">Email delivery is unavailable until the service email provider is configured.</p>}
+        {notificationPreference?.email_configured && <p className="muted">Email alerts are off by default and sent only to members who opt in.</p>}
+      </div>
+      {admin && <div className="surface"><h2>Alert delivery history</h2>
+        {alertDeliveries.length ? <div className="dashboard-list">{alertDeliveries.map(delivery => <article className="run-row" key={delivery.id}>
+          <span>{delivery.kind.replaceAll("_", " ")}<small>{delivery.status === "sent" ? `Accepted by email provider · ${delivery.sent_at ? new Date(delivery.sent_at).toLocaleString() : ""}`
+            : delivery.status === "failed" ? `Failed after ${delivery.attempt_count} attempt${delivery.attempt_count === 1 ? "" : "s"}`
+              : delivery.status === "cancelled" ? "Cancelled after the member disabled email alerts"
+              : `${delivery.status} · attempt ${delivery.attempt_count}`}</small>
+            {delivery.last_error && <small>{delivery.last_error}</small>}</span>
+          {delivery.status === "failed" && <button className="button outline-button compact" onClick={() => void perform(async () => {
+            await api(root + "alert-deliveries/" + delivery.id + "/retry", jsonPost({})); await refresh();
+          })}>Retry delivery</button>}
+        </article>)}</div> : <p>No alert emails have been queued. Enable email alerts to receive future monitor notifications.</p>}
+      </div>}
       <div className="surface"><h2>Team</h2>{team.map(member => <div className="run-row" key={member.id}>{member.email}<strong>{member.role}</strong>
         {owner && member.role !== "owner" && <button className="button outline-button compact" onClick={() => void perform(async () => {
           await api(root + "members/" + member.id, { method: "DELETE" }); await refresh(); })}>Remove</button>}</div>)}
