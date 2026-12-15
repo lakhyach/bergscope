@@ -28,7 +28,7 @@ export function Calculator() {
           <p>{number.format(estimatedGb)} eligible GiB<br/>{usd.format(cost * 12)} estimated annual charge</p></>}
       <div className="recovery-gauge" role="meter" aria-label="Estimated recoverable share" aria-valuemin={0} aria-valuemax={100} aria-valuenow={recoveryShare}>
         <div><span>Recovery estimate</span><strong>{recoveryShare}%</strong></div>
-        <div className="recovery-gauge-track"><motion.span initial={false} animate={{ width: `${recoveryShare}%` }}
+        <div className="recovery-gauge-track"><motion.span initial={false} animate={{ scaleX: recoveryShare / 100 }}
           transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 150, damping: 24 }}/></div>
         <small>Share of candidate object storage considered eligible</small>
       </div>
