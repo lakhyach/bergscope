@@ -3,10 +3,6 @@ name: Publish production containers
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "README.md"
-      - "docs/**"
-      - "*.md"
   workflow_dispatch:
 
 permissions:
