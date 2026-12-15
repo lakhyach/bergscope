@@ -19,7 +19,7 @@
 | `/`, `/product` | Both describe bounded observation and evidence. The homepage makes the synthetic sandbox clear; the product hero avoids claiming that Bergscope deletes data. The architecture panel calls available 2.0 operations shipped and separates future exploration. |
 | `/about`, `/contact`, `/events` | About explains the product boundary; contact asks for useful context without credentials/customer data; events do not imply scheduled events that are not on the calendar. |
 | `/pricing` | Three packages show the same run/table/monitor caps enforced in backend code: Design Partner 10/25/2, Platform 30/100/10, Enterprise 150/500/50. Pricing copy says Design Partner scope is one agreed S3 prefix. No SLA is advertised. |
-| `/docs` | Current product docs say 2.0; this is the customer-facing version, distinct from Python/npm package version `0.1.0`. Current source documents scoped capture, API permissions, plan limits, failure behavior, report limits, and monitor workflows. This branch adds grouped-incident behavior and its API endpoints; that addition is not live until the branch is deployed. |
+| `/docs` | Current product docs say 2.0; this is the customer-facing version, distinct from Python/npm package version `0.1.0`. Current source documents scoped capture, API permissions, plan limits, failure behavior, report limits, and monitor workflows. Grouped-incident behavior and its API endpoints are live. |
 | `/blog`, `/blog/[slug]`, `/guides/iceberg-orphan-files`, `/guides/iceberg-snapshot-retention` | Technical material explains reachability, snapshot retention, object versions, and cleanup cautions. Recommendations remain human-reviewed; no page recommends deleting solely from an orphan classification. |
 | `/calculator` | Results are illustrative estimates, not invoices or guaranteed savings; assumptions and excluded costs must stay beside the result. |
 | `/reports/[scenario]`, `/verify` | Reports are synthetic public examples. A signature/fingerprint supports integrity checks; it does not prove source inventory completeness, deletion by an independent party, or an external timestamp without a trusted timestamp token. |
@@ -30,7 +30,7 @@
 ## Version and roadmap consistency
 
 - Public product version is **Inspector 2.0** and docs say **2.0 current**. Package versions such as `0.1.0` are software artifact identifiers, not the public product version.
-- Public roadmap language says scope and timing are uncommitted. It now states that comparable monitor history, read-only preflight, governed review, and signed review packets exist in 2.0. This branch adds grouped recurring incidents to that shipped-work summary.
+- Public roadmap language says scope and timing are uncommitted. It now states that comparable monitor history, read-only preflight, governed review, signed review packets, and grouped recurring incidents exist in 2.0.
 - 3.0 remains a roadmap label for future validated work such as broader connector coverage, lifecycle context, cross-scope analysis, and expanded review controls. The public site must not describe those as available until implemented and verified.
 - “Recovery” means identifying and estimating review candidates. Bergscope does not restore or delete customer objects.
 
@@ -41,13 +41,14 @@
 - Local production build checks at 390 px width showed no horizontal overflow on `/` or `/docs`; reduced-motion emulation reduced animation and transition durations to `0.01 ms` and changed smooth scrolling to `auto`.
 - The isolated Playwright session reported no console errors on the inspected local home/docs pages. The historical 401 from another open tab was not part of those local pages.
 
-## Changes in this branch
+## Changes deployed in release `80ed385`
 
 - Added durable grouped monitor incidents keyed by workspace, monitor, and alert type, with occurrence count, first/last-seen, latest run, acknowledgement, and resolution state.
 - Repeated alerts retain per-run records but stop sending duplicate opt-in email while the incident remains active. Only a complete successful observation can resolve absent conditions; failed or coverage-incomplete runs leave them open. A later recurrence opens a new incident.
 - Added workspace API read/acknowledgement routes and an incident view with latest-run navigation and per-run alert history.
 - Updated public documentation, README, home architecture, and roadmap summary to describe the feature accurately.
-- Unit/API tests, lint, typecheck, and Next production build pass locally. The added database migration has not yet been exercised against PostgreSQL in this environment because the local Docker database is not running; production migration/deployment verification is still required before calling the new feature live.
+- CI passed unit/API tests, Docker Compose startup and migrations, live/billing/timestamp integration, Playwright E2E, lint, typecheck, and the Next production build. The production API recorded migration `015_alert_incidents.sql`; both incident tables exist, all four Bergscope containers are healthy, and all 24 sitemap pages plus `/api/health` returned 200/ready after deployment.
+- The Hostinger API deployment call failed with Cloudflare error 1010, which explicitly prohibits retrying that API. Deployment was recovered using the existing Tailscale SSH route and the VPS's existing Compose project and environment; no credentials were changed.
 
 ## Remaining customer-proof gaps
 

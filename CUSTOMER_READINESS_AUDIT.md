@@ -2,8 +2,8 @@
 
 **Reviewed:** 15 December 2026
 **Production:** `https://bergscope.com`
-**Live source baseline:** `a97c471`
-**This working change:** V3 monitor-incident grouping; locally verified, not yet deployed.
+**Live release:** `80ed385`
+**Deployment:** Published and verified on 15 December 2026.
 
 ## What the product solves
 
@@ -27,15 +27,15 @@ The best initial customer is a data-platform or FinOps team with production Iceb
 | Discover and evaluate | Public synthetic sandbox, calculator, docs, guides, sample reports, verifier, pricing, and sitemap are live. | Track qualified visits through workspace creation and a first complete report; convert based on customer value, not page traffic alone. |
 | Capture and inspect | Web workspace accepts metadata bundles; Inspector CLI supports customer-owned AWS capture, scoped upload, bounded polling, and local signature verification. | Run a customer-approved, low-sensitivity pilot and reconcile expected catalog/object coverage against the report. |
 | Scheduled monitoring | Read-only preflight, monitor quotas, scan states, comparable history, signed drift export, and opt-in alert email are implemented. | Confirm a real schedule completes on time, failure states are understandable, emails arrive, and plan quota accounting matches operator expectations. |
-| Alert handoff | Existing live alerts are per run. This branch groups new/recent monitor events into durable incidents, tracks counts/timestamps, keeps run links, and resolves only after a later complete successful observation. | Exercise migration and lifecycle against PostgreSQL, verify no duplicate notification on repeated events, resolution on clean coverage, and reopening on recurrence. |
+| Alert handoff | Durable incidents group repeat observations, track counts/timestamps, retain run links, and resolve only after a later complete successful observation. | Validate real customer schedules and operator handoff; confirm recurrence notifications and false-positive rates with pilot users. |
 | Review and audit | Fingerprint-linked review cases, assignments, decision events, and signed workpaper exports exist. | Validate team handoff, report retention/deletion, export interpretation, and operator access boundaries with a real pilot. |
 | Paid activation | Three published plans and server-enforced quotas exist; synthetic signed-webhook lifecycle tests pass. | Verify a provider-generated test event in a test environment and inspect the resulting plan limits. No production charge is necessary for this check. |
 | Identity and integrations | Workspace API keys support limited scopes, expiry, revocation, and use counts; GitHub is advertised by the public provider endpoint. | Test auth callback and key-based CI submission in a dedicated test workspace without using a customer’s data or generating duplicate accounts. |
 | Feedback and renewal | Contact, docs, and support email are public. | Ask for specific feedback after first useful evidence, quantify time-to-value and repeat-monitor use, and request public reviews only from real users without scripted sentiment or fabricated proof. |
 
-## V3 customer-value work delivered in this branch
+## V3 customer-value work delivered in release `80ed385`
 
-Repeated monitor emails and per-run alert rows make handoff noisy. This branch introduces an incident lifecycle:
+Repeated monitor emails and per-run alert rows made handoff noisy. Release `80ed385` adds an incident lifecycle:
 
 1. Consecutive observations for the same workspace, monitor, and category update one active incident and preserve each run as an event.
 2. Only the first event in an open incident queues opted-in email. Repeated events update last-seen and occurrence count without repeating the same notification.
@@ -50,7 +50,7 @@ This improves on-call signal and cross-run review. It does not automatically rem
 - **Python:** 102 tests pass, including the new incident grouping, duplicate-event, acknowledgement, workspace-scoping, and coverage-gap cases.
 - **Static checks:** Ruff passes for changed Python modules/tests; ESLint, TypeScript, and Next production build pass.
 - **Local browser:** home and docs render; at 390 px no horizontal overflow was observed; reduced-motion emulation yields 0.01 ms animation/transition duration and `scroll-behavior: auto`; no current-page console error was observed.
-- **Database migration:** `015_alert_incidents.sql` has not yet been run against local PostgreSQL because Docker is unavailable in this environment. Treat migration execution/health verification as a pre-live gate, not as proven by the mocked unit suite.
+- **Database migration:** GitHub's Docker-backed CI started the complete Compose stack and ran integration checks successfully. Production reports `015_alert_incidents.sql` applied and both incident tables present.
 
 ## Roadmap to customer fit
 
@@ -79,4 +79,4 @@ This improves on-call signal and cross-run review. It does not automatically rem
 - Bergscope is evidence and review software, not deletion or recovery automation. Point-in-time results cannot prove total erasure outside the observed permissions and capture window.
 - The public synthetic `$2.06` example is not evidence that a buyer will recover more than a subscription price.
 - A ready health endpoint does not mean every worker schedule, provider email, real cloud identity, or paid plan event worked.
-- The new feature is not live until the PostgreSQL migration and matching web/API images are deployed and verified.
+- This feature is live in release `80ed385`; production health, migration state, container health, and public routes were checked after deployment. Real customer schedule and notification behavior still need pilot evidence.
