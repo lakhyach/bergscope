@@ -4,6 +4,14 @@
 **Target:** `https://bergscope.com`
 **Scope:** Public customer journey, discovery pages, synthetic analysis, pricing and plan implementation, live health, and publicly observable integration readiness. No account, subscription, message, or customer data was created.
 
+## Current live audit refresh — 15 December 2026
+
+- Fetched the current sitemap and checked every listed URL: **24/24 returned HTTP 200**.
+- Live `/api/health` returned `{"status":"ready"}` and `/api/auth/providers` returned `{"github":true}`.
+- Ran the read-only public customer journeys against production with Playwright: **4 passed** for the synthetic report/export/signature-verification path, docs and legal navigation, product overview, and pricing-plan selection through signup (without creating an account or starting checkout).
+- The production deployment was confirmed healthy by the owner. These checks validate route and public UI availability, not paid subscription activation, live Resend delivery, or customer-workspace monitor processing.
+- New source work in this revision adds per-member opt-in monitor-alert email, tenant-scoped delivery records, retry/backoff, idempotent Resend requests, and an admin delivery log. Backend tests, lint/typecheck, and the production frontend build pass locally. This feature is **not live until the new images and database migration are deployed**; Docker Desktop is unavailable in the current local environment, so the migration and worker task have not been exercised against a local PostgreSQL/Redis stack.
+
 ## Live status update — 15 December 2026
 
 The routing outage is **resolved**. The active shared Traefik proxy already existed in the Zancta staging stack and owned ports 80/443. Its logs showed that the Bergscope router rule contained literal backslashes before the backticks (``Host(\`bergscope.com\`)``), which Traefik rejected as an illegal character; requests therefore fell through to Traefik's plain-text 404 handler. I corrected the Bergscope rule in its Hostinger Compose application to ``Host(`bergscope.com`) || Host(`www.bergscope.com`)`` and redeployed only `bergscope-production`. Hostinger reported the deployment complete and all four Bergscope containers running. A read-only sweep returned HTTP 200 for all 24 URLs in the published sitemap, both apex and `www` `/api/health` endpoints returned `{"status":"ready"}`, and the Zancta production and staging homepages continued returning HTTP 200.
@@ -16,7 +24,7 @@ The user added the existing Dodo webhook secret in Hostinger. An unsigned empty 
 
 ## Executive assessment
 
-Bergscope has a credible, technically differentiated evidence workflow for Apache Iceberg. The public synthetic sandbox works end to end, the report verifier and export formats are available, the pricing tiers match backend limits, and all 24 sitemap pages loaded successfully during this pass. The product is **not yet ready to claim complete production customer readiness**: after the 15 December Hostinger Compose redeploy, the empty unsigned Dodo webhook request returns `400` instead of the earlier `503`, which indicates the missing configuration problem is addressed but does not validate a provider signature or prove paid entitlement activation. `/api/auth/providers` still reports GitHub sign-in as disabled.
+Bergscope has a credible, technically differentiated evidence workflow for Apache Iceberg. The public synthetic sandbox works end to end, the report verifier and export formats are available, the pricing tiers match backend limits, and all 24 sitemap pages loaded successfully during this pass. The production deployment reports ready and GitHub sign-in enabled. The product is **not yet ready to claim complete production customer readiness**: a missing/unsigned Dodo webhook request reaching validation is not proof of a valid signature or paid entitlement activation, and the live checks do not establish delivery of customer notifications or successful scans against a customer source.
 
 I added a local fail-closed guard so the API will not expose a provider or create checkout unless its API credentials, webhook signing secret, requested product ID, and production live-mode setting are all present. I also added a bounded, read-only connection preflight and monitor history view locally. Their source changes are not confirmed live; the existing webhook secret has since been configured in Hostinger, but that does not establish that these local code changes were deployed.
 
@@ -35,7 +43,7 @@ I added a local fail-closed guard so the API will not expose a provider or creat
 | Contact delivery | **Needs verification** | The contact page and fallback email are public. A previous Hostinger configuration readback showed `RESEND_API_KEY` and `EMAIL_FROM` missing; local `.env.production` presence does not establish Hostinger configuration. I did not submit a real message or send mail to test this. |
 | Browser errors | **Pass for inspected pages** | No browser console errors were reported on the pricing page. No errors appeared during the synthetic scan interaction. |
 
-On the 15 December live recheck, `/api/health`, `/api/auth/providers`, `/pricing`, and `/docs` returned HTTP 200. The health response remains the old generic `ready` payload and GitHub auth remains disabled, confirming these code changes are not deployed. The assumed path `/api/billing/plans` returned 404; it is not a valid endpoint and provides no evidence about billing configuration. The prior empty JSON POST to the Dodo webhook returned HTTP 503; no payment or entitlement was created.
+An earlier 15 December snapshot found `/api/health`, `/api/auth/providers`, `/pricing`, and `/docs` returned HTTP 200, while GitHub auth was disabled and an empty JSON POST to the Dodo webhook returned HTTP 503. The current refresh above supersedes those two configuration observations: GitHub auth now reports enabled, and the unsigned webhook request reached validation. The assumed path `/api/billing/plans` returned 404; it is not a valid endpoint and provides no evidence about billing configuration. No payment or entitlement was created during either read-only check.
 
 On 15 December, the user added the existing `DODO_WEBHOOK_SECRET` directly in Hostinger. The environment editor showed the key with a non-empty value; the value was not copied into the repository or final response. I deployed the Hostinger Compose application, and its activity log reported “Project deployed successfully” after recreating the API, scheduler, worker, and web containers. Live `/api/health`, `/api/auth/providers`, `/pricing`, and `/docs` returned HTTP 200 afterward. An empty JSON POST to the Dodo webhook changed from the prior 503 to HTTP 400, consistent with the server reaching request validation instead of failing for missing webhook configuration. This is not a valid signature or a paid-entitlement test. The deployed health route still returns only the old generic `ready` payload, so there is no evidence that the local code revision described below is running on Hostinger; only the Compose/environment redeploy is confirmed.
 
@@ -78,7 +86,7 @@ The webhook configuration is present in the running service, but the deployment 
 
 ### P1 — Make recurring operations dependable
 
-- Add delivery destinations for monitor alerts (email and customer-owned webhook), retry/backoff, delivery history, and pause/resume controls. Current monitor alerts are stored and visible inside the workspace; they do not notify an operator outside the app.
+- Monitor-alert email is now implemented in the working tree: each member opts in individually, pending sends are cancelled when they opt out, delivery history is visible to workspace admins, transient failures retry with bounded backoff, and Resend requests use a stable idempotency key. It remains **pending deployment and real provider verification**. Customer-owned webhooks, configurable routing, and tested delivery against an owner-approved recipient remain future work.
 - Give monitors a clear last-success, last-failure, next-run, and queue-delay state. The public `/api/health` response does not demonstrate that workers or scheduled scans are processing work.
 - Add guided preflight-generated least-privilege policy validation and actionable remediation. The current local preflight checks a bounded subset of S3/Glue calls; it does not yet prove that a complete scan can read every required metadata object or version. Preserve the product's core guarantee: missing inventory must stay inconclusive, never be presented as proof of absence.
 - Add API-key rotation history and per-key request counts before marketing the API as a general integration credential. Least-privilege permissions are implemented locally, but not deployed or verified against the production database.
@@ -102,11 +110,11 @@ These belong in v3 only after the v1 paid activation, first-scan onboarding, mon
 ## Verification run
 
 - `ruff check` on the changed Python API, worker, and regression-test modules: passed after a style fix.
-- `pytest -q`: **65 passed** after the current API-key, checkout-return, and workspace-recovery isolation changes.
+- `pytest -q`: the earlier regression run passed 65 tests after the API-key, checkout-return, and workspace-recovery isolation changes; the current feature run passed 70 tests.
 - Frontend `npm run typecheck`: passed.
 - Frontend `npm run lint -- --no-warn-ignored`: passed.
 - Frontend `npm run build`: passed; Next.js generated all 39 application routes/pages.
-- Current turn: **full backend suite: 65 passed**; Ruff passed across `services/iceberg_ledger` and `tests`; frontend typecheck, lint, and production build passed after adding per-key request counts; `git diff --check` passed.
+- Current refresh: **full backend suite: 70 passed**; Ruff passed across `services/iceberg_ledger` and `tests`; frontend typecheck, lint, and production build passed after adding opt-in alert email; `git diff --check` passed.
 - `docker compose --env-file .env.production -f compose.production.yml config --quiet`: passed. This validates local Compose interpolation only; it does not establish that Hostinger has matching values or that the live services have restarted on this revision.
 - Local Playwright checks: **4 passed** across Docs/legal navigation (including return-to-top), product overview, pricing-plan selection through signup, and contact form confirmation. Contact delivery was mocked; this does not verify Resend delivery.
 - Local Docker Compose integration checks: live MinIO scan and scheduled monitor passed; signed Stripe subscription and invoice application/idempotency plus PDF/RLS passed; RFC 3161 timestamp verification passed.
@@ -117,10 +125,11 @@ These belong in v3 only after the v1 paid activation, first-scan onboarding, mon
 
 ## Current completion status
 
-**Public product and synthetic proof path:** operational in the inspected journey.
+**Public product and synthetic proof path:** operational in the inspected production journey; 24/24 sitemap URLs returned 200 and four public Playwright journeys passed.
 **Backend plan-limit implementation:** present and regression-tested.
-**Dodo webhook configuration:** present in Hostinger; the running API rejects an empty unsigned request at validation (400 instead of 503). Hostinger logs also show failed image pulls before starting containers, so a fresh source image is **not verified**. **Paid purchase → valid signed event → entitlement:** not verified.
-**Customer notifications and support delivery:** **not verified**.
+**Live readiness:** `/api/health` reports ready and `/api/auth/providers` reports GitHub enabled. These endpoints do not prove payment activation, customer alert delivery, or a successful scheduled scan against a customer source.
+**Customer alert email:** implemented locally with opt-in, retryable outbox, idempotent provider sends, cancellation on opt-out, and admin delivery history; 70 backend tests passed, Ruff passed, frontend typecheck/lint/build passed. Deployment and a real provider-accepted message remain unverified. Contact-form email delivery also remains unverified.
+**Paid purchase → valid signed event → entitlement:** not verified in this read-only audit.
 **v3 monitor history, comparable deltas, connection preflight, visible quota-blocked monitor events, workspace-isolated recovery, worker-aware readiness, alert acknowledgement, and fingerprint-linked governed-review workflow with signed-report review packet:** implemented locally and verified; not proven deployed. The review history is application-level and is not tamper-proof against privileged database changes. These are first operational slices, not the full drift or evidence-packet roadmap.
 **Checkout return clarity:** implemented locally; it confirms only from persisted provider entitlement state and does not treat a browser redirect as proof of payment. Not deployed.
 **Per-key API permissions and request counts:** implemented locally, with separate permission for original metadata bundle download; legacy keys preserve prior access. Backend tests and frontend checks pass. Not proven deployed or checked against the production database migration.

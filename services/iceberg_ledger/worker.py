@@ -1,8 +1,10 @@
 import hashlib
 import logging
 import os
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
+import httpx
 import redis
 from celery import Celery
 from psycopg.types.json import Jsonb
@@ -34,7 +36,10 @@ queue.conf.update(
     # still waking immediately when a task is enqueued.
     broker_transport_options={"visibility_timeout": 900, "polling_interval": 10},
     task_time_limit=330, task_soft_time_limit=300,
-    beat_schedule={"recover-and-dispatch": {"task": "ledger.recover", "schedule": 30}},
+    beat_schedule={
+        "recover-and-dispatch": {"task": "ledger.recover", "schedule": 30},
+        "deliver-alert-notifications": {"task": "ledger.deliver_alerts", "schedule": 30},
+    },
 )
 
 
@@ -103,6 +108,7 @@ def fail_run(workspace, run_id, attempt, category):
                WHERE workspace_id=%s AND id=%s AND monitor_id IS NOT NULL AND attempt_token=%s
                ON CONFLICT DO NOTHING""", (Jsonb({"category": category}), workspace, run_id, attempt),
         )
+        queue_alert_deliveries(tx, workspace, run_id, "scan_failed")
 
 
 def record_monitor(tx, workspace, run_id, monitor_id, payload):
@@ -128,6 +134,21 @@ def record_monitor(tx, workspace, run_id, monitor_id, payload):
     for kind, detail in alerts:
         tx.execute("INSERT INTO alerts(workspace_id,run_id,kind,detail) VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING",
                    (workspace, run_id, kind, Jsonb(detail)))
+        queue_alert_deliveries(tx, workspace, run_id, kind)
+
+
+def queue_alert_deliveries(tx, workspace, run_id, kind):
+    tx.execute(
+        """INSERT INTO alert_deliveries(id,workspace_id,run_id,kind,user_id)
+           SELECT gen_random_uuid(),a.workspace_id,a.run_id,a.kind,p.user_id
+           FROM alerts a
+           JOIN notification_preferences p
+             ON p.workspace_id=a.workspace_id AND p.email_alerts
+           JOIN memberships m ON m.workspace_id=p.workspace_id AND m.user_id=p.user_id
+           WHERE a.workspace_id=%s AND a.run_id=%s AND a.kind=%s
+           ON CONFLICT(workspace_id,run_id,kind,user_id) DO NOTHING""",
+        (workspace, run_id, kind),
+    )
 
 
 @queue.task(name="ledger.recover")
@@ -191,6 +212,7 @@ def recover_workspace(workspace):
                         "next_run_at": retry_at.isoformat(),
                     })),
                 )
+                queue_alert_deliveries(tx, workspace, run_id, "plan_limit")
                 continue
             tx.execute(
                 """INSERT INTO runs(workspace_id,id,monitor_id,kind,status,config)
@@ -232,3 +254,107 @@ def sync_meter(workspace, run_id):
             return
         store_meter_event(tx, workspace, run_id)
         tx.execute("UPDATE meter_outbox SET status='sent' WHERE workspace_id=%s AND run_id=%s", (workspace, run_id))
+
+
+@queue.task(name="ledger.deliver_alerts")
+def deliver_alert_notifications():
+    """Send opted-in workspace alerts with a tenant-scoped, retryable outbox."""
+    api_key = os.environ.get("RESEND_API_KEY")
+    sender = os.environ.get("EMAIL_FROM")
+    if not api_key or not sender:
+        return {"sent": 0, "disabled": True}
+
+    with transaction() as tx:
+        workspaces = tx.execute("SELECT id FROM workspaces ORDER BY id").fetchall()
+    sent = failed = pending = cancelled = 0
+    for item in workspaces:
+        workspace = item["id"]
+        try:
+            with transaction(workspace) as tx:
+                rows = tx.execute(
+                    """WITH due AS (
+                         SELECT d.id,d.kind,u.email,w.name,a.created_at
+                         FROM alert_deliveries d
+                         JOIN users u ON u.id=d.user_id
+                         JOIN alerts a ON a.workspace_id=d.workspace_id AND a.run_id=d.run_id AND a.kind=d.kind
+                         JOIN workspaces w ON w.id=d.workspace_id
+                         JOIN notification_preferences p
+                           ON p.workspace_id=d.workspace_id AND p.user_id=d.user_id AND p.email_alerts
+                         WHERE d.workspace_id=%s
+                           AND ((d.status='pending' AND d.next_attempt_at<=now())
+                             OR (d.status='sending' AND d.claimed_at<now()-interval '5 minutes'))
+                         ORDER BY d.created_at FOR UPDATE OF d SKIP LOCKED LIMIT 20
+                       )
+                       UPDATE alert_deliveries d
+                       SET status='sending',attempt_count=d.attempt_count+1,claimed_at=now(),last_error=NULL
+                       FROM due
+                       WHERE d.id=due.id
+                       RETURNING d.id,d.user_id,d.kind,d.attempt_count,due.email,due.name,due.created_at""",
+                    (workspace,),
+                ).fetchall()
+        except Exception as error:  # noqa: BLE001 - isolate notification failures by tenant
+            pending += 1
+            log.error("Alert delivery claim failed for workspace %s (%s)", workspace, type(error).__name__)
+            continue
+        for row in rows:
+            with transaction(workspace) as tx:
+                preference = tx.execute(
+                    "SELECT email_alerts FROM notification_preferences WHERE workspace_id=%s AND user_id=%s",
+                    (workspace, row["user_id"]),
+                ).fetchone()
+                if not preference or not preference["email_alerts"]:
+                    tx.execute(
+                        """UPDATE alert_deliveries SET status='cancelled',claimed_at=NULL,
+                                  last_error='Member disabled email alerts'
+                           WHERE workspace_id=%s AND id=%s AND status='sending'""",
+                        (workspace, row["id"]),
+                    )
+                    cancelled += 1
+                    continue
+            label = row["kind"].replace("_", " ")
+            origin = os.environ.get("APP_ORIGIN", "https://bergscope.com").rstrip("/")
+            text = (
+                f"Bergscope detected a workspace alert: {label}.\n\n"
+                f"Workspace: {row['name']}\n"
+                f"Observed: {row['created_at'].astimezone(UTC).isoformat()}\n\n"
+                f"Open your workspace to review the evidence: {origin}/workspace\n\n"
+                "This message contains no object paths or source metadata. You can change alert email settings in your workspace."
+            )
+            try:
+                response = httpx.post(
+                    "https://api.resend.com/emails",
+                    headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json",
+                             "Idempotency-Key": "bergscope-alert-" + str(row["id"])},
+                    json={"from": sender, "to": [row["email"]], "subject": f"Bergscope alert: {label}", "text": text},
+                    timeout=10,
+                )
+                response.raise_for_status()
+            except httpx.HTTPError as error:
+                status_code = error.response.status_code if error.response is not None else None
+                retryable = status_code is None or status_code == 429 or status_code >= 500
+                attempt = row["attempt_count"]
+                terminal = not retryable or attempt >= 8
+                delay = min(3600, 15 * (2 ** min(attempt - 1, 8)))
+                with transaction(workspace) as tx:
+                    tx.execute(
+                        """UPDATE alert_deliveries
+                           SET status=%s,next_attempt_at=%s,claimed_at=NULL,last_error=%s
+                           WHERE workspace_id=%s AND id=%s AND status='sending'""",
+                        ("failed" if terminal else "pending",
+                         datetime.now(UTC) + timedelta(seconds=delay),
+                         f"Email provider returned HTTP {status_code}" if status_code else "Email provider unavailable",
+                         workspace, row["id"]),
+                    )
+                if terminal:
+                    failed += 1
+                else:
+                    pending += 1
+                continue
+            with transaction(workspace) as tx:
+                tx.execute(
+                    """UPDATE alert_deliveries SET status='sent',sent_at=now(),claimed_at=NULL
+                       WHERE workspace_id=%s AND id=%s AND status='sending'""",
+                    (workspace, row["id"]),
+                )
+            sent += 1
+    return {"sent": sent, "failed": failed, "pending": pending, "cancelled": cancelled, "disabled": False}
