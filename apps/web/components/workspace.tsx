@@ -19,6 +19,10 @@ type ReviewBundle = { case: { id: string; status: "pending" | "approved" | "reje
   events: ReviewEvent[]; can_assign: boolean; can_decide: boolean };
 type Notice = { run_id: string; kind: string; detail: Record<string, unknown>; created_at: string;
   acknowledged_at: string | null; acknowledged_by: string | null; acknowledged_by_email: string | null };
+type AlertIncident = { id: string; monitor_id: string; kind: string; status: "open" | "acknowledged" | "resolved";
+  first_seen_at: string; last_seen_at: string; resolved_at: string | null; occurrence_count: number;
+  latest_run_id: string; acknowledged_at: string | null; acknowledged_by_email: string | null;
+  detail: Record<string, unknown> | null };
 type NotificationPreference = { email_alerts: boolean; email_configured: boolean };
 type AlertDelivery = { id: string; kind: string; status: "pending" | "sending" | "sent" | "failed" | "cancelled";
   attempt_count: number; next_attempt_at: string; sent_at: string | null; last_error: string | null; created_at: string };
@@ -176,6 +180,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
   const [monitors, setMonitors] = useState<Monitor[]>([]);
   const [monitorHistory, setMonitorHistory] = useState<{ id: string; rows: MonitorSnapshot[] } | null>(null);
   const [alerts, setAlerts] = useState<Notice[]>([]);
+  const [incidents, setIncidents] = useState<AlertIncident[]>([]);
   const [notificationPreference, setNotificationPreference] = useState<NotificationPreference>();
   const [alertDeliveries, setAlertDeliveries] = useState<AlertDelivery[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
@@ -199,11 +204,11 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
   const [activityRange, setActivityRange] = useState<7 | 30 | 90>(7);
 
   const refresh = useCallback(async () => {
-    const [nextRuns, nextRunActivity, nextMonitors, nextAlerts, nextTeam, nextNotificationPreference] = await Promise.all([
+    const [nextRuns, nextRunActivity, nextMonitors, nextAlerts, nextIncidents, nextTeam, nextNotificationPreference] = await Promise.all([
       api<Run[]>(root + "scans"), api<RunActivity[]>(root + "scans/activity?days=90"), api<Monitor[]>(root + "monitors"), api<Notice[]>(root + "alerts"),
-      api<TeamMember[]>(root + "members"), api<NotificationPreference>(root + "notification-preferences"),
+      api<AlertIncident[]>(root + "alert-incidents"), api<TeamMember[]>(root + "members"), api<NotificationPreference>(root + "notification-preferences"),
     ]);
-    setRuns(nextRuns); setRunActivity(nextRunActivity); setMonitors(nextMonitors); setAlerts(nextAlerts); setTeam(nextTeam);
+    setRuns(nextRuns); setRunActivity(nextRunActivity); setMonitors(nextMonitors); setAlerts(nextAlerts); setIncidents(nextIncidents); setTeam(nextTeam);
     setNotificationPreference(nextNotificationPreference);
     if (admin) {
       const [nextKeys, nextAnalytics, nextAlertDeliveries] = await Promise.all([
@@ -389,7 +394,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
   const liveScanActive = Boolean(selected && (status === "running" || status === "queued")) || activeRuns > 0;
   const failedRuns = runs.filter(run => run.status === "failed").length;
   const runTotal = completedRuns + activeRuns + failedRuns;
-  const openAlerts = alerts.filter(alert => !alert.acknowledged_at).length;
+  const openAlerts = incidents.filter(incident => incident.status === "open" || incident.status === "acknowledged").length;
   const activeMonitors = monitors.filter(monitor => monitor.enabled && monitor.scope_state === "allowed").length;
   const runMix = runTotal
     ? `conic-gradient(var(--ops-good) 0 ${completedRuns / runTotal * 100}%, var(--ops-cyan) ${completedRuns / runTotal * 100}% ${(completedRuns + activeRuns) / runTotal * 100}%, var(--ops-rose) ${(completedRuns + activeRuns) / runTotal * 100}% 100%)`
@@ -607,17 +612,26 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
           </section>}
            {monitors.some(monitor => monitor.scope_state !== "allowed") && <p className="inline-note">The Design Partner plan covers one agreed S3 bucket prefix. A monitor waits until that scope is confirmed and will not run outside it. <Link href="/contact">Contact Bergscope to review the scope</Link>.</p>}
         </div>
-        <div className="surface"><h2>Alerts</h2>{alerts.length ? alerts.map(alert =>
-          <article className="run-row alert-record" key={alert.run_id + alert.kind}>
-            <button className="alert-open" onClick={() => { setTab("runs"); selectRun(alert.run_id); }}>
-              <strong>{alert.kind.replaceAll("_", " ")}</strong><small>{new Date(alert.created_at).toLocaleString()} · {alert.acknowledged_at ? `Acknowledged by ${alert.acknowledged_by_email || "a former member"} · ${new Date(alert.acknowledged_at).toLocaleString()}` : "Open"}</small>
-              <ArrowRight size={15}/>
-            </button>
-            {admin && !alert.acknowledged_at && <button className="button outline-button compact" onClick={() => void perform(async () => {
-              await api(root + "alerts/" + alert.run_id + "/" + alert.kind + "/acknowledge", jsonPost({}));
+        <div className="surface incident-surface"><div className="incident-heading"><div><h2>Monitor incidents</h2><p>Repeated findings are grouped by monitor and type. Each occurrence remains linked to its source run.</p></div><span className="incident-total">{openAlerts} active</span></div>
+          {incidents.length ? incidents.map(incident => <article className={`run-row incident-record incident-${incident.status}`} key={incident.id}>
+            <div className="incident-copy"><span className="incident-status">{incident.status.replaceAll("_", " ")}</span>
+              <strong>{incident.kind.replaceAll("_", " ")}</strong>
+              <small>Seen {incident.occurrence_count} {incident.occurrence_count === 1 ? "time" : "times"} · First {new Date(incident.first_seen_at).toLocaleString()} · Last {new Date(incident.last_seen_at).toLocaleString()}</small>
+              {incident.status === "acknowledged" && <small>Acknowledged by {incident.acknowledged_by_email || "a former member"} · {incident.acknowledged_at ? new Date(incident.acknowledged_at).toLocaleString() : ""}</small>}
+              {incident.resolved_at && <small>Resolved {new Date(incident.resolved_at).toLocaleString()}</small>}
+            </div>
+            <button className="alert-open" onClick={() => { setTab("runs"); selectRun(incident.latest_run_id); }} aria-label={`Open latest ${incident.kind.replaceAll("_", " ")} run`}><ArrowRight size={15}/></button>
+            {admin && incident.status === "open" && <button className="button outline-button compact" onClick={() => void perform(async () => {
+              await api(root + "alert-incidents/" + incident.id + "/acknowledge", jsonPost({}));
               await refresh();
             })}>Acknowledge</button>}
-          </article>) : <p>No alerts yet.</p>}</div>
+          </article>) : <p>No monitor incidents yet. New recurring findings will be grouped here without hiding their run history.</p>}
+          {alerts.length > 0 && <details className="incident-history"><summary>Per-run alert history ({alerts.length})</summary>
+            {alerts.map(alert => <button className="alert-history-item" key={alert.run_id + alert.kind} onClick={() => { setTab("runs"); selectRun(alert.run_id); }}>
+              <span>{alert.kind.replaceAll("_", " ")}</span><small>{new Date(alert.created_at).toLocaleString()}</small><ArrowRight size={14}/>
+            </button>)}
+          </details>}
+        </div>
       </div>
     </>}
     {tab === "settings" && <div className="workspace-grid">

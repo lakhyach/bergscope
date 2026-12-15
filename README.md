@@ -14,6 +14,7 @@
 - Checks bounded deletion targets against the supplied baseline, reachable snapshots, and observed object versions.
 - Produces canonical JSON reports and reviewable HTML/PDF workpapers with a SHA-256 fingerprint and Ed25519 signature.
 - Supports offline bundle analysis through the Inspector CLI and recurring, scoped observations through workspace monitors.
+- Groups recurring monitor findings into durable incidents with occurrence history, run-level traceability, acknowledgement, and resolution only after a complete successful observation clears the condition.
 
 The public sandbox uses synthetic metadata and object versions. It requires no account or cloud credentials.
 

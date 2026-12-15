@@ -8,7 +8,7 @@ from iceberg_ledger import api as api_module
 def test_alert_acknowledgement_is_admin_session_only_and_audited(monkeypatch):
     workspace, run_id, actor = uuid4(), uuid4(), uuid4()
     acknowledged_at = "2026-12-14T12:00:00Z"
-    executed = {}
+    executed = {"queries": []}
 
     class Result:
         def fetchone(self):
@@ -16,6 +16,7 @@ def test_alert_acknowledgement_is_admin_session_only_and_audited(monkeypatch):
 
     class Transaction:
         def execute(self, query, params):
+            executed["queries"].append((query, params))
             executed.update(query=query, params=params)
             return Result()
 
@@ -42,7 +43,8 @@ def test_alert_acknowledgement_is_admin_session_only_and_audited(monkeypatch):
     assert executed["required"] == "admin"
     assert executed["allow_key"] is False
     assert executed["params"] == (actor, workspace, run_id, "plan_limit")
-    assert "acknowledged_at IS NULL" in executed["query"]
+    assert "acknowledged_at IS NULL" in executed["queries"][0][0]
+    assert "UPDATE alert_incidents" in executed["queries"][1][0]
 
 
 def test_alert_acknowledgement_rejects_unknown_kinds(monkeypatch):

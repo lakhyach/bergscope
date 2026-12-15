@@ -1214,6 +1214,50 @@ def alerts(workspace: UUID, request: Request):
                           (workspace,)).fetchall()
 
 
+@api.get("/workspaces/{workspace}/alert-incidents")
+def alert_incidents(workspace: UUID, request: Request):
+    workspace_access(request, workspace, api_scope="alerts:read")
+    with transaction(workspace) as tx:
+        return tx.execute(
+            """SELECT i.id,i.monitor_id,i.kind,i.status,i.first_seen_at,i.last_seen_at,i.resolved_at,
+                      i.occurrence_count,i.latest_run_id,i.acknowledged_at,
+                      actor.email AS acknowledged_by_email,a.detail
+               FROM alert_incidents i
+               LEFT JOIN users actor ON actor.id=i.acknowledged_by
+               LEFT JOIN alerts a ON a.workspace_id=i.workspace_id AND a.run_id=i.latest_run_id AND a.kind=i.kind
+               WHERE i.workspace_id=%s
+               ORDER BY CASE WHEN i.status IN ('open','acknowledged') THEN 0 ELSE 1 END,
+                        i.last_seen_at DESC LIMIT 100""",
+            (workspace,),
+        ).fetchall()
+
+
+@api.post("/workspaces/{workspace}/alert-incidents/{identity}/acknowledge")
+def acknowledge_alert_incident(workspace: UUID, identity: UUID, request: Request):
+    check_origin(request)
+    workspace_access(request, workspace, "admin", allow_key=False)
+    actor = user_for(request)
+    with transaction(workspace) as tx:
+        row = tx.execute(
+            """UPDATE alert_incidents SET status='acknowledged',acknowledged_at=now(),acknowledged_by=%s
+               WHERE workspace_id=%s AND id=%s AND status='open'
+               RETURNING acknowledged_at,acknowledged_by""",
+            (actor["id"], workspace, identity),
+        ).fetchone()
+        if row:
+            return {"acknowledged": True, **row}
+        existing = tx.execute(
+            """SELECT status,acknowledged_at,acknowledged_by FROM alert_incidents
+               WHERE workspace_id=%s AND id=%s""",
+            (workspace, identity),
+        ).fetchone()
+        if not existing:
+            raise HTTPException(404, "Alert incident not found")
+        if existing["status"] == "resolved":
+            raise HTTPException(409, "Resolved incidents cannot be acknowledged")
+        return {"acknowledged": True, **existing}
+
+
 @api.post("/workspaces/{workspace}/alerts/{run_id}/{kind}/acknowledge")
 def acknowledge_alert(workspace: UUID, run_id: UUID, kind: str, request: Request):
     check_origin(request)
@@ -1230,6 +1274,15 @@ def acknowledge_alert(workspace: UUID, run_id: UUID, kind: str, request: Request
             (actor["id"], workspace, run_id, kind),
         ).fetchone()
         if row:
+            tx.execute(
+                """UPDATE alert_incidents i SET status='acknowledged',acknowledged_at=COALESCE(i.acknowledged_at,now()),
+                          acknowledged_by=COALESCE(i.acknowledged_by,%s)
+                   WHERE i.workspace_id=%s AND EXISTS (
+                     SELECT 1 FROM alert_incident_events e
+                     WHERE e.workspace_id=i.workspace_id AND e.incident_id=i.id AND e.run_id=%s AND e.kind=%s
+                   ) AND i.status='open'""",
+                (actor["id"], workspace, run_id, kind),
+            )
             return {"acknowledged": True, **row}
         existing = tx.execute(
             """SELECT acknowledged_at,acknowledged_by FROM alerts

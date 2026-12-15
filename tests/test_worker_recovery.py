@@ -19,6 +19,9 @@ def test_recover_records_plan_limited_monitor_without_queueing(monkeypatch):
         def fetchall(self):
             return self.rows
 
+        def fetchone(self):
+            return self.rows[0] if self.rows else None
+
     class Transaction:
         def execute(self, query, params=()):
             executed.append((query, params))

@@ -1,62 +1,58 @@
 # Bergscope public-content audit
 
-**Reviewed:** 2026-12-15
-**Scope:** Public web routes and the workspace/API statements represented in the website source. This is a content and consistency review, not legal advice or a full authenticated customer acceptance test.
+**Reviewed:** 15 December 2026
+**Live target:** [bergscope.com](https://bergscope.com)
+**Scope:** every human-facing route in the live XML sitemap, plus the workspace entry pages, robots/sitemap endpoints, and public service health/provider-discovery responses. This is a product-content and exposure check, not legal advice or a live customer acceptance test.
 
-## Changes made in this review
+## Live sweep
 
-- Fixed the documentation sidebar's broken Evidence model anchor and grouped its workflow topics more clearly.
-- Added the API upload size, expanded-bundle size, table ceiling, response behavior, and key-permission details after comparing the documentation with the API implementation.
-- Clarified the documentation's most-recent-key-use wording and removed the inaccurate statement that the key list has no per-key usage information.
-- Reframed storage “recovery” copy as candidate identification and cost estimation. Bergscope reports evidence; it does not perform object recovery or deletion.
-- Kept the architecture panel's visual treatment while changing its 3.0 roadmap text to distinguish future continuous operations from the evidence analysis that exists today.
-- Aligned the product-page hero badge with the documentation's current 2.0 label; the CLI and web package version `0.1.0` is a separate release identifier.
-- Added an explicit sign-in/signup notice when GitHub OAuth is disabled so visitors understand why email/password is the available method.
+- All **24 sitemap URLs** returned HTTP 200. The sitemap includes the home, about, product, pricing, contact, blog index and three articles, events, docs, calculator, verifier, trust, two technical guides, four policy pages plus grievance, and three synthetic reports.
+- `/workspace`, `/workspace/signup`, `/robots.txt`, and `/sitemap.xml` also returned HTTP 200 on the locally built production app. `/workspace/` remains disallowed to crawlers as intended; it is a sign-in/account-entry route, not a public marketing page.
+- Live `/api/health` returned `{"status":"ready"}` and `/api/auth/providers` returned `{"github":true}`. These are service/configuration signals, not proof of a full OAuth login, real source scan, or paid entitlement transition.
+- A rendered-HTML scan across the 24 live sitemap pages found none of the checked private operator identity/contact strings, common production secret variable names, `localhost:3000`, `TODO`, `FIXME`, or the phrase “internal only.” This does not replace source-secret scanning or authenticated authorization tests.
+- Public robots rules allow content pages and disallow `/api/` and `/workspace/`. The sitemap itself lists 24 canonical content routes; generated OG-image routes and private account pages are not indexed as content pages.
 
-## Page-by-page review
+## Route-by-route review
 
-| Route | Review |
+| Route(s) | Content and claim check |
 | --- | --- |
-| `/` and `/product` | Core positioning is understandable and consistent with Apache Iceberg storage evidence. Hero copy now makes clear that Bergscope estimates recovery candidates rather than recovering bytes. The product page intentionally reuses the home composition with product-specific metadata. |
-| `/docs` | Expanded navigation and API reference. The single current documentation version is shown because there is no published archive of older Bergscope docs; the selector must not imply unsupported historical versions. |
-| `/blog` and `/blog/[slug]` | Editorial material is technical and bounded. Claims about Iceberg and object-store behavior should continue to link to primary references and avoid implying Bergscope is an auditor or cleanup executor. |
-| `/guides/iceberg-orphan-files`, `/guides/iceberg-snapshot-retention` | The guidance distinguishes snapshot expiration, object versions, observed scope, and human review. It does not recommend deletion based only on an orphan candidate. |
-| `/events` | Copy clearly says sessions are by request and that no public dates are scheduled. This avoids presenting proposed sessions as confirmed events. |
-| `/calculator` | The estimate is a planning aid, not an invoice or a guaranteed recovery amount. Keep the assumptions and excluded cost components visible next to the result. |
-| `/reports/[scenario]`, `/verify` | Sample reports are synthetic; signature verification supports integrity and issuer-key checks, not completeness of source inventory or an independent timestamp unless an external TSA token is supplied. |
-| `/trust`, `/about` | Trust copy describes the read-only acquisition boundary and the limits of a capture. Avoid expanding “read-only” into a claim that every third-party credential is technically incapable of writes unless the configured IAM policy is enforced and reviewed. |
-| `/contact` | Contact form asks for enough context without inviting secrets or customer data; the support channel is email. |
-| `/privacy`, `/cookies`, `/terms`, `/refund-policy`, `/grievance` | Source pages are linked in the footer and Dodo checkout policy fields, and describe analytics consent, recurring billing, cancellation, grievance handling, and evidence limits. Source copy uses the Bergscope support email and omits the operator’s personal name, street address, and phone number at the operator’s request. The public site still serves the previous build and needs a deployment for these edits to take effect. This is a technical content check, not legal advice. |
-| `/workspace`, `/workspace/signup` | Account and plan flows describe workspace creation and checkout. Their full success paths create customer/account/payment state and were not replayed against production in this content review. |
+| `/`, `/product` | Both describe bounded observation and evidence. The homepage makes the synthetic sandbox clear; the product hero avoids claiming that Bergscope deletes data. The architecture panel calls available 2.0 operations shipped and separates future exploration. |
+| `/about`, `/contact`, `/events` | About explains the product boundary; contact asks for useful context without credentials/customer data; events do not imply scheduled events that are not on the calendar. |
+| `/pricing` | Three packages show the same run/table/monitor caps enforced in backend code: Design Partner 10/25/2, Platform 30/100/10, Enterprise 150/500/50. Pricing copy says Design Partner scope is one agreed S3 prefix. No SLA is advertised. |
+| `/docs` | Current product docs say 2.0; this is the customer-facing version, distinct from Python/npm package version `0.1.0`. Current source documents scoped capture, API permissions, plan limits, failure behavior, report limits, and monitor workflows. This branch adds grouped-incident behavior and its API endpoints; that addition is not live until the branch is deployed. |
+| `/blog`, `/blog/[slug]`, `/guides/iceberg-orphan-files`, `/guides/iceberg-snapshot-retention` | Technical material explains reachability, snapshot retention, object versions, and cleanup cautions. Recommendations remain human-reviewed; no page recommends deleting solely from an orphan classification. |
+| `/calculator` | Results are illustrative estimates, not invoices or guaranteed savings; assumptions and excluded costs must stay beside the result. |
+| `/reports/[scenario]`, `/verify` | Reports are synthetic public examples. A signature/fingerprint supports integrity checks; it does not prove source inventory completeness, deletion by an independent party, or an external timestamp without a trusted timestamp token. |
+| `/trust` | Describes read-only acquisition and evidence limits. It does not claim that every customer-provided IAM policy is correct or technically write-protected unless verified. |
+| `/privacy`, `/cookies`, `/terms`, `/refund-policy`, `/grievance` | These pages state the software-service, privacy/analytics, billing/refund, and grievance channels. The operator’s real name, locality, and phone do not appear in the checked public HTML. Public legal disclosures still warrant review by India-qualified counsel for this merchant-of-record/service arrangement. |
+| `/workspace`, `/workspace/signup` | Account entry and signup pages are not in the public sitemap. They present authentication/workspace setup and plan selection. No signup, OAuth authorization, or charge was created during this sweep. |
 
-## Fresh consistency findings
+## Version and roadmap consistency
 
-- **Product version labels:** the documentation selector says `2.0 (current)`, the product hero previously said `Bergscope Inspector 1.0`, and the architecture roadmap marks the next operational themes as planned for `3.0`. Source now says `Bergscope Inspector 2.0`; the public site still serves the previous build, so deployment is required for the change to appear live. The planned 3.0 roadmap remains future-facing. The Python CLI and web package metadata still report technical package version `0.1.0`, which is not the public product label.
-- **GitHub authentication:** before the Hostinger environment update, the production `GET /api/auth/providers` endpoint returned `github: false`, so the UI hid the provider button. The existing GitHub OAuth client ID and secret were added to the Hostinger Compose environment and redeployed without rotation. After deployment, `/api/auth/providers` returned `github: true`, `/api/auth/github` redirected to GitHub with the expected callback, and the live workspace showed “Continue with GitHub.” No GitHub authorization or account creation was completed during verification.
-- **Source versus production:** commit `ee3f21f` contains newer monitor history, governed review, alert acknowledgement, API-key scope/usage, worker recovery, updated docs, and privacy corrections. Public HTTP checks on 15 December still found the previous personal-detail text and did not find the `2.0` badge. Hostinger showed the existing four containers running, but this Git push did not redeploy their images. Do not describe these changes as live until a source-backed image build is deployed and checked.
+- Public product version is **Inspector 2.0** and docs say **2.0 current**. Package versions such as `0.1.0` are software artifact identifiers, not the public product version.
+- Public roadmap language says scope and timing are uncommitted. It now states that comparable monitor history, read-only preflight, governed review, and signed review packets exist in 2.0. This branch adds grouped recurring incidents to that shipped-work summary.
+- 3.0 remains a roadmap label for future validated work such as broader connector coverage, lifecycle context, cross-scope analysis, and expanded review controls. The public site must not describe those as available until implemented and verified.
+- “Recovery” means identifying and estimating review candidates. Bergscope does not restore or delete customer objects.
 
-## Product-claim consistency
+## Motion and responsive pass
 
-- **Evidence, not deletion execution:** Bergscope analyzes submitted or captured metadata and object listings, classifies evidence, and exports reports. It does not delete objects or restore them.
-- **API keys:** keys are workspace-bound, stored as digests, and have a 1–365 day expiry for newly created keys (90 days by default). They can upload an offline bundle and read workspace data. They cannot create keys, administer the workspace, configure monitors, or start live cloud scans. There are no custom key scopes yet.
-- **Plan limits:** published caps are 10/30/150 monthly evidence runs, 25/100/500 tables per capture, and 2/10/50 scheduled monitors for Design Partner/Platform/Enterprise. Backend caps correspond to those numbers. Design Partner workspaces bind on the first accepted scan or monitor to one bucket/prefix and reject a different one while the subscription is active. Production database readback on 14 December 2026 confirms migration `007_design_partner_scope.sql` is applied. The entitlement limits and scope rules have local test coverage. The owner confirms Dodo live payments work and the webhook secret has been added; this review did not create a test purchase or simulate provider webhooks.
-- **3.0 roadmap:** continuous drift history, governed review, and expanded audit exports are described as future themes. Scope and timing remain uncommitted.
-- **Analytics:** analytics is optional and consent-gated. A real conversion event requires a real user action; do not manufacture a purchase or lead event to populate reports.
-- **Search/indexing:** `llms.txt`, sitemap, canonical metadata, and search-console registrations improve discovery signals but do not guarantee indexing, AI answers, impressions, or customer acquisition.
+- Interactive transitions use a shared easing curve and mostly 180–240 ms timing; hover lift and image zoom are kept small. The more prominent button sheen was shortened and softened.
+- A final site-wide `prefers-reduced-motion` rule now applies after all component-specific CSS so later declarations cannot accidentally re-enable long motion for visitors who request reduced motion.
+- Local production build checks at 390 px width showed no horizontal overflow on `/` or `/docs`; reduced-motion emulation reduced animation and transition durations to `0.01 ms` and changed smooth scrolling to `auto`.
+- The isolated Playwright session reported no console errors on the inspected local home/docs pages. The historical 401 from another open tab was not part of those local pages.
 
-## Open launch items
+## Changes in this branch
 
-1. **Legal review:** the operator asked that personal name, postal address, and phone be removed from public pages, footer, and organization structured data. They are no longer present in the web app route source. Whether a business address or other operator disclosures are required for this service and merchant-of-record arrangement should be confirmed with India-qualified counsel before relying on the current minimal public contact details.
-2. **Billing proof:** the owner confirms Dodo live payments work. Dodo’s “Active products” count represents active subscribers, not a product-configuration health state. No test charge or fake subscription should be created to validate checkout.
-3. **Plan scope enforcement:** source binds an active Design Partner workspace to the first accepted scan or monitor bucket/prefix; later requests for another prefix are rejected and the scope is cleared when the subscription is no longer active. The production migration is applied. The owner later confirmed the Dodo webhook secret was added and live payments work. This audit did not create a test purchase or replay a customer checkout; retain that limit when describing payment verification.
-4. **Operational support promises:** the Enterprise plan's “support” language should name the actual channel and avoid a response-time/SLA promise unless one is staffed and tracked.
-5. **Production event evidence:** on 14 December, a fresh isolated browser session confirmed GA4 sends no tag or request before consent, and after test consent loaded `G-B4ZE9MT6D4` and received a `page_view` HTTP 204. Search Console shows a verified domain property, sitemap success (24 discovered), and homepage indexed. Bing live URL inspection says the homepage can be indexed; stored index still says discovered but not crawled. Crawl and ranking remain external behaviors.
-6. **Production integration configuration:** a Hostinger environment readback on 14 December reported missing `DODO_WEBHOOK_SECRET`, `RESEND_API_KEY`, and `EMAIL_FROM`; the owner subsequently confirmed the Dodo webhook secret was added. Those earlier Dodo and email observations are historical and were not revalidated in this review. GitHub OAuth was enabled in the Hostinger Compose runtime as described above. No live checkout, contact message, or OAuth account was created during this check.
+- Added durable grouped monitor incidents keyed by workspace, monitor, and alert type, with occurrence count, first/last-seen, latest run, acknowledgement, and resolution state.
+- Repeated alerts retain per-run records but stop sending duplicate opt-in email while the incident remains active. Only a complete successful observation can resolve absent conditions; failed or coverage-incomplete runs leave them open. A later recurrence opens a new incident.
+- Added workspace API read/acknowledgement routes and an incident view with latest-run navigation and per-run alert history.
+- Updated public documentation, README, home architecture, and roadmap summary to describe the feature accurately.
+- Unit/API tests, lint, typecheck, and Next production build pass locally. The added database migration has not yet been exercised against PostgreSQL in this environment because the local Docker database is not running; production migration/deployment verification is still required before calling the new feature live.
 
-## Evidence checked
+## Remaining customer-proof gaps
 
-- Source text and route metadata in `apps/web/app`.
-- Workspace key and scan authorization in `services/iceberg_ledger/access.py` and `services/iceberg_ledger/api.py`.
-- Upload limits and bundle validation in `services/iceberg_ledger/bundle.py`.
-- Plan caps in `services/iceberg_ledger/billing.py` and monitor creation in `services/iceberg_ledger/api.py`.
-- User-confirmed Dodo interpretation and previously recorded production indexing/analytics checks in `GEO-AUDIT-REPORT.md`.
+1. Complete a customer-approved pilot against a low-sensitivity Iceberg scope and confirm capture coverage, cost assumptions, run limits, incident handoff, and report interpretation with the user.
+2. The owner confirms Dodo live checkout works, but this review did not buy a plan or replay a provider-signed production webhook. Do not create a live charge merely to produce evidence.
+3. A public health response and GitHub provider flag do not prove a complete login callback, scheduled scan, alert email delivery, or paid plan transition.
+4. Compare a real customer’s measured candidate storage and review labor against the selected subscription price before making an ROI claim. The public synthetic sample is not customer ROI.
+5. Collect candid product feedback after the user completes a useful workflow. Do not fabricate ratings, reviews, customer names, savings, or social proof.
