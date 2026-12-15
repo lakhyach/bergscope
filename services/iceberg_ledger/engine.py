@@ -52,6 +52,27 @@ def analyze(bundle, options: AnalysisOptions):
         if not version.marker:
             inventory[f"s3://{scope.bucket}/{version.key}"].append(version)
 
+    # Attribute current objects once. Historical versions need their own bucket
+    # because the current path's lineage cannot identify their contents.
+    mix = {"data": 0, "manifests": 0, "metadata": 0, "other": 0}
+    counts = {"data": 0, "manifests": 0, "metadata": 0}
+    snapshots = set()
+    for uri, edges in graph.links.items():
+        kinds = {edge[2] for edge in edges}
+        if "data-file" in kinds:
+            category = "data"
+        elif kinds & {"manifest-list", "data-manifest", "delete-manifest"}:
+            category = "manifests"
+        elif kinds & {"table-metadata", "metadata-history-or-statistics"}:
+            category = "metadata"
+        else:
+            category = "other"
+        snapshots.update((table, snap) for table, snap, kind, _, _ in edges if "manifest" in kind)
+        if category in counts:
+            counts[category] += 1
+        mix[category] += sum(v.bytes for v in inventory.get(uri, []) if v.latest)
+    observed = sum(v.bytes for versions in inventory.values() for v in versions)
+    mix["other"] += observed - sum(mix.values())
     issues = list(graph.errors)
     if not bundle.index.ownership_complete:
         issues.append("Catalog ownership is incomplete for this prefix")
@@ -147,6 +168,12 @@ def analyze(bundle, options: AnalysisOptions):
         "options": options.model_dump(mode="json"),
         "verdict": verdict,
         "summary": {
+            "observedBytes": observed,
+            "storageMix": mix,
+            "referenceCounts": counts,
+            "snapshots": len(snapshots),
+            "tables": len({root.table for root in bundle.index.roots if not root.baseline}),
+            "coverageIssues": len(issues),
             "objects": len(inventory),
             "versions": sum(len(versions) for versions in inventory.values()),
             "reachable": len(graph.links),

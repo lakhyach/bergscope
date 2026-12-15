@@ -779,7 +779,10 @@ def get_run(workspace, identity, column="status"):
 def scans(workspace: UUID, request: Request):
     workspace_access(request, workspace, api_scope="scans:read")
     with transaction(workspace) as tx:
-        return tx.execute("""SELECT id,kind,status,error,created_at,report->'payload'->'summary' AS summary
+        return tx.execute("""SELECT id,kind,status,error,created_at,changed_at,
+                                    report->>'fingerprint' AS fingerprint,
+                                    report->'payload'->'scope' AS scope,
+                                    report->'payload'->'summary' AS summary
                              FROM runs WHERE workspace_id=%s ORDER BY created_at DESC LIMIT 100""",
                           (workspace,)).fetchall()
 

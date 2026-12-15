@@ -1,15 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Dashboard, type DashboardRun, type PageId } from "./dashboard";
 import Link from "next/link";
-import { Activity, ArrowRight, BookOpenCheck, Check, CircleAlert, Cloud, Database, Download, FileCheck2, Github, HardDrive, KeyRound, Layers3, LogOut, RefreshCw, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { ArrowRight, Cloud, Download, Github, LogOut, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { api, jsonPost, Report } from "@/lib/report";
 import { trackAnalyticsEvent } from "@/lib/analytics";
 import { ReportView } from "./sandbox";
 
 type Membership = { id: string; name: string; role: "owner" | "admin" | "member" };
 type Person = { email: string; workspaces: Membership[] };
-type Run = { id: string; status: string; kind: string; created_at: string; error?: string };
+type Run = DashboardRun & { id: string; status: string; kind: string; created_at: string; error?: string };
 type RunResult = { status: string; report: Report | null; error?: string };
 type ReviewEvent = { id: string; event_type: string; note: string; report_fingerprint: string;
   created_at: string; actor_email: string | null; assigned_to_email: string | null };
@@ -144,7 +145,7 @@ function Account({ user, reload, initialPlan, billingReturn }: { user: Person; r
   const [workspace, setWorkspace] = useState(user.workspaces[0]?.id ?? "");
   const [inviteError, setInviteError] = useState("");
   const current = user.workspaces.find(item => item.id === workspace) ?? user.workspaces[0];
-  return <div className="workspace-account">
+  const account = <div className="workspace-account">
     <div className="workspace-top">
       <div><p className="eyebrow">PRIVATE WORKSPACE</p><h1>{current?.name ?? "Workspace"}</h1></div>
       <div className="workspace-switch">
@@ -167,11 +168,10 @@ function Account({ user, reload, initialPlan, billingReturn }: { user: Person; r
         {inviteError && <p role="alert" className="errors">{inviteError}</p>}
       </form>
     </details>
-    {current && <WorkspaceDetail key={current.id} current={current} initialPlan={initialPlan} billingReturn={billingReturn}/>}
   </div>;
+  return current ? <WorkspaceDetail key={current.id} current={current} initialPlan={initialPlan} billingReturn={billingReturn} account={account}/> : account;
 }
-
-function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Membership; initialPlan?: PlanId; billingReturn?: BillingReturn }) {
+function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { account: React.ReactNode; current: Membership; initialPlan?: PlanId; billingReturn?: BillingReturn }) {
   const root = "workspaces/" + current.id + "/";
   const admin = current.role !== "member";
   const owner = current.role === "owner";
@@ -200,8 +200,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
   const [preflight, setPreflight] = useState<PreflightResult | null>(null);
   const [createdKey, setCreatedKey] = useState("");
   const [invitation, setInvitation] = useState("");
-  const [tab, setTab] = useState<"runs" | "monitor" | "settings">(initialPlan ? "settings" : "runs");
-  const [activityRange, setActivityRange] = useState<7 | 30 | 90>(7);
+  const [tab, setTab] = useState<PageId>(owner && (initialPlan || billingReturn) ? "billing" : "overview");
 
   const refresh = useCallback(async () => {
     const [nextRuns, nextRunActivity, nextMonitors, nextAlerts, nextIncidents, nextTeam, nextNotificationPreference] = await Promise.all([
@@ -361,140 +360,28 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
     });
   }
 
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-  const bucketCount = activityRange === 7 ? 7 : activityRange === 30 ? 10 : 13;
-  const activityByDay = new Map(runActivity.map(item => [item.day.slice(0, 10), item.runs]));
-  const recentDays = Array.from({ length: bucketCount }, (_, index) => {
-    const firstOffset = activityRange - Math.ceil((index + 1) * activityRange / bucketCount);
-    const endOffset = activityRange - Math.ceil(index * activityRange / bucketCount) - 1;
-    const end = new Date(today);
-    end.setUTCDate(today.getUTCDate() - firstOffset);
-    const key = end.toISOString().slice(0, 10);
-    const count = Array.from({ length: endOffset - firstOffset + 1 }, (_, offset) => {
-      const day = new Date(today);
-      day.setUTCDate(today.getUTCDate() - firstOffset - offset);
-      return activityByDay.get(day.toISOString().slice(0, 10)) ?? 0;
-    }).reduce((total, runs) => total + runs, 0);
-    const label = activityRange === 7
-      ? new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" }).format(end)
-      : new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" }).format(end);
-    return { key, label, count };
-  });
-  const maxDailyRuns = Math.max(1, ...recentDays.map(day => day.count));
-  const chartPoints = recentDays.map((day, index) => ({
-    ...day,
-    x: 12 + index * (576 / Math.max(1, recentDays.length - 1)),
-    y: 92 - (day.count / maxDailyRuns) * 70,
-  }));
-  const activityLine = chartPoints.map(point => `${point.x},${point.y}`).join(" ");
-  const activityArea = `12,96 ${activityLine} 588,96`;
-  const completedRuns = runs.filter(run => run.status === "completed").length;
-  const activeRuns = runs.filter(run => run.status === "running" || run.status === "queued").length;
-  const liveScanActive = Boolean(selected && (status === "running" || status === "queued")) || activeRuns > 0;
-  const failedRuns = runs.filter(run => run.status === "failed").length;
-  const runTotal = completedRuns + activeRuns + failedRuns;
-  const openAlerts = incidents.filter(incident => incident.status === "open" || incident.status === "acknowledged").length;
-  const activeMonitors = monitors.filter(monitor => monitor.enabled && monitor.scope_state === "allowed").length;
-  const runMix = runTotal
-    ? `conic-gradient(var(--ops-good) 0 ${completedRuns / runTotal * 100}%, var(--ops-cyan) ${completedRuns / runTotal * 100}% ${(completedRuns + activeRuns) / runTotal * 100}%, var(--ops-rose) ${(completedRuns + activeRuns) / runTotal * 100}% 100%)`
-    : "conic-gradient(var(--ops-line) 0 100%)";
-
-  return <div className="workspace-console">
-    <section className="workspace-command" aria-labelledby="ops-heading">
-      <div className="ops-command-head">
-        <div>
-          <p className="ops-kicker"><span className="ops-signal"/> BERGSCOPE / EVIDENCE OPERATIONS</p>
-          <h2 id="ops-heading">Lakehouse control center</h2>
-          <p>See what was observed, what needs review, and when the next scoped run is due.</p>
-        </div>
-        <div className="ops-command-actions">
-          <span className="ops-refresh-state" role="status">
-            <span className={dataReady ? "ops-state-dot" : "ops-state-dot is-loading"}/>
-            {dataReady ? `Workspace data · ${lastRefreshed?.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) ?? "updated"}` : error ? "Workspace data unavailable" : "Loading workspace data"}
-          </span>
-          <div className="ops-action-cluster">
-            <button className="button outline-button compact ops-refresh-button" onClick={() => {
-              setRefreshing(true);
-              void refresh().catch((error: Error) => setError(error.message)).finally(() => setRefreshing(false));
-            }} disabled={refreshing} aria-label={refreshing ? "Refreshing workspace data" : "Refresh workspace data"}>
-              <RefreshCw size={14} className={refreshing ? "ops-refresh-icon is-refreshing" : "ops-refresh-icon"}/><span>{refreshing ? "Updating" : "Refresh"}</span>
-            </button>
-            <button className="button solid compact" onClick={() => setTab("runs")}><Upload size={15}/> New evidence run</button>
-          </div>
-        </div>
-      </div>
-      <div className="ops-metrics" aria-label="Workspace overview">
-        <article className="ops-metric"><span className="ops-metric-icon"><FileCheck2 size={17}/></span><small>Evidence runs</small><strong>{dataReady ? runs.length : "—"}</strong><span>{dataReady ? `${completedRuns} completed · ${failedRuns} failed` : "Waiting for workspace data"}</span></article>
-        <article className="ops-metric"><span className="ops-metric-icon"><Activity size={17}/></span><small>Scheduled monitors</small><strong>{dataReady ? activeMonitors : "—"}</strong><span>{dataReady ? `${monitors.length - activeMonitors} paused or outside scope` : "Waiting for workspace data"}</span></article>
-        <article className={`ops-metric ${openAlerts ? "has-attention" : ""}`}><span className="ops-metric-icon">{openAlerts ? <CircleAlert size={17}/> : <Check size={17}/>}</span><small>Needs review</small><strong>{dataReady ? openAlerts : "—"}</strong><span>{dataReady ? openAlerts ? "Unacknowledged workspace alerts" : "No open alerts in the loaded history" : "Waiting for workspace data"}</span></article>
-        <article className="ops-metric"><span className="ops-metric-icon"><Database size={17}/></span><small>Latest run</small><strong className="ops-metric-status">{dataReady ? selected && runs[0]?.id === selected ? status : runs[0]?.status ?? "No runs yet" : "—"}</strong><span>{dataReady && runs[0] ? new Date(runs[0].created_at).toLocaleString() : dataReady ? "Upload a bundle or connect a read-only scope" : "Waiting for workspace data"}</span></article>
-      </div>
-      <div className="ops-visual-grid">
-        <section className="ops-glass ops-activity" aria-labelledby="ops-activity-heading">
-          <div className="ops-panel-heading"><div><p className="ops-overline">WORKSPACE ACTIVITY</p><h3 id="ops-activity-heading">Accepted runs</h3></div><div className="ops-range-select" role="group" aria-label="Activity chart period">{([7, 30, 90] as const).map(days => <button key={days} type="button" aria-label={`Show ${days}-day run history`} aria-pressed={activityRange === days} onClick={() => setActivityRange(days)}>{days}d</button>)}</div></div>
-          {dataReady ? <>
-            <div className="ops-chart" role="img" aria-label={`Evidence runs in the last ${activityRange} days: ${recentDays.map(day => `${day.label} ${day.count}`).join(", ")}`}>
-              <svg className="ops-activity-plot" viewBox="0 0 600 112" preserveAspectRatio="none" aria-hidden="true">
-                <defs><linearGradient id="activity-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="currentColor" stopOpacity=".24"/><stop offset="1" stopColor="currentColor" stopOpacity="0"/></linearGradient></defs>
-                {[22, 57, 92].map(y => <line key={y} x1="12" x2="588" y1={y} y2={y} className="ops-plot-gridline"/>)}
-                <polygon points={activityArea} className="ops-plot-area"/>
-                <polyline points={activityLine} className="ops-plot-line"/>
-                {chartPoints.map(point => <g key={point.key} className="ops-plot-point"><circle cx={point.x} cy={point.y} r="3.5"/><title>{`${point.label}: ${point.count} ${point.count === 1 ? "run" : "runs"}`}</title></g>)}
-              </svg>
-              <div className="ops-chart-days" style={{ gridTemplateColumns: `repeat(${chartPoints.length},minmax(0,1fr))` }}>{chartPoints.map(day => <div key={day.key}><strong>{day.count || ""}</strong><small>{day.label}</small></div>)}</div>
-            </div>
-            {!recentDays.some(day => day.count) && <p className="ops-empty-note">No accepted runs in this period. Start with a sample bundle or connect a read-only scope.</p>}
-            <div className="ops-chart-foot"><span><i className="ops-legend-dot complete"/> Completed <b>{completedRuns}</b></span><span><i className="ops-legend-dot active"/> In progress <b>{activeRuns}</b></span><span><i className="ops-legend-dot failed"/> Failed <b>{failedRuns}</b></span><small>Accepted runs include evidence later deleted · status totals: latest 100 retained runs.</small></div>
-          </> : <p className="ops-empty-note">{error ? "We couldn’t check workspace activity. Use refresh to try again." : "Loading the recent run history…"}</p>}
-        </section>
-        <section className="ops-glass ops-workflow" aria-labelledby="ops-workflow-heading">
-          <div className="ops-panel-heading"><div><p className="ops-overline">OBSERVATION MODEL</p><h3 id="ops-workflow-heading">Evidence path</h3></div><span className="ops-range">READ ONLY</span></div>
-          <div className="ops-evidence-flow">
-            <div><span className="ops-flow-icon"><Database size={16}/></span><span><strong>Iceberg metadata</strong><small>Snapshots · manifests</small></span></div>
-            <i aria-hidden="true"/>
-            <div><span className="ops-flow-icon"><HardDrive size={16}/></span><span><strong>Object inventory</strong><small>Versions · delete markers</small></span></div>
-            <i aria-hidden="true"/>
-            <div><span className="ops-flow-icon"><ShieldCheck size={16}/></span><span><strong>Reviewable evidence</strong><small>Coverage · signed report</small></span></div>
-          </div>
-          <div className="ops-run-mix">
-            <div className="ops-donut" role="img" aria-label={dataReady ? `Run outcomes: ${completedRuns} completed, ${activeRuns} in progress, ${failedRuns} failed` : "Run outcomes are loading"} style={{ background: dataReady ? runMix : "conic-gradient(var(--ops-line) 0 100%)" }}>
-              <span><strong>{dataReady ? runTotal : "—"}</strong><small>runs</small></span>
-            </div>
-            <div><h4>Outcome mix</h4><p>{dataReady ? runTotal ? "Based on runs in the loaded workspace history." : "Outcome totals appear after the first run." : "Waiting for workspace data."}</p>
-              {dataReady && failedRuns > 0 && <button className="ops-review-link" onClick={() => setTab("runs")}>Review failed runs <ArrowRight size={14}/></button>}
-            </div>
-          </div>
-          <div className={`ops-current-run ${liveScanActive ? "is-running" : ""}`} aria-live="polite">
-            <span className="ops-current-indicator"/>
-            <span><strong>{liveScanActive ? "Analysis in progress" : "Scoped evidence workflow"}</strong><small>{liveScanActive ? "A queued or running scan is visible in run history." : "Results remain bounded by source coverage and permissions."}</small></span>
-            <button aria-label="Open catalog monitor" onClick={() => setTab("monitor")}><ArrowRight size={16}/></button>
-          </div>
-        </section>
-      </div>
-    </section>
-    <aside className="workspace-rail" aria-label="Workspace navigation">
-      <div className="workspace-rail-label"><Layers3 size={15}/> LAKEHOUSE CONTROL</div>
-      <div className="segmented page-tabs" aria-label="Workspace view">
-        <button aria-pressed={tab === "runs"} onClick={() => setTab("runs")}><BookOpenCheck size={16}/> Evidence runs</button>
-        <button aria-pressed={tab === "monitor"} onClick={() => setTab("monitor")}><Activity size={16}/> Catalog monitor</button>
-        <button aria-pressed={tab === "settings"} onClick={() => setTab("settings")}><KeyRound size={16}/> Team &amp; billing</button>
-      </div>
-    </aside>
-    <div className="workspace-stage">
+  const listed = tab === "reports" ? runs.filter(run => run.status === "completed") : runs;
+  const openAlerts = incidents.filter(i => i.status !== "resolved").length;
+  return <Dashboard {...{tab, current, runs, billing, runActivity, dataReady, lastRefreshed, refreshing}}
+    alert={incidents.find(i => i.status !== "resolved")?.kind}
+    monitors={monitors.filter(m => m.enabled && m.scope_state === "allowed").length}
+    go={next => {setTab(next); window.scrollTo(0,0);}}
+    refresh={() => {setRefreshing(true); void perform(refresh).finally(() => setRefreshing(false));}}
+    view={id => {if (id !== selected) selectRun(id); setTab("reports"); window.scrollTo(0,0);}}>
+    {tab === "settings" && account}
     <div aria-live="polite">{error && <p className="errors" role="alert">{error}</p>}{message && <p className="inline-note">{message}</p>}</div>
-    {tab === "runs" && <>
+    {(tab === "runs" || tab === "reports") && <>
       <div className="workspace-grid">
-        <form className="surface form-stack" onSubmit={upload}>
+        {tab === "runs" && <form className="surface form-stack" onSubmit={upload}>
           <h2>Upload an offline bundle</h2>
           <p>Capture Iceberg metadata and object-version inventory with the Inspector CLI.</p>
           <label>Metadata ZIP<input name="bundle" type="file" accept=".zip,application/zip" required/></label>
           <button className="button solid compact" disabled={status === "uploading"}><Upload size={16}/> Queue analysis</button>
           <Link href="/api/demo/polaris/bundle" download prefetch={false}>Download a sample bundle</Link>
-        </form>
+        </form>}
         <div className="surface"><h2>Run history</h2>
-          {runs.length ? <div className="dashboard-list">{runs.map(run => <div key={run.id} className="run-history-row">
-            <button className="run-row run-row-open" onClick={() => selectRun(run.id)}>
+          {listed.length ? <div className="dashboard-list">{listed.map(run => <div key={run.id} className="run-history-row">
+            <button className="run-row run-row-open" onClick={() => {if (selected !== run.id) selectRun(run.id);}}>
               <span>{run.kind} <small>{new Date(run.created_at).toLocaleString()}</small></span><strong>{run.status}</strong></button>
             {admin && run.status !== "queued" && run.status !== "running" && <button type="button" className="run-delete" aria-label={`Delete ${run.kind} run from ${new Date(run.created_at).toLocaleString()}`} onClick={() => deleteRun(run)}><Trash2 size={15}/><span>Delete</span></button>}
           </div>)}</div> :
@@ -612,6 +499,9 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
           </section>}
            {monitors.some(monitor => monitor.scope_state !== "allowed") && <p className="inline-note">The Design Partner plan covers one agreed S3 bucket prefix. A monitor waits until that scope is confirmed and will not run outside it. <Link href="/contact">Contact Bergscope to review the scope</Link>.</p>}
         </div>
+      </div></>}
+    {tab === "alerts" && <>
+      <div className="workspace-grid">
         <div className="surface incident-surface"><div className="incident-heading"><div><h2>Monitor incidents</h2><p>Repeated findings are grouped by monitor and type. Each occurrence remains linked to its source run.</p></div><span className="incident-total">{openAlerts} active</span></div>
           {incidents.length ? incidents.map(incident => <article className={`run-row incident-record incident-${incident.status}`} key={incident.id}>
             <div className="incident-copy"><span className="incident-status">{incident.status.replaceAll("_", " ")}</span>
@@ -634,7 +524,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
         </div>
       </div>
     </>}
-    {tab === "settings" && <div className="workspace-grid">
+    <div className="workspace-grid">
+    {tab === "settings" && <>
       <div className="surface"><h2>Alert notifications</h2>
         <p>Get an email when a scheduled monitor records an alert. Emails include the alert type and workspace link, never object paths or source metadata.</p>
         {notificationPreference && <label className="check"><input type="checkbox" checked={notificationPreference.email_alerts}
@@ -663,6 +554,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
           })}>Retry delivery</button>}
         </article>)}</div> : <p>No alert emails have been queued. Enable email alerts to receive future monitor notifications.</p>}
       </div>}
+    </>}
+    {tab === "team" && <>
       <div className="surface"><h2>Team</h2>{team.map(member => <div className="run-row" key={member.id}>{member.email}<strong>{member.role}</strong>
         {owner && member.role !== "owner" && <button className="button outline-button compact" onClick={() => void perform(async () => {
           await api(root + "members/" + member.id, { method: "DELETE" }); await refresh(); })}>Remove</button>}</div>)}
@@ -675,7 +568,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
           <button className="button outline-button compact">Create invitation</button></form>}
         {invitation && <p>Share this single-use token privately with the intended teammate. <code className="wrap">{invitation}</code></p>}
       </div>
-      {admin && <div className="surface"><h2>API keys</h2>
+    </>}
+      {tab === "keys" && admin && <div className="surface"><h2>API keys</h2>
         <p>Use a dedicated key for each integration. New keys start with report access only; grant only the permissions that job needs.</p>
         {tokens.map(token => <div className="run-row" key={token.id}><span>{token.label}<small className="muted">{token.scopes.join(" · ")}<br/>Expires {token.expires_at ? new Date(token.expires_at).toLocaleDateString() : "never (legacy key)"} · Last used {token.last_used_at ? new Date(token.last_used_at).toLocaleString() : "never"} · {token.request_count.toLocaleString()} requests</small></span><button className="button outline-button compact"
           onClick={() => void perform(async () => { await api(root + "keys/" + token.id, { method: "DELETE" }); await refresh(); })}>Revoke</button></div>)}
@@ -693,7 +587,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
         </fieldset><label>Expires after<select name="expires" defaultValue="90"><option value="30">30 days</option><option value="90">90 days</option><option value="365">365 days</option></select></label><button className="button outline-button compact">Create key</button></form>
         {createdKey && <p>Copy this key now; it is shown once. <code className="wrap">{createdKey}</code></p>}
       </div>}
-        {owner && billing && <div className="surface"><h2>Subscription</h2>
+        {tab === "billing" && owner && billing && <div className="surface"><h2>Subscription</h2>
           {billingReturn === "cancel" && <p className="inline-note" role="status">You returned from checkout without a success confirmation. Your current subscription state is shown below.</p>}
           {billingReturn === "return" && <p className="inline-note" role="status">{billingReturnStatus === "confirmed"
             ? "Subscription confirmed by the billing provider. Your workspace plan and limits are shown below."
@@ -738,18 +632,16 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
           href={"/api/" + root + "billing/invoices/" + invoice.provider + "/" + encodeURIComponent(invoice.provider_invoice)}>
           {invoice.provider_invoice} <strong>PDF workpaper</strong></a>)}
       </div>}
-      {analytics && <div className="surface"><h2>Onboarding &amp; usage</h2>
+      {tab === "settings" && analytics && <div className="surface"><h2>Onboarding &amp; usage</h2>
         <ul><li>Workspace created</li><li>{analytics.timeToValueSeconds === null ? "Pending: complete a first analysis" : "First analysis completed"}</li>
           <li>{monitors.some(item => item.enabled) ? "Monitor active" : "Optional: schedule a read-only monitor"}</li></ul>
         <p>First successful run: {analytics.timeToValueSeconds === null ? "Pending" : Math.round(analytics.timeToValueSeconds / 60) + " min"}</p>
         <p>{analytics.retention90Days.active_days} active days · {analytics.retention90Days.active_weeks} active weeks in the past 90 days</p>
         {analytics.events.map(event => <div className="run-row" key={event.name}>{event.name.replaceAll("_", " ")} <strong>{event.count}</strong></div>)}
       </div>}
-    </div>}
     </div>
-  </div>;
+  </Dashboard>;
 }
-
 function ReportReview({ root, runId, report, admin, team }: {
   root: string; runId: string; report: Report; admin: boolean; team: TeamMember[];
 }) {

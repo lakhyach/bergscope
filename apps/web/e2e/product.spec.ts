@@ -330,11 +330,12 @@ test("workspace offline scan queues, streams and publishes a receipt", async ({ 
   await page.getByLabel("Password", { exact: true }).fill("test-password-42-in-local");
   await page.getByLabel(/I agree to the/).check();
   await page.getByRole("button", { name: "Create workspace", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Browser regression" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Lakehouse control center" })).toBeVisible();
-  await expect(page.getByRole("img", { name: /Evidence runs in the last 7 days/ })).toBeVisible();
-  await expect(page.getByRole("img", { name: /Run outcomes/ })).toBeVisible();
-  await expect(page.getByText("Evidence path", { exact: true })).toBeVisible();
+  if (await page.getByRole("button", {name:"Navigation", exact:true}).isVisible()) await page.getByRole("button", {name:"Navigation", exact:true}).click();
+  await expect(page.getByRole("button", {name:/Browser regression/})).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Evidence summary" })).toBeVisible();
+  await page.getByRole("button", { name: "Expand view" }).click();
+  await page.getByRole("button", { name: "Close map" }).click();
+  await page.getByRole("button", { name: "Upload bundle" }).click();
   const file = await request.get("/api/demo/clean/bundle");
   expect(file.ok()).toBeTruthy();
   await page.getByLabel("Metadata ZIP").setInputFiles({ name: "clean.zip", mimeType: "application/zip", buffer: await file.body() });
@@ -344,7 +345,12 @@ test("workspace offline scan queues, streams and publishes a receipt", async ({ 
   await expect(page.getByText("Fingerprint receipt published.")).toBeVisible();
   const fingerprint = await page.locator(".fingerprint code").textContent();
   const ownWorkspace = await page.context().request.get("/api/auth/me").then(response => response.json()).then(person => person.workspaces[0].id as string);
-  await page.getByRole("button", { name: "Team & billing" }).click();
+  async function navigate(name: string) {
+    const menu = page.getByRole("button", {name:"Navigation", exact:true});
+    if (await menu.isVisible() && await menu.getAttribute("aria-expanded") === "false") await menu.click();
+    await page.getByRole("button", {name, exact:true}).click();
+  }
+  await navigate("API keys");
   await page.getByLabel("Key label").fill("Browser isolation key");
   await page.getByRole("button", { name: "Create key" }).click();
   const key = await page.locator("code.wrap").filter({ hasText: "il_" }).last().textContent();
@@ -362,12 +368,13 @@ test("workspace offline scan queues, streams and publishes a receipt", async ({ 
   expect((await request.get("/api/workspaces/" + otherWorkspace + "/scans/" + ownRuns[0].id,
     { headers: authorization })).status()).toBe(403);
   expect((await page.context().request.get("/api/workspaces/" + otherWorkspace + "/keys")).status()).toBe(403);
+  await navigate("Billing");
   await expect(page.getByText(/Online checkout is temporarily unavailable while billing activation is being finalized\./)).toBeVisible();
   const disabledCheckout = await page.context().request.post("/api/workspaces/" + ownWorkspace + "/billing/checkout", {
     headers: { Origin: baseURL! }, data: { provider: "stripe", plan: "platform" },
   });
   expect(disabledCheckout.status()).toBe(503);
-  await page.getByRole("button", { name: "Evidence runs" }).click();
+  await navigate("Evidence runs");
   page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", { name: /Delete offline run/ }).click();
   await expect(page.getByText(/Evidence run and source bundle deleted/)).toBeVisible();
