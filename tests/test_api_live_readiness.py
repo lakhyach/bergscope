@@ -73,8 +73,9 @@ def test_scan_activity_is_workspace_scoped_and_accepts_supported_ranges(monkeypa
             return [{"day": "2026-12-15", "runs": 3}]
 
     class Transaction:
-        def execute(self, _query, params):
+        def execute(self, query, params):
             requested.append(params)
+            assert "FROM run_usage" in query
             return Result()
 
     @contextmanager

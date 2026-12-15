@@ -791,7 +791,7 @@ def scan_activity(workspace: UUID, request: Request, days: int = Query(default=9
                    SELECT generate_series(current_date - (%s::int - 1), current_date, interval '1 day')::date AS day
                ), daily AS (
                    SELECT created_at::date AS day, count(*) AS runs
-                   FROM runs
+                   FROM run_usage
                    WHERE workspace_id=%s AND created_at >= current_date - (%s::int - 1)
                    GROUP BY created_at::date
                )
@@ -1452,9 +1452,11 @@ def billing(workspace: UUID, request: Request):
                            (workspace,)).fetchone()
         maximum, table_limit = limits(tx, workspace)
         allowed_monitors = monitor_limit(tx, workspace)
+        used_runs = tx.execute("""SELECT count(*) AS n FROM run_usage WHERE workspace_id=%s
+                                 AND created_at >= date_trunc('month', now())""", (workspace,)).fetchone()["n"]
     enabled = [provider for provider in ("stripe", "paddle", "dodo")
                if all(provider_checkout_ready(provider, plan) for plan in PLANS)]
-    return {"account": data, "runLimit": maximum, "tableLimit": table_limit,
+    return {"account": data, "runLimit": maximum, "usedRuns": used_runs, "tableLimit": table_limit,
             "monitorLimit": allowed_monitors, "providers": enabled,
             "invoices": invoices, "profile": profile, "scope": scope}
 

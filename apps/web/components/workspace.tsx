@@ -42,7 +42,7 @@ type MonitorSnapshot = { id: string; status: string; created_at: string; changed
 type PreflightResult = { ok: boolean; readOnly: boolean; checks: { name: string; status: "pass" | "warning" | "fail"; detail: string }[] };
 type TeamMember = { id: string; email: string; role: string };
 type Token = { id: string; label: string; created_at: string; expires_at: string | null; last_used_at: string | null; request_count: number; scopes: string[] };
-type Billing = { account: { plan: string; status: string; provider: string; past_due_ends_at: string | null } | null; runLimit: number;
+type Billing = { account: { plan: string; status: string; provider: string; past_due_ends_at: string | null } | null; runLimit: number; usedRuns: number;
   tableLimit: number; monitorLimit: number;
   scope: { bucket: string; prefix: string; bound_at: string } | null;
   profile: { buyer_name: string; country: string; tax_id: string | null } | null;
@@ -278,7 +278,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
 
   function deleteRun(run: Run) {
     const accepted = window.confirm(
-      "Permanently delete this completed or failed run, its uploaded bundle, report, linked review/alert history, and monitor snapshot entry? This does not refund the run allowance. Any published fingerprint receipt remains public, and downloaded copies cannot be recalled.",
+      "Permanently delete this completed or failed run, its uploaded bundle, report, linked review/alert history, and monitor snapshot entry? This does not refund the run allowance. A minimal usage record without the run ID, report, or bundle remains for quota and aggregate activity. Any published fingerprint receipt remains public, and downloaded copies cannot be recalled.",
     );
     if (!accepted) return;
     void perform(async () => {
@@ -288,8 +288,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
       if (selected === run.id) { setSelected(""); setResult(undefined); setStatus(""); }
       await refresh();
       setMessage(result.public_receipt_remains
-        ? "Evidence run and stored source bundle deleted. Its published fingerprint receipt remains public."
-        : "Evidence run and stored source bundle deleted. Run allowance was not refunded.");
+        ? "Evidence run and source bundle deleted. Its published fingerprint receipt remains public; the minimal usage record remains."
+        : "Evidence run and source bundle deleted. The minimal usage record remains; run allowance was not refunded.");
     });
   }
 
@@ -427,7 +427,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
       </div>
       <div className="ops-visual-grid">
         <section className="ops-glass ops-activity" aria-labelledby="ops-activity-heading">
-          <div className="ops-panel-heading"><div><p className="ops-overline">WORKSPACE ACTIVITY</p><h3 id="ops-activity-heading">Evidence runs</h3></div><div className="ops-range-select" role="group" aria-label="Activity chart period">{([7, 30, 90] as const).map(days => <button key={days} type="button" aria-label={`Show ${days}-day run history`} aria-pressed={activityRange === days} onClick={() => setActivityRange(days)}>{days}d</button>)}</div></div>
+          <div className="ops-panel-heading"><div><p className="ops-overline">WORKSPACE ACTIVITY</p><h3 id="ops-activity-heading">Accepted runs</h3></div><div className="ops-range-select" role="group" aria-label="Activity chart period">{([7, 30, 90] as const).map(days => <button key={days} type="button" aria-label={`Show ${days}-day run history`} aria-pressed={activityRange === days} onClick={() => setActivityRange(days)}>{days}d</button>)}</div></div>
           {dataReady ? <>
             <div className="ops-chart" role="img" aria-label={`Evidence runs in the last ${activityRange} days: ${recentDays.map(day => `${day.label} ${day.count}`).join(", ")}`}>
               <svg className="ops-activity-plot" viewBox="0 0 600 112" preserveAspectRatio="none" aria-hidden="true">
@@ -439,8 +439,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
               </svg>
               <div className="ops-chart-days" style={{ gridTemplateColumns: `repeat(${chartPoints.length},minmax(0,1fr))` }}>{chartPoints.map(day => <div key={day.key}><strong>{day.count || ""}</strong><small>{day.label}</small></div>)}</div>
             </div>
-            {!runs.length && <p className="ops-empty-note">No evidence runs in the loaded history yet. Start with a sample bundle or connect a read-only scope.</p>}
-            <div className="ops-chart-foot"><span><i className="ops-legend-dot complete"/> Completed <b>{completedRuns}</b></span><span><i className="ops-legend-dot active"/> In progress <b>{activeRuns}</b></span><span><i className="ops-legend-dot failed"/> Failed <b>{failedRuns}</b></span><small>Trend: selected period · status totals: latest 100 runs.</small></div>
+            {!recentDays.some(day => day.count) && <p className="ops-empty-note">No accepted runs in this period. Start with a sample bundle or connect a read-only scope.</p>}
+            <div className="ops-chart-foot"><span><i className="ops-legend-dot complete"/> Completed <b>{completedRuns}</b></span><span><i className="ops-legend-dot active"/> In progress <b>{activeRuns}</b></span><span><i className="ops-legend-dot failed"/> Failed <b>{failedRuns}</b></span><small>Accepted runs include evidence later deleted · status totals: latest 100 retained runs.</small></div>
           </> : <p className="ops-empty-note">{error ? "We couldn’t check workspace activity. Use refresh to try again." : "Loading the recent run history…"}</p>}
         </section>
         <section className="ops-glass ops-workflow" aria-labelledby="ops-workflow-heading">
@@ -676,7 +676,13 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
             : billingReturnStatus === "not_confirmed"
               ? "We haven’t received a confirmed subscription update yet. No paid access is shown until the provider’s signed event is processed. Refresh this page in a moment or contact support if you completed checkout."
               : "Checkout returned. Waiting for the billing provider’s signed subscription update; paid access will appear here after it is verified."}</p>}
-          <p>{billing.account ? billing.account.plan + " · " + billing.account.status : "Explorer allowance"} · {billing.runLimit} evidence runs/month · {billing.tableLimit} Iceberg tables/capture · {billing.monitorLimit} scheduled monitors</p>
+          <p>{billing.account ? billing.account.plan + " · " + billing.account.status : "Explorer allowance"} · {billing.tableLimit} Iceberg tables/capture · {billing.monitorLimit} scheduled monitors</p>
+          <div className="billing-usage">
+            <div><strong>{billing.usedRuns.toLocaleString()} of {billing.runLimit.toLocaleString()} runs used</strong><span>This calendar month · deleted evidence does not restore allowance</span></div>
+            <div className="billing-usage-track" role="progressbar" aria-label="Monthly evidence run allowance" aria-valuemin={0} aria-valuemax={billing.runLimit} aria-valuenow={Math.min(billing.usedRuns, billing.runLimit)}>
+              <span style={{ width: `${Math.min(100, billing.runLimit ? billing.usedRuns / billing.runLimit * 100 : 0)}%` }} />
+            </div>
+          </div>
           {billing.account?.status === "past_due" && billing.account.past_due_ends_at && <p className="inline-note">Payment is overdue. Your paid limits remain available until {new Date(billing.account.past_due_ends_at).toLocaleString()}.</p>}
           {billing.account?.plan === "design_partner" && ["active", "trialing", "on_trial", "trial", "past_due"].includes(billing.account.status) && <p className="inline-note">Design Partner scope: {billing.scope ? <code>s3://{billing.scope.bucket}/{billing.scope.prefix}</code> : "Not confirmed yet. The first scan or monitor configuration locks one prefix after it is agreed."}</p>}
         <details><summary>Billing details for workpapers</summary>
