@@ -11,6 +11,13 @@
 - Added a sanitized, actionable preflight message for AWS `NoCredentialsError` / `PartialCredentialsError`; the worker’s customer-visible scan failure also explains the CLI offline-bundle fallback. Workspace guidance and Docs now explain that the hosted identity must be configured before a customer role can be assumed.
 - Added a regression test for the no-credentials preflight path. Local full-stack behavior and the Hostinger runtime identity still require verification. Until the live identity is confirmed, **hosted AWS scans and AWS Glue live capture are unverified and must not be promised as ready**; the documented Inspector CLI/offline-bundle path remains the available customer-owned execution path.
 
+## CLI distribution install-path gap — 15 December 2026
+
+- The public CLI guide instructed users to install `iceberg-ledger-inspector` from PyPI, but a direct lookup of `https://pypi.org/pypi/iceberg-ledger-inspector/json` returned HTTP 404. That install command could not work for a new user.
+- Updated the CLI guide and product docs to install directly from the public GitHub source and explicitly state that a PyPI release is not available yet. This avoids claiming a package release that has not been published.
+- Verified a clean Python 3.11 virtual environment can install the package from the public GitHub `main` using the documented VCS install form, resolve its declared dependencies, and run `python -m iceberg_ledger.cli --demo`; it returned the expected synthetic `Retained / Leaked` report with 96,000,001,042 bytes and zero coverage issues. This validates the source-install path, not a PyPI release.
+- Validation of the current local changes: `pytest -q` passed (77 tests), Ruff passed, and frontend typecheck, lint, and production build passed. GitHub `Build and verify` passed for the preceding AWS diagnostic commit; the documentation follow-up is being pushed separately for CI.
+
 ## Workspace cockpit refresh — 15 December 2026
 
 - Updated the authenticated workspace dashboard with a data-driven seven-day evidence activity graph, animated graph draw, subtle animated evidence-flow particles, refined glass surfaces, improved status contrast, a manual refresh action, and a 30-second refresh cadence. The graph uses actual workspace run records; the workflow visualization describes the read-only evidence sequence and does not claim a scan is active unless a real queued/running scan exists.

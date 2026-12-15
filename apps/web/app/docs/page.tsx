@@ -298,6 +298,8 @@ curl -L -H "Authorization: Bearer $BERGSCOPE_API_KEY" \\
       <section className="docs-detail" id="cli-reference">
         <p className="eyebrow">CLI REFERENCE</p><h2>Acquire a scoped capture and replay it locally.</h2>
         <p>The Bergscope CLI supports sample generation, offline analysis, and read-only capture from AWS S3 or an explicitly configured S3-compatible endpoint. It can use AWS Glue to enumerate table roots when supplied a catalog and namespace. The CLI does not delete files or mutate tables.</p>
+        <p>The CLI is currently installed from the public source repository; a PyPI release is not yet available. Use Python 3.11 or newer:</p>
+        <pre><code>python -m pip install "git+https://github.com/lakhyach/bergscope.git"</code></pre>
         <p>Use the <a href="https://github.com/lakhyach/bergscope/tree/main/cli" target="_blank" rel="noreferrer">CLI guide and source</a> for exact command options. Keep credentials in your provider profile or workload identity, scope them narrowly, and validate the generated bundle before uploading it.</p>
       </section>
     </main>

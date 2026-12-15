@@ -9,7 +9,7 @@ Read-only inspection for Apache Iceberg storage. The CLI follows metadata refere
 Requires Python 3.11+. No AWS credentials, catalog, account, or network access are needed for the synthetic demo.
 
 ```console
-$ python -m pip install iceberg-ledger-inspector
+$ python -m pip install "git+https://github.com/lakhyach/bergscope.git"
 $ iceberg-ledger --demo
 {
   "scenario": "polaris",
@@ -20,7 +20,7 @@ $ iceberg-ledger --demo
 }
 ```
 
-The PyPI project name was available when checked for this release preparation; package names can be claimed by another publisher before upload. The demo uses synthetic metadata and is deterministic except for optional local signing configuration.
+The CLI is not currently published on PyPI; the command above installs the package from the Bergscope source repository. The demo uses synthetic metadata and is deterministic except for optional local signing configuration.
 
 ## Offline evidence bundles
 
