@@ -4,6 +4,14 @@
 **Target:** `https://bergscope.com`
 **Scope:** Public customer journey, discovery pages, synthetic analysis, pricing and plan implementation, live health, and publicly observable integration readiness. The approved Bergscope image rollout is recorded below. No account, subscription, message, or customer data was created.
 
+## Alert-email rollout refresh — 15 December 2026
+
+- Merged PR #3 (`b4e829185ea2b607109f2a407689b59e1588eeec`) after its Python and full-stack CI checks passed, including Compose integration, billing/timestamp integrations, and Playwright E2E.
+- The Hostinger GitHub Actions deploy step returned Cloudflare 1010 (`browser_signature_banned`, non-retryable). Per its response, I did not retry that endpoint. Using the already-authorized Tailscale route, I pulled the published GHCR images and updated only the `bergscope-production` Compose project; no credentials or Compose configuration were changed.
+- After rollout, all four Bergscope services were running and the API was healthy. The API reported that migration `013_alert_email_delivery.sql` is applied. The separately running Zancta production container retained ID `e27305920612` and remained healthy.
+- Public `/`, `/workspace`, `/docs`, `/pricing`, `/api/health`, and `/api/auth/providers` returned HTTP 200 after rollout.
+- Alert email is an opt-in member feature and remains disabled by default. No email was sent during verification; provider credentials being configured and a successful migration do not demonstrate inbox delivery.
+
 ## Current live audit refresh — 15 December 2026
 
 - Fetched the current sitemap and checked every listed URL: **24/24 returned HTTP 200**.
@@ -12,7 +20,7 @@
 - Pulled and deployed GHCR web and engine images labeled `c623b226807b88f44f6ffe35c4b7627106a54936` over Tailscale SSH. The existing root-owned production Compose file and environment were used without displaying or changing credentials.
 - After rollout, the API was healthy and `/`, `/workspace`, `/docs`, `/pricing`, `/api/health`, and `/api/auth/providers` all returned HTTP 200. The four Bergscope services were running; Zancta production retained its pre-rollout container ID and remained healthy.
 - This rollout includes the premium workspace dashboard, monitor history, and Dodo customer-portal code. These checks establish deployment and route availability, not live paid activation, a portal session against a test customer, or successful processing of a customer workspace monitor.
-- The opt-in monitor-alert email implementation on the current working branch is **not live**. Its migration and worker code passed the 76-test backend suite, Ruff, frontend typecheck, lint, and optimized build locally; provider credentials are present in the running API, but no real email was sent. It must be deployed with migration 013 and verified before it is described as operational.
+- The opt-in monitor-alert email feature is now deployed with migration 013. The code and migration are live, but actual email delivery is unverified because no approved recipient test was sent.
 
 ## Live status update — 15 December 2026
 
@@ -130,7 +138,7 @@ These belong in v3 only after the v1 paid activation, first-scan onboarding, mon
 **Public product and synthetic proof path:** operational in the inspected production journey; 24/24 sitemap URLs returned 200 and four public Playwright journeys passed.
 **Backend plan-limit implementation:** present and regression-tested.
 **Live readiness:** `/api/health` reports ready and `/api/auth/providers` reports GitHub enabled. These endpoints do not prove payment activation, customer alert delivery, or a successful scheduled scan against a customer source.
-**Customer alert email:** implemented on the current branch with per-member opt-in, retryable outbox, idempotency protection, cancellation on opt-out, admin delivery history, and privacy-limited message content. Focused tests and the full 76-test backend suite pass; Ruff, frontend typecheck/lint/build also pass. This feature is not deployed and no real email was sent. Contact-form delivery is configured but unverified.
+**Customer alert email:** deployed with per-member opt-in (off by default), retryable outbox, idempotency protection, cancellation on opt-out, admin delivery history, and privacy-limited message content. Migration 013 is present in production. The full backend suite, Ruff, frontend typecheck/lint/build, and required GitHub CI passed. No real alert email was sent; delivery and contact-form delivery remain unverified.
 **Paid purchase → valid signed event → entitlement:** not verified in this read-only audit.
-**Workspace operations and governance features:** dashboard redesign, monitor history, connection preflight, quota-blocked monitor events, workspace-isolated recovery, alert acknowledgement, fingerprint-linked review workflow, signed review packet, checkout-return clarity, and API-key scopes/request counts are included in deployed revision `c623b226807b88f44f6ffe35c4b7627106a54936`. Review history is application-level and is not tamper-proof against privileged database changes. Authenticated acceptance behavior still requires a dedicated customer-safe test workspace.
+**Workspace operations and governance features:** dashboard redesign, monitor history, connection preflight, quota-blocked monitor events, workspace-isolated recovery, alert acknowledgement, fingerprint-linked review workflow, signed review packet, checkout-return clarity, API-key scopes/request counts, and opt-in monitor alert email are included in deployed revision `b4e829185ea2b607109f2a407689b59e1588eeec`. Review history is application-level and is not tamper-proof against privileged database changes. Authenticated acceptance behavior still requires a dedicated customer-safe test workspace.
 **Remaining v3 drift and stronger evidence-retention/tamper-evidence capabilities:** **roadmap only**, with concrete product definitions above.
