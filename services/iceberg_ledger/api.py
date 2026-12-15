@@ -63,7 +63,7 @@ from .exports import html_workpaper, pdf_page, pdf_workpaper
 from .live import CaptureConfig, connection_preflight, iam_policy
 from .model import AnalysisOptions, Model
 from .observability import install
-from .signing import key_from_env, sign, verify
+from .signing import key_from_env, sign, verify, verify_review_packet
 from .timestamp import verify_timestamp
 from .worker import WORKER_HEARTBEAT_KEY, run_scan
 
@@ -264,7 +264,10 @@ async def verify_export(request: Request):
         report = json.loads(raw)
         if not isinstance(report, dict):
             raise TypeError("Expected envelope")
-        result = await asyncio.to_thread(verify, report, trusted_keys())
+        if "schema_version" in report:
+            result = await asyncio.to_thread(verify_review_packet, report, trusted_keys())
+        else:
+            result = await asyncio.to_thread(verify, report, trusted_keys())
     except (ValueError, TypeError, RecursionError):
         raise HTTPException(400, "Invalid report JSON") from None
     return result

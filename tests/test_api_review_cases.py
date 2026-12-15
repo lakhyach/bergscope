@@ -1,8 +1,11 @@
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 from iceberg_ledger import api as api_module
+from iceberg_ledger.signing import sign
 
 
 def _common(monkeypatch, role, actor):
@@ -157,3 +160,29 @@ def test_review_export_includes_only_matching_fingerprint_and_is_private(monkeyp
     assert packet["report"]["fingerprint"] == fingerprint
     assert packet["review"]["case"]["status"] == "approved"
     assert packet["review"]["events"][0]["report_fingerprint"] == fingerprint
+
+
+def test_public_verifier_accepts_review_packet_and_discloses_unsigned_history(monkeypatch):
+    monkeypatch.setattr(api_module, "rate", lambda *args, **kwargs: None)
+    monkeypatch.setattr(api_module, "trusted_keys", list)
+    key = Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
+    report = sign({"verdict": "review"}, key, datetime(2026, 12, 15, 12, tzinfo=UTC))
+    fingerprint = report["fingerprint"]
+    packet = {
+        "schema_version": "1.0",
+        "generated_at": "2026-12-15T12:05:00+00:00",
+        "report": report,
+        "review": {
+            "case": {"status": "approved", "report_fingerprint": fingerprint},
+            "events": [{"event_type": "approved", "report_fingerprint": fingerprint, "note": "Reviewed"}],
+        },
+    }
+
+    with TestClient(api_module.app) as client:
+        response = client.post("/api/verify", json=packet)
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["valid"] is True
+    assert result["reviewPacketConsistent"] is True
+    assert result["reviewHistoryAuthenticated"] is False

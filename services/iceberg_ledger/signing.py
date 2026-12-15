@@ -58,3 +58,68 @@ def verify(report: dict, trusted_keys=()) -> dict:
                 "fingerprint": fingerprint.hex(), "issuedAt": report["issuedAt"]}
     except (KeyError, TypeError, ValueError, InvalidSignature, RecursionError, OverflowError):
         return {"valid": False, "trustedIssuer": False}
+
+
+def verify_review_packet(packet: dict, trusted_keys=()) -> dict:
+    """Verify a review packet's signed report and structural fingerprint links.
+
+    Review events are application records, not cryptographic attestations. A valid
+    result must never be presented as authenticating the decisions or notes.
+    """
+    result = {
+        "valid": False,
+        "trustedIssuer": False,
+        "reviewPacket": True,
+        "reviewPacketConsistent": False,
+        "reviewHistoryAuthenticated": False,
+        "reviewHistoryNotice": (
+            "Review decisions, notes, actors, and event times are not cryptographically signed "
+            "and may have changed after export. Verify them with the workspace that issued this packet."
+        ),
+    }
+    try:
+        if not isinstance(packet, dict) or set(packet) != {"schema_version", "generated_at", "report", "review"}:
+            raise ValueError("Unexpected review packet fields")
+        if packet["schema_version"] != "1.0":
+            raise ValueError("Unsupported review packet schema")
+        generated_at = datetime.fromisoformat(packet["generated_at"])
+        if generated_at.utcoffset() is None:
+            raise ValueError("Packet generation time must include a timezone")
+
+        report_result = verify(packet["report"], trusted_keys)
+        result.update({key: report_result[key] for key in ("trustedIssuer", "fingerprint", "issuedAt")
+                       if key in report_result})
+        result["reportSignatureValid"] = bool(report_result["valid"])
+        if not report_result["valid"]:
+            return result
+
+        review = packet["review"]
+        if not isinstance(review, dict) or set(review) != {"case", "events"}:
+            raise ValueError("Invalid review section")
+        case = review["case"]
+        events = review["events"]
+        if not isinstance(case, dict) or case.get("status") not in {
+            "pending", "approved", "rejected", "more_evidence",
+        }:
+            raise ValueError("Invalid review case")
+        if case.get("report_fingerprint") != report_result["fingerprint"]:
+            raise ValueError("Review case fingerprint does not match the signed report")
+        if not isinstance(events, list) or len(events) > 10_000:
+            raise ValueError("Invalid review event list")
+        allowed_events = {"opened", "assigned", "approved", "rejected", "request_evidence", "reopened"}
+        if any(not isinstance(event, dict)
+               or event.get("event_type") not in allowed_events
+               or event.get("report_fingerprint") != report_result["fingerprint"]
+               for event in events):
+            raise ValueError("A review event does not match the signed report")
+
+        result.update({
+            "valid": True,
+            "reportSignatureValid": True,
+            "reviewPacketConsistent": True,
+            "reviewCaseStatus": case["status"],
+            "reviewEventCount": len(events),
+        })
+        return result
+    except (KeyError, TypeError, ValueError, RecursionError, OverflowError):
+        return result

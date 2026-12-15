@@ -18,9 +18,26 @@ test("sandbox findings, lineage, export and signature verify", async ({ page }) 
   expect((await readFile((await html.path())!)).toString()).toContain("workpaper");
   expect((await readFile((await pdf.path())!)).subarray(0, 4).toString()).toBe("%PDF");
   await page.goto("/verify");
-  await page.getByLabel("Report file").setInputFiles((await download.path())!);
-  await page.getByRole("button", { name: "Verify signature" }).click();
+  await page.getByLabel("JSON file").setInputFiles((await download.path())!);
+  await page.getByRole("button", { name: "Verify evidence" }).click();
   await expect(page.getByRole("heading", { name: "Signature valid" })).toBeVisible();
+});
+
+test("public verifier distinguishes signed report integrity from unsigned review history", async ({ page }) => {
+  await page.route("**/api/verify", route => route.fulfill({ json: {
+    valid: true, trustedIssuer: false, reviewPacket: true, reportSignatureValid: true,
+    reviewPacketConsistent: true, reviewHistoryAuthenticated: false, reviewCaseStatus: "approved",
+    reviewEventCount: 2, reviewHistoryNotice: "Review decisions and notes are not cryptographically signed.",
+    fingerprint: "a".repeat(64), issuedAt: "2026-12-15T12:00:00+00:00",
+  } }));
+  await page.goto("/verify");
+  await page.getByLabel("JSON file").setInputFiles({
+    name: "review-packet.json", mimeType: "application/json", buffer: Buffer.from("{}"),
+  });
+  await page.getByRole("button", { name: "Verify evidence" }).click();
+  await expect(page.getByRole("heading", { name: "Report signature valid · review links match" })).toBeVisible();
+  await expect(page.getByText(/2 linked events/)).toBeVisible();
+  await expect(page.getByText(/not cryptographically signed/)).toBeVisible();
 });
 
 test("public legal pages are linked and optional analytics respects consent", async ({ page }) => {

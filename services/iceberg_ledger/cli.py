@@ -15,7 +15,7 @@ from .bundle import Root, Selection, read_bundle
 from .connectors import CLIENT_CONFIG, capture_bundle, glue_roots, s3_client
 from .engine import analyze
 from .model import AnalysisOptions, Scope
-from .signing import key_from_env, sign, verify
+from .signing import key_from_env, sign, verify, verify_review_packet
 
 MAX_API_RESPONSE = 128 * 1024**2
 
@@ -224,7 +224,7 @@ def main():
     audit.add_argument("bundle")
     audit.add_argument("--out")
     audit.add_argument("--fail-on", choices=["leak", "inconclusive", "any"])
-    check = modes.add_parser("verify", help="Check an exported report signature offline")
+    check = modes.add_parser("verify", help="Check a signed report or review packet offline")
     check.add_argument("report")
     check.add_argument("--trusted-key", help="Expected base64 Ed25519 issuer key")
     replay = modes.add_parser("replay", help="Verify and reproduce a report against its original capture")
@@ -250,10 +250,16 @@ def main():
         if args.command in {"verify", "replay"}:
             import base64
 
-            report = json.loads(Path(args.report).read_bytes())
+            report_path = Path(args.report)
+            if report_path.stat().st_size > 16 * 1024**2:
+                raise ValueError("Evidence JSON must be 16 MiB or smaller")
+            report = json.loads(report_path.read_bytes())
             expected_key = getattr(args, "trusted_key", None)
             keys = [base64.b64decode(expected_key, validate=True)] if expected_key else []
-            result = verify(report, keys)
+            if args.command == "verify" and isinstance(report, dict) and "schema_version" in report:
+                result = verify_review_packet(report, keys)
+            else:
+                result = verify(report, keys)
             accepted = result["valid"] and (not keys or result["trustedIssuer"])
             if args.command == "replay" and accepted:
                 payload = report["payload"]

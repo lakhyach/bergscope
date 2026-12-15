@@ -31,7 +31,7 @@ iceberg-ledger verify downloaded-signed-report.json
 iceberg-ledger replay downloaded-signed-report.json retention.zip
 ```
 
-`sample` supports `polaris`, `versioning`, and `clean`. `audit` analyzes an uploaded metadata-only bundle offline. `verify` checks the report fingerprint and Ed25519 signature; pass `--trusted-key BASE64_PUBLIC_KEY` to require a specific issuer. `replay` additionally reproduces the finding from its original bundle.
+`sample` supports `polaris`, `versioning`, and `clean`. `audit` analyzes an uploaded metadata-only bundle offline. `verify` checks the report fingerprint and Ed25519 signature; it also accepts a downloaded review packet and checks that the case and event records reference the signed report. Pass `--trusted-key BASE64_PUBLIC_KEY` to require a specific issuer. Review decisions, notes, actors, and event times are not cryptographically signed, so packet verification does not authenticate that history. `replay` reproduces a report from its original bundle.
 
 ## Read-only live capture
 
