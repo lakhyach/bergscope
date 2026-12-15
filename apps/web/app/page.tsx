@@ -30,15 +30,15 @@ function EcosystemMark({ icon, title }: { icon: { title: string; path: string };
 function RoadmapSection() {
   return <section id="roadmap" className="roadmap-section">
     <div className="shell">
-      <div className="section-head section-head-single"><div><p className="eyebrow"><Sparkles size={14}/> COMING IN FUTURE RELEASES</p><h2>Designed to grow with your lakehouse.</h2></div></div>
-      <p className="section-note">Roadmap themes for design-partner validation. Scope and timing are not committed.</p>
+      <div className="section-head section-head-single"><div><p className="eyebrow"><Sparkles size={14}/> WHAT WE’RE EXPLORING NEXT</p><h2>Designed to grow with your lakehouse.</h2></div></div>
+      <p className="section-note">Bergscope 2.0 already includes monitor history, read-only connection preflight, governed review, and signed review packets. These are future directions we’re validating with customers; scope and timing are not committed.</p>
       <div className="roadmap-grid">
-        <article><span>01</span><div><h3>Catalog breadth</h3><p>Connect additional catalog backends while retaining one evidence model.</p></div><small>CONNECTIVITY</small></article>
-        <article><span>02</span><div><h3>Storage coverage</h3><p>Extend version-aware inspection across more S3-compatible and cloud stores.</p></div><small>OBSERVABILITY</small></article>
-        <article><span>03</span><div><h3>Lifecycle context</h3><p>Explain pending transitions and lifecycle rules in the observation boundary.</p></div><small>RETENTION</small></article>
-        <article><span>04</span><div><h3>Recurring drift history</h3><p>Compare scoped captures and surface changes across monitored tables.</p></div><small>MONITORING</small></article>
-        <article><span>05</span><div><h3>Governed review</h3><p>Add approval and review controls around evidence and remediation decisions.</p></div><small>CONTROL PLANE</small></article>
-        <article><span>06</span><div><h3>Enterprise evidence exports</h3><p>Support organization-wide retention, export, and auditor collaboration needs.</p></div><small>ASSURANCE</small></article>
+        <article><span>01</span><div><h3>More catalog backends</h3><p>Validate additional catalog connectors while preserving a clear evidence boundary.</p></div><small>CONNECTIVITY</small></article>
+        <article><span>02</span><div><h3>Broader storage coverage</h3><p>Extend version-aware inspection to more object stores after provider conformance testing.</p></div><small>OBSERVABILITY</small></article>
+        <article><span>03</span><div><h3>Lifecycle context</h3><p>Explain pending transitions and lifecycle rules without overstating what a point-in-time scan can prove.</p></div><small>RETENTION</small></article>
+        <article><span>04</span><div><h3>Cross-scope drift analysis</h3><p>Build on today’s comparable monitor history to compare larger, explicitly matched evidence scopes.</p></div><small>MONITORING</small></article>
+        <article><span>05</span><div><h3>Expanded review controls</h3><p>Build on fingerprint-linked review cases with customer-defined retention and approval policies.</p></div><small>CONTROL PLANE</small></article>
+        <article><span>06</span><div><h3>Evidence delivery integrations</h3><p>Explore organization-wide retention and auditor handoff through customer-approved systems.</p></div><small>ASSURANCE</small></article>
       </div>
     </div>
   </section>;
@@ -78,7 +78,7 @@ export default function Home({ productPage = false }: { productPage?: boolean })
         <div className="architecture-consumers"><article><b>Data platforms</b><small>Iceberg · Spark · Flink</small></article><article><b>FinOps teams</b><small>Storage recovery · cost</small></article><article><b>Security &amp; privacy</b><small>Retention · deletion</small></article><article><b>Auditors</b><small>Evidence · replay</small></article></div>
         <div className="architecture-platform"><span className="architecture-brand-tag">BERGSCOPE</span>
           <article className="architecture-api"><b>Read-only API &amp; Inspector</b><small>Scoped scan · metadata bundle · signed evidence report</small></article>
-          <article className="architecture-highlight"><div><b>Continuous evidence operations</b><span>planned for 3.0</span></div><small>Cross-catalog drift history · governed review · expanded audit exports</small></article>
+          <article className="architecture-highlight"><div><b>Workspace evidence operations</b><span>available in 2.0</span></div><small>Comparable monitor history · read-only preflight · fingerprint-linked review · signed review packets</small></article>
           <div className="architecture-engine"><b>Evidence engine</b><small>Apache Iceberg metadata graph and observed storage state</small><div><article><GitBranch/><b>Snapshot graph</b><small>Metadata · manifests · delete files</small></article><article><HardDrive/><b>Version inventory</b><small>Live · noncurrent · delete markers</small></article><article><ShieldCheck/><b>Deletion checks</b><small>Reachability · permission boundary</small></article><article><Fingerprint/><b>Signed workpapers</b><small>Canonical JSON · SHA-256 · replay</small></article></div></div>
         </div>
         <p className="architecture-band-label source-label">SOURCES · REGISTERED IN PLACE, NO ROW DATA COPIED</p>
