@@ -827,6 +827,83 @@ class Monitor(Model):
     config: CaptureConfig
 
 
+class AlertNotificationPreference(Model):
+    email_alerts: bool
+
+
+@api.get("/workspaces/{workspace}/notification-preferences")
+def notification_preferences(workspace: UUID, request: Request):
+    workspace_access(request, workspace, "member", allow_key=False)
+    actor = user_for(request)
+    with transaction(workspace) as tx:
+        row = tx.execute(
+            "SELECT email_alerts FROM notification_preferences WHERE workspace_id=%s AND user_id=%s",
+            (workspace, actor["id"]),
+        ).fetchone()
+    return {
+        "email_alerts": bool(row and row["email_alerts"]),
+        "email_configured": bool(os.environ.get("RESEND_API_KEY") and os.environ.get("EMAIL_FROM")),
+    }
+
+
+@api.put("/workspaces/{workspace}/notification-preferences")
+def update_notification_preferences(workspace: UUID, data: AlertNotificationPreference, request: Request):
+    check_origin(request)
+    workspace_access(request, workspace, "member", allow_key=False)
+    if data.email_alerts and not (os.environ.get("RESEND_API_KEY") and os.environ.get("EMAIL_FROM")):
+        raise HTTPException(503, "Email notifications are not configured for this service yet")
+    actor = user_for(request)
+    with transaction(workspace) as tx:
+        tx.execute(
+            """INSERT INTO notification_preferences(workspace_id,user_id,email_alerts)
+               VALUES (%s,%s,%s)
+               ON CONFLICT(workspace_id,user_id) DO UPDATE
+               SET email_alerts=excluded.email_alerts,updated_at=now()""",
+            (workspace, actor["id"], data.email_alerts),
+        )
+        if not data.email_alerts:
+            tx.execute(
+                """UPDATE alert_deliveries SET status='cancelled',claimed_at=NULL,
+                          last_error='Member disabled email alerts'
+                   WHERE workspace_id=%s AND user_id=%s AND status IN ('pending','sending','failed')""",
+                (workspace, actor["id"]),
+            )
+    return {"email_alerts": data.email_alerts}
+
+
+@api.get("/workspaces/{workspace}/alert-deliveries")
+def alert_deliveries(workspace: UUID, request: Request):
+    workspace_access(request, workspace, "admin", allow_key=False)
+    with transaction(workspace) as tx:
+        return tx.execute(
+            """SELECT d.id,d.kind,d.status,d.attempt_count,d.next_attempt_at,d.sent_at,
+                      d.last_error,d.created_at
+               FROM alert_deliveries d
+               WHERE d.workspace_id=%s
+               ORDER BY d.created_at DESC LIMIT 50""",
+            (workspace,),
+        ).fetchall()
+
+
+@api.post("/workspaces/{workspace}/alert-deliveries/{identity}/retry")
+def retry_alert_delivery(workspace: UUID, identity: UUID, request: Request):
+    check_origin(request)
+    workspace_access(request, workspace, "admin", allow_key=False)
+    with transaction(workspace) as tx:
+        row = tx.execute(
+            """UPDATE alert_deliveries d
+               SET status='pending',attempt_count=0,next_attempt_at=now(),claimed_at=NULL,last_error=NULL
+               WHERE d.workspace_id=%s AND d.id=%s AND d.status='failed'
+                 AND EXISTS (SELECT 1 FROM notification_preferences p
+                             WHERE p.workspace_id=d.workspace_id AND p.user_id=d.user_id AND p.email_alerts)
+               RETURNING d.id""",
+            (workspace, identity),
+        ).fetchone()
+    if not row:
+        raise HTTPException(409, "Delivery cannot be retried; check its status and notification preference")
+    return {"queued": True}
+
+
 @api.get("/workspaces/{workspace}/monitors")
 def monitors(workspace: UUID, request: Request):
     workspace_access(request, workspace, api_scope="monitors:read")

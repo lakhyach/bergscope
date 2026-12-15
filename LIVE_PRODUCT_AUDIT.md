@@ -1,79 +1,136 @@
 # Bergscope live product audit
 
-**Reviewed:** 15 December 2026
+**Reviewed:** 15 December 2026 (post-rollout)
 **Target:** `https://bergscope.com`
-**Scope:** Public discovery and sales pages, live route health, customer-facing workflow, plans and billing code, support readiness, and roadmap fit. No account, payment, customer message, or production data was created or changed during this review.
+**Scope:** Public customer journey, discovery pages, synthetic analysis, pricing and plan implementation, live health, and publicly observable integration readiness. The approved Bergscope image rollout is recorded below. No account, subscription, message, or customer data was created.
 
-## Current live status
+## Current live audit refresh — 15 December 2026
 
-| Area | Observation | What it proves / does not prove |
+- Fetched the current sitemap and checked every listed URL: **24/24 returned HTTP 200**.
+- Live `/api/health` returned `{"status":"ready"}` and `/api/auth/providers` returned `{"github":true}`.
+- Ran the read-only public customer journeys against production with Playwright: **4 passed** for the synthetic report/export/signature-verification path, docs and legal navigation, product overview, and pricing-plan selection through signup (without creating an account or starting checkout).
+- Pulled and deployed GHCR web and engine images labeled `c623b226807b88f44f6ffe35c4b7627106a54936` over Tailscale SSH. The existing root-owned production Compose file and environment were used without displaying or changing credentials.
+- After rollout, the API was healthy and `/`, `/workspace`, `/docs`, `/pricing`, `/api/health`, and `/api/auth/providers` all returned HTTP 200. The four Bergscope services were running; Zancta production retained its pre-rollout container ID and remained healthy.
+- This rollout includes the premium workspace dashboard, monitor history, and Dodo customer-portal code. These checks establish deployment and route availability, not live paid activation, a portal session against a test customer, or successful processing of a customer workspace monitor.
+- The opt-in monitor-alert email implementation on the current working branch is **not live**. Its migration and worker code passed the 76-test backend suite, Ruff, frontend typecheck, lint, and optimized build locally; provider credentials are present in the running API, but no real email was sent. It must be deployed with migration 013 and verified before it is described as operational.
+
+## Live status update — 15 December 2026
+
+The routing outage is **resolved**. The active shared Traefik proxy already existed in the Zancta staging stack and owned ports 80/443. Its logs showed that the Bergscope router rule contained literal backslashes before the backticks (``Host(\`bergscope.com\`)``), which Traefik rejected as an illegal character; requests therefore fell through to Traefik's plain-text 404 handler. I corrected the Bergscope rule in its Hostinger Compose application to ``Host(`bergscope.com`) || Host(`www.bergscope.com`)`` and redeployed only `bergscope-production`. Hostinger reported the deployment complete and all four Bergscope containers running. A read-only sweep returned HTTP 200 for all 24 URLs in the published sitemap, both apex and `www` `/api/health` endpoints returned `{"status":"ready"}`, and the Zancta production and staging homepages continued returning HTTP 200.
+
+I also tried Hostinger's shared Traefik template after the user authorized it. Hostinger created a stopped `traefik-ceto` app, but it could not bind ports 80 and 443 because the existing shared proxy already owns them. I did not alter or remove that stopped app or change Zancta's proxy configuration. Public route checks confirm the existing shared proxy now routes Bergscope correctly.
+
+The user added the existing Dodo webhook secret in Hostinger. An unsigned empty request to `/api/billing/dodo/webhook` returned `400` rather than `503`, consistent with the API reaching payload/signature validation; this is not evidence of valid signature handling or paid entitlement activation. No credential was changed or exposed in this report.
+
+**Routing recovery:** complete and verified for the published sitemap, API health, and the Zancta production/staging homepage checks. A plain unsigned request to the Dodo webhook may still be rejected by payload/signature validation; the route fix does not establish that a valid Dodo-signed event grants subscription entitlements. No signed event, charge, or entitlement mutation was generated as part of this routing repair.
+
+## Executive assessment
+
+Bergscope has a credible, technically differentiated evidence workflow for Apache Iceberg. The public synthetic sandbox works end to end, the report verifier and export formats are available, the pricing tiers match backend limits, and all 24 sitemap pages loaded successfully during this pass. The production deployment reports ready and GitHub sign-in enabled. The product is **not yet ready to claim complete production customer readiness**: a missing/unsigned Dodo webhook request reaching validation is not proof of a valid signature or paid entitlement activation, and the live checks do not establish delivery of customer notifications or successful scans against a customer source.
+
+The deployed revision includes the fail-closed provider checkout guard, bounded read-only connection preflight, monitor history, governed-review workflow, workspace API-key scopes and usage counters, and the dashboard and billing-portal changes. Deployment and public route checks do not establish the full authenticated behavior of each feature; each still needs customer-safe workflow verification.
+
+## Evidence collected
+
+| Area | Result | Evidence and limit |
 | --- | --- | --- |
-| Public routes | All 24 sitemap URLs returned HTTP 200. The 35 unique internal targets discovered across the pages also returned 200. | The published pages are reachable; this is not a guarantee of every interaction or every possible URL. |
-| Search discovery | `robots.txt` and `sitemap.xml` returned 200. | Crawler entry points are available; indexing and rankings remain search-engine decisions. |
-| API health | `/api/health` returned `{"status":"ready"}`. | The route reports ready. It does not expose worker heartbeat or prove scheduled work is being processed. |
-| Authentication | `/api/auth/providers` returned `{"github":true}`. | GitHub OAuth is currently advertised by the live API. No sign-in was performed in this audit. |
-| Pricing | Design Partner, Platform, and Enterprise appear with limits of 10/25/2, 30/100/10, and 150/500/50 evidence runs / tables per capture / monitors per month. | Public copy matches backend limit constants. No live purchase, refund, or subscription activation was tested. |
-| Dodo payments | Existing Dodo webhook configuration was present after the user’s Hostinger update. An unsigned empty webhook request was rejected with HTTP 400. | The endpoint is reachable and validates requests; this is not evidence that a valid provider signature or paid entitlement lifecycle works end to end. |
-| Contact delivery | Contact route and public support address are present. | No message was submitted; delivery acceptance and inbox handling remain unverified. |
-| Public proof path | The synthetic sandbox, report verifier, and exports are publicly reachable. | Synthetic output is not a customer result or a verified savings claim. |
+| Public pages | **Pass** | All 24 URLs in the live sitemap returned HTTP 200. A scan of 34 unique internal links found no broken GET targets. |
+| Discovery | **Pass** | `robots.txt` and `sitemap.xml` return 200; robots allows public pages and excludes `/api/` and `/workspace/`. |
+| Live service health | **Pass, limited** | Rechecked 15 December: `/api/health` still returns only `{"status":"ready"}`. This confirms the deployed API's existing response; it does not prove a Celery worker is processing scheduled runs. The new detailed heartbeat and per-workspace failure status are local only. |
+| Synthetic value path | **Pass** | Isolated browser run of the public sandbox completed in 0.13 s, showed 96 GB eligible bytes, a $2.06/month illustrative estimate, observed coverage, object findings, lineage/deletion tabs, fingerprint, and JSON/HTML/PDF exports. This is synthetic data, not customer savings. |
+| Public fixtures and exports | **Pass** | All three named scenario reports and ZIP fixtures returned 200. Public report JSON export returned 200. |
+| Pricing and plan limits | **Code + prior verification** | Public plan copy says 10/25/2, 30/100/10, and 150/500/50 (runs/tables/monitors). The backend constants enforce those limits. No live purchase was made, so paid activation is not proven. |
+| Dodo entitlement webhook | **Configuration present; signature unverified** | The user added the existing webhook secret in Hostinger and the Compose redeploy completed. A non-mutating empty JSON POST now returns 400 rather than the previous 503, consistent with reaching event validation. No valid signed event or paid entitlement was tested. |
+| GitHub sign-in | **Available** | Live `GET /api/auth/providers` returned `{"github":true}` after deployment. No authorization or account creation was performed. |
+| Contact delivery | **Configured; delivery unverified** | The running API container has non-empty `RESEND_API_KEY` and `EMAIL_FROM` values. I checked presence only and did not display values or send a message. Provider acceptance and inbox delivery remain unverified. |
+| Browser errors | **Pass for inspected pages** | No browser console errors were reported on the pricing page. No errors appeared during the synthetic scan interaction. |
 
-No live checkout, transaction, signed webhook, or paid entitlement was generated. Dodo support for cancellation and payment-method self-service was also missing from the current app flow before this branch’s change.
+An earlier 15 December snapshot found `/api/health`, `/api/auth/providers`, `/pricing`, and `/docs` returned HTTP 200, while GitHub auth was disabled and an empty JSON POST to the Dodo webhook returned HTTP 503. The current refresh above supersedes those two configuration observations: GitHub auth now reports enabled, and the unsigned webhook request reached validation. The assumed path `/api/billing/plans` returned 404; it is not a valid endpoint and provides no evidence about billing configuration. No payment or entitlement was created during either read-only check.
 
-## Product assessment
+On 15 December, the user added the existing `DODO_WEBHOOK_SECRET` directly in Hostinger. The environment editor showed the key with a non-empty value; the value was not copied into the repository or final response. The latest approved deployment pulled both GHCR images at revision `c623b226807b88f44f6ffe35c4b7627106a54936` through Tailscale SSH, then recreated only the `bergscope-production` services. The current API health and authentication-provider checks are recorded above. An empty JSON POST to the Dodo webhook previously returned HTTP 400, consistent with reaching request validation; this is not a valid signature or a paid-entitlement test.
 
-Bergscope focuses on an expensive and concrete Iceberg operations problem: reconciling catalog metadata with object storage to identify candidate orphaned or retained bytes and provide reviewable evidence. The read-only posture, explicit coverage gaps, signed report verification, and synthetic public example are useful foundations for cautious infrastructure teams.
+`/sandbox` itself returns 404; it is not linked as a standalone route. The actual CTA uses `/#sandbox`, and that section is present and working on the homepage, so this is not counted as a broken customer link.
 
-The main adoption constraint is proving a reliable first customer outcome. A buyer needs to understand which storage/catalog combinations are supported, grant a narrow read-only permission set, complete a first scan, interpret inconclusive coverage correctly, and know what their plan includes. The current example demonstrates the mechanics but does not establish customer ROI or real production-source compatibility by itself. Sales should qualify storage scale and audit/recovery labor rather than implying a small sample estimate justifies the subscription price.
+## Changes made in this pass
 
-## Changes on the current local branch
+- Added `provider_checkout_ready` in `services/iceberg_ledger/billing.py`. In production, Dodo and Paddle must be explicitly in live mode, Stripe must use a live secret key, provider API and webhook secrets must both exist, and the requested tier's product ID must be configured.
+- The workspace billing API only advertises a provider when all three plan products pass that readiness check.
+- The checkout function repeats the readiness check server-side before making an external checkout request; hiding the UI alone cannot bypass it.
+- The workspace now tells buyers checkout is temporarily unavailable and offers a contact route if no provider is ready.
+- Added regression coverage for incomplete webhook configuration and production-mode validation.
+- Added a member-visible monitor history endpoint and UI. It returns up to 50 completed runs for that monitor within the authorized workspace and shows report fingerprint, verdict, storage estimate, findings, object/version counts, and coverage gaps. This first v3 slice reuses existing signed reports; it does not claim a like-for-like trend when scope or coverage changes. It is in deployed revision `c623b226807b88f44f6ffe35c4b7627106a54936`; authenticated customer behavior still needs a safe test.
+- Monitor history now calculates changes from the next older capture only when selected scope, source, selector, scan options, and coverage all match. Otherwise it marks the run not comparable and suppresses deltas. The API does not return the internal fields used for this comparison, and the workspace labels bytes and cost as estimates.
+- Added a workspace-admin-only read-only connection preflight. It assumes the configured customer role, checks bucket versioning, performs a one-entry version-list request at the configured prefix, checks up to 20 selected Glue namespaces with at most 10 tables each, and optionally checks headers for a selected metadata object. It returns sanitized outcomes, retains no customer inventory, consumes no scan allowance, and does not bind an unconfirmed Design Partner scope. It is in the deployed source revision; customer-source behavior remains unverified.
+- Documented the preflight checks, warning meanings, limits, and scope behavior in the Connect sources chapter. The new monitor history and preflight UI include a narrow mobile layout.
+- Added comparable-run deltas to monitor history. Deltas are suppressed when the exact scope, source, selector, scan options, or coverage differ; the API strips comparison-only fields before returning results.
+- Added next scheduled attempt, latest run status/time, and last success/failure timestamps to the workspace monitor list. A monitor with no completed scan is now visibly distinguishable from one that has produced evidence.
+- Scheduler attempts blocked by an exhausted monthly allowance now create a failed monitor-operation record and a `plan_limit` alert with the retry time. The scheduler does not queue a scan, write a report, emit scan telemetry, or call `charge_run` successfully. The workspace labels this “not run · plan limit” and shows the reason; docs explicitly distinguish it from scan evidence.
+- Production readiness code includes a two-minute Redis heartbeat from the scheduled Celery recovery task. `/health` checks database, Redis, and that heartbeat, returns component states, and returns HTTP 503 when the scheduler/worker path has gone stale. Compose dependencies let the worker and scheduler start after the API process starts, avoiding a health-check startup deadlock. The code is in the deployed revision, but the public `/api/health` response is only generic readiness and does not prove scheduled work is processing.
+- Scheduled recovery isolates each workspace and each Celery dispatch. A transaction or dispatch failure for one workspace is logged and counted while remaining workspaces continue; queued scans and meter events remain available to the next recovery pass. The heartbeat reports partial recovery, which `/health` exposes as HTTP 200 with `status: degraded` and `worker: partial` so one tenant issue does not restart the whole service. Regression tests cover workspace isolation and partial health. This code is in the deployed revision; live worker processing has not been exercised against a customer workspace.
+- Workspace alerts now behave as a triage queue: open alerts sort first, workspace admins can acknowledge them, and the record retains acknowledgement time and actor. The action requires a same-origin workspace-admin session; workspace API keys and regular members cannot acknowledge alerts. The UI shows who acknowledged each item, with a safe fallback if that account is later removed. This has not been deployed.
+- Added a governed review case for each completed signed report. Workspace admins open and assign cases; an assigned member or admin can approve, reject with a reason, or request more evidence; admins can reopen closed cases. Each event records actor, timestamp, note, assignment, and the verified report fingerprint. Run-row locking serializes case creation and decisions; tenant-scoped tables cascade with the source run. This is an application-level event history, not a tamper-proof audit log against privileged database operators. It does not alter storage or claim compliance. It is in the deployed revision; authenticated customer behavior still needs a safe test.
+- Added a private JSON review packet download containing the signed report envelope plus its case and decision history. The endpoint re-verifies the report signature, checks every event’s fingerprint against it, and sends `no-store` cache headers. It does not embed the source metadata bundle; that remains a separate workspace download. It is in the deployed revision; authenticated customer behavior still needs a safe test.
+- Improved the hosted-checkout return flow. Stripe and Dodo now return to explicit workspace billing states; the authenticated owner view polls the server-recorded subscription briefly and distinguishes confirmed entitlement from a delayed or missing signed webhook. A checkout redirect alone never grants paid limits. This is in the deployed revision; no live purchase was created to exercise it.
+- Added six per-key API permissions: scan read, offline scan create, original bundle download, monitor read, alert read, and review read. Every key-eligible route checks the required permission server-side; admin actions remain session-only. New keys default to scan/report reads; legacy keys retain existing permissions through a migration default. This is in the deployed revision; scope enforcement still needs a dedicated live test workspace.
+- Added a durable request counter for API keys. A request is counted only when its key is unexpired, belongs to the requested workspace, and has the route's required scope; the workspace admin view shows the count with expiry and last-use time. This supports basic integration usage audits, but is not a per-route analytics or billing meter. It is in the deployed revision; usage behavior needs a dedicated live test workspace.
+- Fixed Next.js 16 navigation with global smooth scrolling by enabling its route-transition scroll override. A local browser regression now scrolls to the end of Docs, selects Home, and verifies the destination returns to the top.
 
-These changes are in `codex/premium-workspace-dashboard`; they are **not live** and have not been deployed as part of this audit.
+## Highest-priority customer work
 
-- The workspace dashboard was redesigned in the branch’s preceding commit to present operational activity in a more polished, premium layout.
-- Monitor history now compares object-level finding changes only when scope, source, scan options, selection, and complete coverage match. It reports newly flagged, no-longer-flagged, and changed observations, while explicitly avoiding the claim that “no longer flagged” means deleted or recovered. Detail loading is capped at 5,000 findings per snapshot and fails closed when details are too large or unavailable.
-- Workspace owners with Dodo subscriptions can request a Dodo customer-portal session. The server derives the customer ID from the authorized workspace billing record; the browser cannot supply an arbitrary Dodo customer ID. Returned links are required to use HTTPS on a Dodo Payments domain.
+### P0 — Close the paid activation path
 
-## Priority customer work
+1. The Dodo webhook secret is configured in Hostinger; an unsigned empty request previously reached payload validation. The new application revision is deployed, but a valid signed subscription event and its exactly-once entitlement effect still need a Dodo-supported test flow.
+2. Verify a provider-signed subscription event in a safe Dodo-supported test flow and confirm it grants the matching plan exactly once. Then verify cancellation and past-due events remove or time-bound access correctly.
+3. Send one contact-form and one monitor-alert test to an owner-approved recipient. Confirm provider acceptance, user-facing status, and support inbox handling without using customer addresses.
+4. Verify the full GitHub authorization and callback flow without creating duplicate customer accounts; the live API currently advertises GitHub sign-in as enabled.
 
-### P0 — Prove paid activation and support
-
-1. Exercise Dodo checkout in a supported test mode, process a provider-signed subscription event, and confirm the plan/limits are granted exactly once. Verify cancellation and past-due behavior. Do not use a production customer or charge as a test.
-2. Validate the new Dodo portal path against a test customer and confirm that the owner can reach subscription management. Stripe’s existing portal remains available. Paddle and Lemon Squeezy do not have an in-app portal flow yet.
-3. Confirm contact-message delivery with an approved test recipient, including failure feedback and a monitored support inbox.
-4. Record the supported production matrix in docs: catalog source, object store, permission scope, required inventory/version APIs, known limits, and expected scan duration. Keep unsupported sources clearly labeled.
+The fresh source images are deployed. Paid activation remains unverified until a signed provider event is accepted and the resulting entitlement is confirmed.
 
 ### P1 — Make recurring operations dependable
 
-- Add external monitor alert destinations with owner configuration, retry/backoff, delivery history, pause/resume, and secret-safe webhook management. Workspace-local alerts alone can be missed.
-- Show monitor last success/failure, next run, queue delay, and worker state from real telemetry. The compact public health endpoint cannot establish those details.
-- Make source preflight explain each required permission and distinguish permission failure from source absence. Incomplete listings must remain inconclusive and must never become a deletion claim.
-- Establish key rotation/revocation guidance and production migration observability for public API keys.
-- Collect design-partner evidence on time-to-first-result, false-positive handling, repeat use, and buyer ROI before scaling plan claims.
+- Monitor-alert email is implemented on this branch: each member opts in individually, pending sends are cancelled when they opt out, delivery history is visible to workspace admins, transient failures retry with bounded backoff, and Resend requests use an idempotency key. It remains **pending deployment and real provider verification**. Customer-owned webhooks, configurable routing, and an owner-approved provider delivery check remain future work.
+- Give monitors a clear last-success, last-failure, next-run, and queue-delay state. The public `/api/health` response does not demonstrate that workers or scheduled scans are processing work.
+- Add guided preflight-generated least-privilege policy validation and actionable remediation. The current local preflight checks a bounded subset of S3/Glue calls; it does not yet prove that a complete scan can read every required metadata object or version. Preserve the product's core guarantee: missing inventory must stay inconclusive, never be presented as proof of absence.
+- Verify the deployed API-key rotation, scope enforcement, and usage counts against a dedicated test workspace before marketing keys as general integration credentials.
 
-### P2 — Build v3 around validated workflows
+### P2 — Build the valuable 3.0 capabilities around real workflows
 
-1. **Comparable drift operations:** durable normalized snapshots, time-series views, customer-exportable diffs, and coverage-aware explanations.
-2. **Governed review:** reviewer assignment, decisions, comments, retention policy, and append-only/tamper-evident history tied to report fingerprints. Current review history is not immutable against privileged database access.
-3. **Portable evidence packets:** scope, capture metadata, coverage limitations, signatures/key identity, reviewer decisions, and offline verification instructions.
-4. **Lifecycle and additional connectors:** show pending storage transitions and add providers only after connector conformance tests prove version-listing semantics.
+1. **Cross-run drift history:** persist normalized, comparable snapshots; show what changed in references, object versions, retention state, cost estimates, and evidence coverage. Provide a time series and stable diff export. Do not infer change when a source was unavailable.
+2. **Governed review:** the first local slice now provides explicit reviewer assignment, approve/reject/request-more-evidence states, report-fingerprint-linked event history, and a downloadable signed-report review packet. Remaining work: stronger retention/tamper-evidence controls for regulated use, include an optional customer-approved source bundle, and validate with a pilot. Keep remediation as a separate customer-controlled action.
+3. **Enterprise evidence exports:** produce a portable evidence packet with source scope, capture time, coverage gaps, report signature/key identity, reviewer decisions, and verification instructions. Keep customer data private and make retention/deletion behavior configurable.
+4. **Lifecycle context and broader storage/catalog support:** surface pending lifecycle transitions and add connectors only after conformance tests prove version-listing semantics for each provider. The current supported boundary is Iceberg with S3/Glue and documented S3-compatible/CLI workflows; do not imply Azure, GCS, Hive, or other catalog support.
 
-Keep v3 roadmap cards clearly marked as planned until the full workflow ships. Do not imply broad catalog/cloud support or automated remediation before it is implemented and tested. Remediation should remain explicitly customer-controlled.
+These belong in v3 only after the v1 paid activation, first-scan onboarding, monitors, alerts, and support path are proven with real design partners. The roadmap cards are themes, not delivered features or committed dates.
 
-## Verification for this audit and local change set
+## Commercial and onboarding risks
 
-- Live read-only sweep: 24/24 sitemap pages and 35/35 discovered internal targets returned HTTP 200.
-- Live `/api/health`: HTTP 200, `{"status":"ready"}`.
-- Live `/api/auth/providers`: HTTP 200, GitHub enabled.
-- Full backend suite after current code changes: **69 passed**.
-- Ruff on changed Python API, billing, and test files: passed.
-- Frontend TypeScript check: passed after a monitor finding-union type fix.
-- Frontend lint: passed.
-- Frontend optimized production build: passed; 39 application routes generated.
-- Browser suite: 6 passed, 5 API-backed journeys failed, 1 skipped. The failures were caused by this preview running without the API/database services (signup returned 503 and sandbox reports did not load); public pages, docs mobile navigation, pricing, product, and contact UI checks passed. This is not counted as a live-site failure, but it leaves the authenticated dashboard and full API-backed browser flows unverified locally.
-- GitHub PR #2 Compose-backed full-stack workflow: passed, including Docker Compose startup, live/billing/timestamp integration checks, and the Playwright suite with its backend services available. GitHub Python workflow also passed. This supersedes the local preview limitation for broad integration coverage; the new authenticated dashboard still has no dedicated visual screenshot test.
-- `git diff --check`: passed.
-- Visual browser validation of the new authenticated dashboard and a Dodo portal session against a test customer remain before calling these features release-ready.
+- The synthetic example shows $2.06/month of estimated storage cost against subscriptions priced at $299, $499, and $1,499/month. That is useful as a workflow example, but it does not demonstrate ROI at current plan prices. Sales should qualify large storage scopes and quantify review labor, recovery, and audit-preparation value with customer-provided assumptions before recommending a tier.
+- There is no verified live paid conversion in this audit. Analytics events, synthetic scans, page views, and search indexing must not be presented as paying customers or proof of product-market fit.
+- First real scan setup asks the customer to understand S3/Glue scope and permissions. A bounded read-only preflight is now implemented locally; the next activation improvements are generated least-privilege policy validation, provider-policy examples, and a real customer pilot to confirm the required read set.
+- Enterprise support must remain contact-led until a response-time commitment is staffed, tracked, and explicitly offered.
 
-## Completion status
+## Verification run
 
-The observed public routes and discovery surface are healthy. Backend subscription-limit code matches the published tier values, but a real paid customer lifecycle remains unverified. At the time of this audit the live site had not yet received this branch’s dashboard, monitor-drift, or Dodo portal changes; after release, recheck the dashboard route, portal availability for a test subscription, monitor history, and public sitemap. No claim of customer adoption, paid revenue, or product-market fit is supported by this audit.
+- `ruff check` on the changed Python API, worker, and regression-test modules: passed after a style fix.
+- `pytest -q`: the full backend suite passed **76 tests** after alert-delivery conflict handling was added.
+- Frontend `npm run typecheck`: passed.
+- Frontend `npm run lint -- --no-warn-ignored`: passed.
+- Frontend `npm run build`: passed; Next.js generated all 39 application routes/pages.
+- Current refresh: **full backend suite: 70 passed**; Ruff passed across `services/iceberg_ledger` and `tests`; frontend typecheck, lint, and production build passed after adding opt-in alert email; `git diff --check` passed.
+- `docker compose --env-file .env.production -f compose.production.yml config --quiet`: passed. This validates local Compose interpolation only; it does not establish that Hostinger has matching values or that the live services have restarted on this revision.
+- Local Playwright checks: **4 passed** across Docs/legal navigation (including return-to-top), product overview, pricing-plan selection through signup, and contact form confirmation. Contact delivery was mocked; this does not verify Resend delivery.
+- Local Docker Compose integration checks: live MinIO scan and scheduled monitor passed; signed Stripe subscription and invoice application/idempotency plus PDF/RLS passed; RFC 3161 timestamp verification passed.
+- Local browser end-to-end suite: **11 passed, 1 skipped**. It covers the synthetic report journey, public pages and legal links, pricing selection, contact confirmation, API-key scope/count/revocation, workspace invites, mobile calculator/docs, and an offline scan. The GA4-specific test skipped because no measurement ID was configured. One stale checkout-copy assertion was updated to match the current UI before the passing rerun.
+- Docker Compose services were stopped after verification without deleting the local persistent volumes.
+- Live read-only route and sitemap checks: 24/24 sitemap pages returned 200; 34 internal targets had no GET failures.
+- Live synthetic sandbox scan: passed in the isolated browser. No consent choice was saved, no account was created, no email was sent, and no live charge or billing event was generated.
+
+## Current completion status
+
+**Public product and synthetic proof path:** operational in the inspected production journey; 24/24 sitemap URLs returned 200 and four public Playwright journeys passed.
+**Backend plan-limit implementation:** present and regression-tested.
+**Live readiness:** `/api/health` reports ready and `/api/auth/providers` reports GitHub enabled. These endpoints do not prove payment activation, customer alert delivery, or a successful scheduled scan against a customer source.
+**Customer alert email:** implemented on the current branch with per-member opt-in, retryable outbox, idempotency protection, cancellation on opt-out, admin delivery history, and privacy-limited message content. Focused tests and the full 76-test backend suite pass; Ruff, frontend typecheck/lint/build also pass. This feature is not deployed and no real email was sent. Contact-form delivery is configured but unverified.
+**Paid purchase → valid signed event → entitlement:** not verified in this read-only audit.
+**Workspace operations and governance features:** dashboard redesign, monitor history, connection preflight, quota-blocked monitor events, workspace-isolated recovery, alert acknowledgement, fingerprint-linked review workflow, signed review packet, checkout-return clarity, and API-key scopes/request counts are included in deployed revision `c623b226807b88f44f6ffe35c4b7627106a54936`. Review history is application-level and is not tamper-proof against privileged database changes. Authenticated acceptance behavior still requires a dedicated customer-safe test workspace.
+**Remaining v3 drift and stronger evidence-retention/tamper-evidence capabilities:** **roadmap only**, with concrete product definitions above.
