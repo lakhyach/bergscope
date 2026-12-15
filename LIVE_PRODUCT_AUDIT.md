@@ -10,6 +10,7 @@
 - `compose.hostinger.yml` does not pass `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, web-identity configuration, or another Bergscope AWS caller identity to the API/worker. The checked local `.env.production` has no `AWS_*` or `BERGSCOPE_AWS_*` variables. This does not reveal whether Hostinger injects a platform identity outside Compose; the live caller identity could not be inspected because VPS SSH authentication is unavailable.
 - Added a sanitized, actionable preflight message for AWS `NoCredentialsError` / `PartialCredentialsError`; the worker’s customer-visible scan failure also explains the CLI offline-bundle fallback. Workspace guidance and Docs now explain that the hosted identity must be configured before a customer role can be assumed.
 - Added a regression test for the no-credentials preflight path. Local full-stack behavior and the Hostinger runtime identity still require verification. Until the live identity is confirmed, **hosted AWS scans and AWS Glue live capture are unverified and must not be promised as ready**; the documented Inspector CLI/offline-bundle path remains the available customer-owned execution path.
+- Follow-up reliability fix: worker-level `NoCredentialsError` and `PartialCredentialsError` now fail immediately instead of entering transient-error retry backoff. This does not resolve the missing hosted identity; it shortens the time to a clear customer-facing error. Regression coverage passes locally.
 
 ## CLI distribution install-path gap — 15 December 2026
 
@@ -23,6 +24,7 @@
 - Updated the authenticated workspace dashboard with a data-driven seven-day evidence activity graph, animated graph draw, subtle animated evidence-flow particles, refined glass surfaces, improved status contrast, a manual refresh action, and a 30-second refresh cadence. The graph uses actual workspace run records; the workflow visualization describes the read-only evidence sequence and does not claim a scan is active unless a real queued/running scan exists.
 - Frontend `npm run typecheck`, `npm run lint`, and `npm run build` passed locally. GitHub `Build and verify` run 87 passed, including Python and full-stack integration; the production container publish job completed successfully.
 - Automatic Hostinger update failed with Cloudflare 1010 (`browser_signature_banned`, non-retryable). Tailscale SSH from this workstation could not authenticate to the VPS, so no manual deployment was performed. Live `/api/health` still reports `ready`, but the refreshed dashboard is **not confirmed live**. Published image revision: `d5a3654a7489f9928cd8a04b8945fe03d7ce117f`.
+- The cockpit is not a static mock: its seven-day graph and outcome donut are derived from the authenticated workspace APIs; queued/running state, monitor count, and unacknowledged alerts use loaded run/monitor/alert records. The styling supports the requested premium glass interface and collapses the chart/flow and workspace controls for narrow screens. The latest dashboard design has not been re-verified against a live signed-in workspace in this audit.
 
 ## Roadmap accuracy refresh — 15 December 2026
 
