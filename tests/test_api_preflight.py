@@ -1,7 +1,7 @@
 from contextlib import contextmanager
 from uuid import uuid4
 
-from botocore.exceptions import ClientError
+from botocore.exceptions import ClientError, NoCredentialsError
 from fastapi.testclient import TestClient
 from iceberg_ledger import api as api_module
 from iceberg_ledger import live
@@ -109,6 +109,31 @@ def test_preflight_sanitizes_assume_role_access_denied(monkeypatch):
     assert result["ok"] is False
     assert "private account detail" not in str(result)
     assert "trust policy" in result["checks"][0]["detail"]
+
+
+def test_preflight_explains_missing_hosted_aws_identity_and_offline_path(monkeypatch):
+    config = CaptureConfig(
+        scope={"bucket": "customer-lake", "prefix": "warehouse"},
+        role_arn="arn:aws:iam::123456789012:role/BergscopeReadOnly",
+    )
+
+    class STS:
+        def assume_role(self, **kwargs):
+            raise NoCredentialsError()
+
+    class Session:
+        def client(self, service, **kwargs):
+            return STS()
+
+    monkeypatch.setattr(live.boto3, "Session", lambda **kwargs: Session())
+
+    result = live.connection_preflight(uuid4(), config)
+
+    assert result["ok"] is False
+    detail = result["checks"][0]["detail"]
+    assert "hosted AWS identity is unavailable" in detail
+    assert "Inspector CLI" in detail
+    assert "credentials" not in detail.lower()
 
 
 def test_preflight_endpoint_requires_admin_and_keeps_scope_unbound(monkeypatch):

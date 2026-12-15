@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
 from urllib.parse import quote, urlencode, urlparse
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 import stripe
@@ -384,10 +384,11 @@ def check_table_limit(bundle, maximum):
 def charge_run(tx, workspace):
     maximum, _ = limits(tx, workspace)
     tx.execute("SELECT id FROM workspaces WHERE id=%s FOR UPDATE", (workspace,))
-    used = tx.execute("""SELECT count(*) AS n FROM runs WHERE workspace_id=%s
+    used = tx.execute("""SELECT count(*) AS n FROM run_usage WHERE workspace_id=%s
                          AND created_at >= date_trunc('month', now())""", (workspace,)).fetchone()["n"]
     if used >= maximum:
         return False
+    tx.execute("INSERT INTO run_usage(id,workspace_id) VALUES (%s,%s)", (uuid4(), workspace))
     tx.execute("INSERT INTO telemetry(workspace_id,name) VALUES (%s,'run_requested')", (workspace,))
     return True
 

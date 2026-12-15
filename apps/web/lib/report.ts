@@ -32,7 +32,18 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch("/api/" + path, { ...init, cache: "no-store" });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(typeof body.detail === "string" ? body.detail : "Check the input and try again.");
+    const detail = body.detail;
+    if (typeof detail === "string") throw new Error(detail);
+    if (detail && typeof detail === "object" && typeof detail.message === "string") {
+      const checks = (Array.isArray(detail.checks) ? detail.checks as unknown[] : []).flatMap((entry): string[] => {
+        if (!entry || typeof entry !== "object") return [];
+        const item = entry as Record<string, unknown>;
+        return typeof item.name === "string" && typeof item.detail === "string"
+          ? [`${item.name}: ${item.detail}`] : [];
+      });
+      throw new Error([detail.message, ...checks].join("\n"));
+    }
+    throw new Error("Check the input and try again.");
   }
   return body as T;
 }

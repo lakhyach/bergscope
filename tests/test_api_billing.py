@@ -16,6 +16,7 @@ from iceberg_ledger.api import app
 from iceberg_ledger.billing import (
     PlanScopeExceeded,
     authenticated_body,
+    charge_run,
     check_table_limit,
     enforce_design_partner_scope,
     normal_event,
@@ -24,6 +25,34 @@ from iceberg_ledger.billing import (
 from iceberg_ledger.bundle import Root
 from iceberg_ledger.model import Scope
 from iceberg_ledger.worker import queue
+
+
+def test_monthly_run_quota_uses_separate_meter_that_survives_evidence_deletion(monkeypatch):
+    workspace = uuid4()
+    usage = []
+    queries = []
+    monkeypatch.setattr(billing, "limits", lambda _tx, _workspace: (1, 25))
+
+    class Result:
+        def fetchone(self):
+            return {"n": len(usage)}
+
+    class Transaction:
+        def execute(self, query, params):
+            queries.append(query)
+            if "FROM run_usage" in query:
+                return Result()
+            if query.startswith("INSERT INTO run_usage"):
+                usage.append(params)
+            return Result()
+
+    tx = Transaction()
+    assert charge_run(tx, workspace)
+    # Evidence deletion only removes the `runs` row; the independent usage ledger remains.
+    assert not charge_run(tx, workspace)
+    assert len(usage) == 1
+    assert any("FROM run_usage" in query for query in queries)
+    assert all("FROM runs" not in query for query in queries)
 
 
 def test_celery_redis_queue_uses_long_blocking_pop_to_limit_idle_reads():

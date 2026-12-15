@@ -20,7 +20,7 @@ from uuid import UUID, uuid4
 import httpx
 import redis
 import stripe
-from fastapi import APIRouter, FastAPI, HTTPException, Request
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 from kombu.exceptions import OperationalError as BrokerError
@@ -729,12 +729,34 @@ def check_live_config(workspace, config):
         raise HTTPException(422, "AWS scanning requires a read-only role ARN")
 
 
+def require_live_connection(workspace, config):
+    """Reject broken live sources before consuming scan allowance or saving monitors."""
+    with transaction(workspace) as tx:
+        bound_scope = tx.execute(
+            "SELECT bucket,prefix FROM workspace_plan_scopes WHERE workspace_id=%s", (workspace,),
+        ).fetchone()
+        if bound_scope:
+            try:
+                enforce_design_partner_scope(tx, workspace, config.scope, bind_if_unset=False)
+            except PlanScopeExceeded as error:
+                raise HTTPException(402, str(error)) from None
+
+    result = connection_preflight(workspace, config)
+    if not result["ok"]:
+        failures = [check for check in result["checks"] if check["status"] == "fail"]
+        raise HTTPException(422, detail={
+            "message": "Read-only connection checks failed. Resolve these issues before starting a live scan or monitor.",
+            "checks": failures,
+        })
+
+
 @api.post("/workspaces/{workspace}/scans/live", status_code=202)
 def live_scan(workspace: UUID, config: CaptureConfig, request: Request):
     check_origin(request)
     workspace_access(request, workspace, "admin", allow_key=False)
     check_live_config(workspace, config)
     rate("runs:" + str(workspace), 20)
+    require_live_connection(workspace, config)
     return enqueue(workspace, "live", None, config.model_dump(mode="json"), config.scope)
 
 
@@ -759,6 +781,27 @@ def scans(workspace: UUID, request: Request):
                           (workspace,)).fetchall()
 
 
+@api.get("/workspaces/{workspace}/scans/activity")
+def scan_activity(workspace: UUID, request: Request, days: int = Query(default=90, ge=7, le=90)):
+    """Return a bounded daily run count for the workspace dashboard chart."""
+    workspace_access(request, workspace, api_scope="scans:read")
+    with transaction(workspace) as tx:
+        return tx.execute(
+            """WITH calendar AS (
+                   SELECT generate_series(current_date - (%s::int - 1), current_date, interval '1 day')::date AS day
+               ), daily AS (
+                   SELECT created_at::date AS day, count(*) AS runs
+                   FROM run_usage
+                   WHERE workspace_id=%s AND created_at >= current_date - (%s::int - 1)
+                   GROUP BY created_at::date
+               )
+               SELECT calendar.day, coalesce(daily.runs, 0) AS runs
+               FROM calendar LEFT JOIN daily USING (day)
+               ORDER BY calendar.day""",
+            (days, workspace, days),
+        ).fetchall()
+
+
 @api.get("/workspaces/{workspace}/scans/{identity}")
 def read_scan(workspace: UUID, identity: UUID, request: Request):
     workspace_access(request, workspace, api_scope="scans:read")
@@ -766,6 +809,33 @@ def read_scan(workspace: UUID, identity: UUID, request: Request):
     if not row:
         raise HTTPException(404, "Scan not found")
     return row
+
+
+@api.delete("/workspaces/{workspace}/scans/{identity}")
+def delete_scan(workspace: UUID, identity: UUID, request: Request):
+    """Let workspace admins permanently remove a terminal run and its stored inputs."""
+    check_origin(request)
+    workspace_access(request, workspace, "admin", allow_key=False)
+    rate("scan-delete:" + str(workspace), 30)
+    with transaction(workspace) as tx:
+        run = tx.execute(
+            """SELECT status,report->>'fingerprint' AS fingerprint
+               FROM runs WHERE workspace_id=%s AND id=%s FOR UPDATE""",
+            (workspace, identity),
+        ).fetchone()
+        if not run:
+            raise HTTPException(404, "Evidence run not found")
+        if run["status"] in {"queued", "running"}:
+            raise HTTPException(409, "Wait for the evidence run to finish before deleting it")
+        receipt = False
+        if run["fingerprint"]:
+            receipt_row = tx.execute(
+                "SELECT EXISTS(SELECT 1 FROM receipts WHERE fingerprint=%s) AS registered",
+                (run["fingerprint"],),
+            ).fetchone()
+            receipt = bool(receipt_row and receipt_row["registered"])
+        tx.execute("DELETE FROM runs WHERE workspace_id=%s AND id=%s", (workspace, identity))
+    return {"deleted": True, "public_receipt_remains": receipt}
 
 
 @api.get("/workspaces/{workspace}/scans/{identity}/stream")
@@ -942,6 +1012,7 @@ def monitor(workspace: UUID, data: Monitor, request: Request):
     check_origin(request)
     workspace_access(request, workspace, "admin", allow_key=False)
     check_live_config(workspace, data.config)
+    require_live_connection(workspace, data.config)
     identity = uuid4()
     with transaction(workspace) as tx:
         tx.execute("SELECT id FROM workspaces WHERE id=%s FOR UPDATE", (workspace,))
@@ -1381,9 +1452,11 @@ def billing(workspace: UUID, request: Request):
                            (workspace,)).fetchone()
         maximum, table_limit = limits(tx, workspace)
         allowed_monitors = monitor_limit(tx, workspace)
+        used_runs = tx.execute("""SELECT count(*) AS n FROM run_usage WHERE workspace_id=%s
+                                 AND created_at >= date_trunc('month', now())""", (workspace,)).fetchone()["n"]
     enabled = [provider for provider in ("stripe", "paddle", "dodo")
                if all(provider_checkout_ready(provider, plan) for plan in PLANS)]
-    return {"account": data, "runLimit": maximum, "tableLimit": table_limit,
+    return {"account": data, "runLimit": maximum, "usedRuns": used_runs, "tableLimit": table_limit,
             "monitorLimit": allowed_monitors, "providers": enabled,
             "invoices": invoices, "profile": profile, "scope": scope}
 

@@ -4,11 +4,47 @@
 **Target:** `https://bergscope.com`
 **Scope:** Public customer journey, discovery pages, synthetic analysis, pricing and plan implementation, live health, and publicly observable integration readiness. The approved Bergscope image rollout is recorded below. No account, subscription, message, or customer data was created.
 
+## AWS live-scan identity gap — 15 December 2026
+
+- Code inspection confirms hosted AWS preflight and scan workers call STS `AssumeRole` with ambient credentials from the Bergscope runtime. The customer role ARN and workspace ExternalId do not provide the caller identity needed to make that STS call.
+- `compose.hostinger.yml` does not pass `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, web-identity configuration, or another Bergscope AWS caller identity to the API/worker. The checked local `.env.production` has no `AWS_*` or `BERGSCOPE_AWS_*` variables. This does not reveal whether Hostinger injects a platform identity outside Compose; the live caller identity could not be inspected because VPS SSH authentication is unavailable.
+- Added a sanitized, actionable preflight message for AWS `NoCredentialsError` / `PartialCredentialsError`; the worker’s customer-visible scan failure also explains the CLI offline-bundle fallback. Workspace guidance and Docs now explain that the hosted identity must be configured before a customer role can be assumed.
+- Added a regression test for the no-credentials preflight path. Local full-stack behavior and the Hostinger runtime identity still require verification. Until the live identity is confirmed, **hosted AWS scans and AWS Glue live capture are unverified and must not be promised as ready**; the documented Inspector CLI/offline-bundle path remains the available customer-owned execution path.
+- Follow-up reliability fix: worker-level `NoCredentialsError` and `PartialCredentialsError` now fail immediately instead of entering transient-error retry backoff. This does not resolve the missing hosted identity; it shortens the time to a clear customer-facing error. Regression coverage passes locally.
+
+## Live-source acceptance guard — 15 December 2026
+
+- Live scan submissions and monitor setup now run the same bounded, read-only connection checks server-side before queueing work or saving a monitor. Failed checks return their sanitized name and next step; a failed scan preflight does not consume monthly scan allowance. Warnings remain non-blocking and continue to identify incomplete evidence coverage.
+- The workspace API error renderer now displays the preflight checks returned by the server. Documentation describes the automatic acceptance check as well as the optional manual check.
+- Added endpoint regression tests for failed live-scan and monitor setup. Local validation: full Python suite passed (80 tests), Ruff passed, and frontend lint/typecheck passed. GitHub Actions Python and full-stack checks passed on PR #4; the full-stack run exercised Compose startup, the local MinIO live scan and monitor, billing/timestamp integration, and Playwright E2E.
+- This guard makes the missing production AWS identity fail before a customer is charged or left with a broken monitor; it does **not** configure that identity. AWS live scanning remains unavailable until the runtime caller identity is configured and tested.
+
+## CLI distribution install-path gap — 15 December 2026
+
+- The public CLI guide instructed users to install `iceberg-ledger-inspector` from PyPI, but a direct lookup of `https://pypi.org/pypi/iceberg-ledger-inspector/json` returned HTTP 404. That install command could not work for a new user.
+- Updated the CLI guide and product docs to install directly from the public GitHub source and explicitly state that a PyPI release is not available yet. This avoids claiming a package release that has not been published.
+- Verified a clean Python 3.11 virtual environment can install the package from the public GitHub `main` using the documented VCS install form, resolve its declared dependencies, and run `python -m iceberg_ledger.cli --demo`; it returned the expected synthetic `Retained / Leaked` report with 96,000,001,042 bytes and zero coverage issues. This validates the source-install path, not a PyPI release.
+- Validation of the current local changes: `pytest -q` passed (77 tests), Ruff passed, and frontend typecheck, lint, and production build passed. GitHub `Build and verify` passed for the preceding AWS diagnostic commit; the documentation follow-up is being pushed separately for CI.
+
 ## Workspace cockpit refresh — 15 December 2026
 
 - Updated the authenticated workspace dashboard with a data-driven seven-day evidence activity graph, animated graph draw, subtle animated evidence-flow particles, refined glass surfaces, improved status contrast, a manual refresh action, and a 30-second refresh cadence. The graph uses actual workspace run records; the workflow visualization describes the read-only evidence sequence and does not claim a scan is active unless a real queued/running scan exists.
 - Frontend `npm run typecheck`, `npm run lint`, and `npm run build` passed locally. GitHub `Build and verify` run 87 passed, including Python and full-stack integration; the production container publish job completed successfully.
 - Automatic Hostinger update failed with Cloudflare 1010 (`browser_signature_banned`, non-retryable). Tailscale SSH from this workstation could not authenticate to the VPS, so no manual deployment was performed. Live `/api/health` still reports `ready`, but the refreshed dashboard is **not confirmed live**. Published image revision: `d5a3654a7489f9928cd8a04b8945fe03d7ce117f`.
+- The cockpit is not a static mock: its seven-day graph and outcome donut are derived from the authenticated workspace APIs; queued/running state, monitor count, and unacknowledged alerts use loaded run/monitor/alert records. The styling supports the requested premium glass interface and collapses the chart/flow and workspace controls for narrow screens. The latest dashboard design has not been re-verified against a live signed-in workspace in this audit.
+
+### Workspace dashboard follow-up — 15 December 2026
+
+- The activity trend previously counted only the latest 100 run records, which made longer customer histories appear incomplete. Added a workspace-scoped `/scans/activity` endpoint with a maximum 90-day window and zero-filled dates, available to users who already have scan-read access.
+- The dashboard now offers 7-, 30-, and 90-day views. Longer windows group dates into readable intervals; chart totals are labeled separately from status cards, which summarize the latest 100 runs. The visual evidence path remains descriptive and does not claim a live scan unless one is queued or running.
+- Verification on this branch: API activity endpoint regression tests **3 passed**; Ruff, frontend typecheck, lint, and production build passed. This change is not yet merged or confirmed on the live app.
+
+### Customer data controls and dashboard polish — 15 December 2026
+
+- Fixed the 30/90-day activity graph’s time buckets so every date contributes to exactly one interval; 90-day totals no longer overlap or double-count days.
+- Added owner/admin-only deletion for completed and failed evidence runs. The API rejects queued/running runs, blocks API-key use, locks the run row during the state check, removes the uploaded bundle/report and FK-linked review/alert history, and does not restore quota. Public fingerprint receipts remain available and are disclosed before confirmation.
+- Added the delete action in workspace run history, a confirmation describing the retained public receipt/download copies and removed workspace history, API documentation, and privacy-notice language. Refined glass-card hover light while preserving reduced-motion behavior.
+- Local verification: full backend suite **87 passed**, Ruff passed, frontend typecheck/lint/optimized build passed. Docker Desktop’s Linux engine was unavailable locally, so Compose-backed verification ran in GitHub Actions instead; both Python and full-stack jobs passed, including Compose integrations and Playwright E2E on commit `69e3444`. This branch is not live until merged and deployed.
 
 ## Roadmap accuracy refresh — 15 December 2026
 

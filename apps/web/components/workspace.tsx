@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Activity, ArrowRight, BookOpenCheck, Check, CircleAlert, Cloud, Database, FileCheck2, Github, HardDrive, KeyRound, Layers3, LogOut, RefreshCw, ShieldCheck, Upload } from "lucide-react";
+import { Activity, ArrowRight, BookOpenCheck, Check, CircleAlert, Cloud, Database, FileCheck2, Github, HardDrive, KeyRound, Layers3, LogOut, RefreshCw, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { api, jsonPost, Report } from "@/lib/report";
 import { trackAnalyticsEvent } from "@/lib/analytics";
 import { ReportView } from "./sandbox";
@@ -42,13 +42,14 @@ type MonitorSnapshot = { id: string; status: string; created_at: string; changed
 type PreflightResult = { ok: boolean; readOnly: boolean; checks: { name: string; status: "pass" | "warning" | "fail"; detail: string }[] };
 type TeamMember = { id: string; email: string; role: string };
 type Token = { id: string; label: string; created_at: string; expires_at: string | null; last_used_at: string | null; request_count: number; scopes: string[] };
-type Billing = { account: { plan: string; status: string; provider: string; past_due_ends_at: string | null } | null; runLimit: number;
+type Billing = { account: { plan: string; status: string; provider: string; past_due_ends_at: string | null } | null; runLimit: number; usedRuns: number;
   tableLimit: number; monitorLimit: number;
   scope: { bucket: string; prefix: string; bound_at: string } | null;
   profile: { buyer_name: string; country: string; tax_id: string | null } | null;
   providers: string[]; invoices: { provider: string; provider_invoice: string; currency: string; minor_amount: number }[] };
 type Analytics = { events: { name: string; count: number }[]; timeToValueSeconds: number | null;
   activity: { day: string; runs: number }[]; retention90Days: { active_days: number; active_weeks: number } };
+type RunActivity = { day: string; runs: number };
 
 const value = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 const lines = (form: FormData, key: string) => value(form, key).split(/\r?\n/).filter(Boolean);
@@ -171,6 +172,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
   const admin = current.role !== "member";
   const owner = current.role === "owner";
   const [runs, setRuns] = useState<Run[]>([]);
+  const [runActivity, setRunActivity] = useState<RunActivity[]>([]);
   const [monitors, setMonitors] = useState<Monitor[]>([]);
   const [monitorHistory, setMonitorHistory] = useState<{ id: string; rows: MonitorSnapshot[] } | null>(null);
   const [alerts, setAlerts] = useState<Notice[]>([]);
@@ -194,13 +196,14 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
   const [createdKey, setCreatedKey] = useState("");
   const [invitation, setInvitation] = useState("");
   const [tab, setTab] = useState<"runs" | "monitor" | "settings">(initialPlan ? "settings" : "runs");
+  const [activityRange, setActivityRange] = useState<7 | 30 | 90>(7);
 
   const refresh = useCallback(async () => {
-    const [nextRuns, nextMonitors, nextAlerts, nextTeam, nextNotificationPreference] = await Promise.all([
-      api<Run[]>(root + "scans"), api<Monitor[]>(root + "monitors"), api<Notice[]>(root + "alerts"),
+    const [nextRuns, nextRunActivity, nextMonitors, nextAlerts, nextTeam, nextNotificationPreference] = await Promise.all([
+      api<Run[]>(root + "scans"), api<RunActivity[]>(root + "scans/activity?days=90"), api<Monitor[]>(root + "monitors"), api<Notice[]>(root + "alerts"),
       api<TeamMember[]>(root + "members"), api<NotificationPreference>(root + "notification-preferences"),
     ]);
-    setRuns(nextRuns); setMonitors(nextMonitors); setAlerts(nextAlerts); setTeam(nextTeam);
+    setRuns(nextRuns); setRunActivity(nextRunActivity); setMonitors(nextMonitors); setAlerts(nextAlerts); setTeam(nextTeam);
     setNotificationPreference(nextNotificationPreference);
     if (admin) {
       const [nextKeys, nextAnalytics, nextAlertDeliveries] = await Promise.all([
@@ -273,6 +276,23 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
 
   function selectRun(id: string) { setResult(undefined); setStatus("loading"); setSelected(id); }
 
+  function deleteRun(run: Run) {
+    const accepted = window.confirm(
+      "Permanently delete this completed or failed run, its uploaded bundle, report, linked review/alert history, and monitor snapshot entry? This does not refund the run allowance. A minimal usage record without the run ID, report, or bundle remains for quota and aggregate activity. Any published fingerprint receipt remains public, and downloaded copies cannot be recalled.",
+    );
+    if (!accepted) return;
+    void perform(async () => {
+      const result = await api<{ deleted: boolean; public_receipt_remains: boolean }>(
+        root + "scans/" + run.id, { method: "DELETE" },
+      );
+      if (selected === run.id) { setSelected(""); setResult(undefined); setStatus(""); }
+      await refresh();
+      setMessage(result.public_receipt_remains
+        ? "Evidence run and source bundle deleted. Its published fingerprint receipt remains public; the minimal usage record remains."
+        : "Evidence run and source bundle deleted. The minimal usage record remains; run allowance was not refunded.");
+    });
+  }
+
   function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const file = new FormData(event.currentTarget).get("bundle");
@@ -337,16 +357,24 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
   }
 
   const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const recentDays = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(today);
-    date.setDate(today.getDate() - (6 - index));
-    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-    const count = runs.filter(run => {
-      const created = new Date(run.created_at);
-      return created.getFullYear() === date.getFullYear() && created.getMonth() === date.getMonth() && created.getDate() === date.getDate();
-    }).length;
-    return { key, label: new Intl.DateTimeFormat("en", { weekday: "short" }).format(date), count };
+  today.setUTCHours(0, 0, 0, 0);
+  const bucketCount = activityRange === 7 ? 7 : activityRange === 30 ? 10 : 13;
+  const activityByDay = new Map(runActivity.map(item => [item.day.slice(0, 10), item.runs]));
+  const recentDays = Array.from({ length: bucketCount }, (_, index) => {
+    const firstOffset = activityRange - Math.ceil((index + 1) * activityRange / bucketCount);
+    const endOffset = activityRange - Math.ceil(index * activityRange / bucketCount) - 1;
+    const end = new Date(today);
+    end.setUTCDate(today.getUTCDate() - firstOffset);
+    const key = end.toISOString().slice(0, 10);
+    const count = Array.from({ length: endOffset - firstOffset + 1 }, (_, offset) => {
+      const day = new Date(today);
+      day.setUTCDate(today.getUTCDate() - firstOffset - offset);
+      return activityByDay.get(day.toISOString().slice(0, 10)) ?? 0;
+    }).reduce((total, runs) => total + runs, 0);
+    const label = activityRange === 7
+      ? new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" }).format(end)
+      : new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" }).format(end);
+    return { key, label, count };
   });
   const maxDailyRuns = Math.max(1, ...recentDays.map(day => day.count));
   const chartPoints = recentDays.map((day, index) => ({
@@ -399,9 +427,9 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
       </div>
       <div className="ops-visual-grid">
         <section className="ops-glass ops-activity" aria-labelledby="ops-activity-heading">
-          <div className="ops-panel-heading"><div><p className="ops-overline">WORKSPACE ACTIVITY</p><h3 id="ops-activity-heading">Evidence run volume</h3></div><span className="ops-range">LAST 7 DAYS</span></div>
+          <div className="ops-panel-heading"><div><p className="ops-overline">WORKSPACE ACTIVITY</p><h3 id="ops-activity-heading">Accepted runs</h3></div><div className="ops-range-select" role="group" aria-label="Activity chart period">{([7, 30, 90] as const).map(days => <button key={days} type="button" aria-label={`Show ${days}-day run history`} aria-pressed={activityRange === days} onClick={() => setActivityRange(days)}>{days}d</button>)}</div></div>
           {dataReady ? <>
-            <div className="ops-chart" role="img" aria-label={`Evidence runs in the last 7 days: ${recentDays.map(day => `${day.label} ${day.count}`).join(", ")}`}>
+            <div className="ops-chart" role="img" aria-label={`Evidence runs in the last ${activityRange} days: ${recentDays.map(day => `${day.label} ${day.count}`).join(", ")}`}>
               <svg className="ops-activity-plot" viewBox="0 0 600 112" preserveAspectRatio="none" aria-hidden="true">
                 <defs><linearGradient id="activity-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="currentColor" stopOpacity=".24"/><stop offset="1" stopColor="currentColor" stopOpacity="0"/></linearGradient></defs>
                 {[22, 57, 92].map(y => <line key={y} x1="12" x2="588" y1={y} y2={y} className="ops-plot-gridline"/>)}
@@ -409,10 +437,10 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
                 <polyline points={activityLine} className="ops-plot-line"/>
                 {chartPoints.map(point => <g key={point.key} className="ops-plot-point"><circle cx={point.x} cy={point.y} r="3.5"/><title>{`${point.label}: ${point.count} ${point.count === 1 ? "run" : "runs"}`}</title></g>)}
               </svg>
-              <div className="ops-chart-days">{chartPoints.map(day => <div key={day.key}><strong>{day.count || ""}</strong><small>{day.label}</small></div>)}</div>
+              <div className="ops-chart-days" style={{ gridTemplateColumns: `repeat(${chartPoints.length},minmax(0,1fr))` }}>{chartPoints.map(day => <div key={day.key}><strong>{day.count || ""}</strong><small>{day.label}</small></div>)}</div>
             </div>
-            {!runs.length && <p className="ops-empty-note">No evidence runs in the loaded history yet. Start with a sample bundle or connect a read-only scope.</p>}
-            <div className="ops-chart-foot"><span><i className="ops-legend-dot complete"/> Completed <b>{completedRuns}</b></span><span><i className="ops-legend-dot active"/> In progress <b>{activeRuns}</b></span><span><i className="ops-legend-dot failed"/> Failed <b>{failedRuns}</b></span></div>
+            {!recentDays.some(day => day.count) && <p className="ops-empty-note">No accepted runs in this period. Start with a sample bundle or connect a read-only scope.</p>}
+            <div className="ops-chart-foot"><span><i className="ops-legend-dot complete"/> Completed <b>{completedRuns}</b></span><span><i className="ops-legend-dot active"/> In progress <b>{activeRuns}</b></span><span><i className="ops-legend-dot failed"/> Failed <b>{failedRuns}</b></span><small>Accepted runs include evidence later deleted · status totals: latest 100 retained runs.</small></div>
           </> : <p className="ops-empty-note">{error ? "We couldn’t check workspace activity. Use refresh to try again." : "Loading the recent run history…"}</p>}
         </section>
         <section className="ops-glass ops-workflow" aria-labelledby="ops-workflow-heading">
@@ -460,8 +488,11 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
           <Link href="/api/demo/polaris/bundle" download prefetch={false}>Download a sample bundle</Link>
         </form>
         <div className="surface"><h2>Run history</h2>
-          {runs.length ? <div className="dashboard-list">{runs.map(run => <button key={run.id} className="run-row" onClick={() => selectRun(run.id)}>
-            <span>{run.kind} <small>{new Date(run.created_at).toLocaleString()}</small></span><strong>{run.status}</strong></button>)}</div> :
+          {runs.length ? <div className="dashboard-list">{runs.map(run => <div key={run.id} className="run-history-row">
+            <button className="run-row run-row-open" onClick={() => selectRun(run.id)}>
+              <span>{run.kind} <small>{new Date(run.created_at).toLocaleString()}</small></span><strong>{run.status}</strong></button>
+            {admin && run.status !== "queued" && run.status !== "running" && <button type="button" className="run-delete" aria-label={`Delete ${run.kind} run from ${new Date(run.created_at).toLocaleString()}`} onClick={() => deleteRun(run)}><Trash2 size={15}/><span>Delete</span></button>}
+          </div>)}</div> :
             <p>Upload a bundle to start your first evidence run.</p>}
         </div>
       </div>
@@ -480,7 +511,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
     </>}
     {tab === "monitor" && <>
       {admin && <form className="surface form-stack" onSubmit={live} onChange={() => setPreflight(null)}>
-        <h2>Connect a read-only scope</h2><p>Use one dedicated prefix and list every current table owner for that prefix. Keep the workspace ID as the AWS role ExternalId.</p>
+        <h2>Connect a read-only scope</h2><p>Use one dedicated prefix and list every current table owner for that prefix. Keep the workspace ID as the AWS role ExternalId. Live AWS scans also require Bergscope’s hosted AWS identity; if that is not enabled, use the Inspector CLI to create an offline bundle.</p>
         <code className="wrap">{current.id}</code>
         <div className="field-grid">
           <label>Connection<select name="connection"><option value="aws">AWS S3 / Glue</option><option value="minio">Operator-assigned MinIO</option></select></label>
@@ -645,7 +676,13 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
             : billingReturnStatus === "not_confirmed"
               ? "We haven’t received a confirmed subscription update yet. No paid access is shown until the provider’s signed event is processed. Refresh this page in a moment or contact support if you completed checkout."
               : "Checkout returned. Waiting for the billing provider’s signed subscription update; paid access will appear here after it is verified."}</p>}
-          <p>{billing.account ? billing.account.plan + " · " + billing.account.status : "Explorer allowance"} · {billing.runLimit} evidence runs/month · {billing.tableLimit} Iceberg tables/capture · {billing.monitorLimit} scheduled monitors</p>
+          <p>{billing.account ? billing.account.plan + " · " + billing.account.status : "Explorer allowance"} · {billing.tableLimit} Iceberg tables/capture · {billing.monitorLimit} scheduled monitors</p>
+          <div className="billing-usage">
+            <div><strong>{billing.usedRuns.toLocaleString()} of {billing.runLimit.toLocaleString()} runs used</strong><span>This calendar month · deleted evidence does not restore allowance</span></div>
+            <div className="billing-usage-track" role="progressbar" aria-label="Monthly evidence run allowance" aria-valuemin={0} aria-valuemax={billing.runLimit} aria-valuenow={Math.min(billing.usedRuns, billing.runLimit)}>
+              <span style={{ width: `${Math.min(100, billing.runLimit ? billing.usedRuns / billing.runLimit * 100 : 0)}%` }} />
+            </div>
+          </div>
           {billing.account?.status === "past_due" && billing.account.past_due_ends_at && <p className="inline-note">Payment is overdue. Your paid limits remain available until {new Date(billing.account.past_due_ends_at).toLocaleString()}.</p>}
           {billing.account?.plan === "design_partner" && ["active", "trialing", "on_trial", "trial", "past_due"].includes(billing.account.status) && <p className="inline-note">Design Partner scope: {billing.scope ? <code>s3://{billing.scope.bucket}/{billing.scope.prefix}</code> : "Not confirmed yet. The first scan or monitor configuration locks one prefix after it is agreed."}</p>}
         <details><summary>Billing details for workpapers</summary>

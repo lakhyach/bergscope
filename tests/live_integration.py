@@ -8,6 +8,11 @@ from psycopg.types.json import Jsonb
 
 os.environ.setdefault("DATABASE_URL", "postgresql://ledger:ledger-local@127.0.0.1:55432/ledger")
 os.environ.setdefault("REDIS_URL", "redis://127.0.0.1:56379/0")
+# This integration client runs on the host, outside the Compose API container.
+# Give its read-only preflight the same local MinIO connection used by Compose.
+os.environ.setdefault("CUSTOMER_MINIO_ENDPOINT", "http://127.0.0.1:59000")
+os.environ.setdefault("CUSTOMER_MINIO_ACCESS_KEY", os.environ.get("MINIO_SCAN_KEY", "ledger-reader"))
+os.environ.setdefault("CUSTOMER_MINIO_SECRET_KEY", os.environ.get("MINIO_SCAN_SECRET", "ledger-local-reader"))
 
 from iceberg_ledger.api import app
 from iceberg_ledger.db import transaction
