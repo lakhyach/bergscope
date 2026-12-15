@@ -69,6 +69,7 @@ Keep v3 roadmap cards clearly marked as planned until the full workflow ships. D
 - Frontend TypeScript check: passed after a monitor finding-union type fix.
 - Frontend lint: passed.
 - Frontend optimized production build: passed; 39 application routes generated.
+- Browser suite: 6 passed, 5 API-backed journeys failed, 1 skipped. The failures were caused by this preview running without the API/database services (signup returned 503 and sandbox reports did not load); public pages, docs mobile navigation, pricing, product, and contact UI checks passed. This is not counted as a live-site failure, but it leaves the authenticated dashboard and full API-backed browser flows unverified locally.
 - `git diff --check`: passed.
 - Visual browser validation of the new authenticated dashboard and a Dodo portal session against a test customer remain before calling these features release-ready.
 
