@@ -70,9 +70,10 @@ Keep v3 roadmap cards clearly marked as planned until the full workflow ships. D
 - Frontend lint: passed.
 - Frontend optimized production build: passed; 39 application routes generated.
 - Browser suite: 6 passed, 5 API-backed journeys failed, 1 skipped. The failures were caused by this preview running without the API/database services (signup returned 503 and sandbox reports did not load); public pages, docs mobile navigation, pricing, product, and contact UI checks passed. This is not counted as a live-site failure, but it leaves the authenticated dashboard and full API-backed browser flows unverified locally.
+- GitHub PR #2 Compose-backed full-stack workflow: passed, including Docker Compose startup, live/billing/timestamp integration checks, and the Playwright suite with its backend services available. GitHub Python workflow also passed. This supersedes the local preview limitation for broad integration coverage; the new authenticated dashboard still has no dedicated visual screenshot test.
 - `git diff --check`: passed.
 - Visual browser validation of the new authenticated dashboard and a Dodo portal session against a test customer remain before calling these features release-ready.
 
 ## Completion status
 
-The observed public routes and discovery surface are healthy. Backend subscription-limit code matches the published tier values, but a real paid customer lifecycle remains unverified. The live site has not received this branch’s dashboard, monitor-drift, or Dodo portal changes. The next release gate is local UI/browser verification, review of the deployment workflow, then deployment followed by read-only live checks. No claim of customer adoption, paid revenue, or product-market fit is supported by this audit.
+The observed public routes and discovery surface are healthy. Backend subscription-limit code matches the published tier values, but a real paid customer lifecycle remains unverified. At the time of this audit the live site had not yet received this branch’s dashboard, monitor-drift, or Dodo portal changes; after release, recheck the dashboard route, portal availability for a test subscription, monitor history, and public sitemap. No claim of customer adoption, paid revenue, or product-market fit is supported by this audit.
