@@ -62,3 +62,31 @@ def test_monitor_rejects_failed_connection_before_creating_monitor(monkeypatch):
 
     assert response.status_code == 422
     assert response.json()["detail"]["checks"] == failed_checks
+
+
+def test_scan_activity_is_workspace_scoped_and_accepts_supported_ranges(monkeypatch):
+    workspace = uuid4()
+    requested = []
+
+    class Result:
+        def fetchall(self):
+            return [{"day": "2026-12-15", "runs": 3}]
+
+    class Transaction:
+        def execute(self, _query, params):
+            requested.append(params)
+            return Result()
+
+    @contextmanager
+    def transaction(*_args):
+        yield Transaction()
+
+    monkeypatch.setattr(api_module, "workspace_access", lambda *_args, **_kwargs: "member")
+    monkeypatch.setattr(api_module, "transaction", transaction)
+
+    with TestClient(api_module.app) as client:
+        response = client.get(f"/api/workspaces/{workspace}/scans/activity?days=30")
+
+    assert response.status_code == 200
+    assert response.json() == [{"day": "2026-12-15", "runs": 3}]
+    assert requested == [(30, workspace, 30)]

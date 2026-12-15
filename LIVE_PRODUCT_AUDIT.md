@@ -33,6 +33,12 @@
 - Automatic Hostinger update failed with Cloudflare 1010 (`browser_signature_banned`, non-retryable). Tailscale SSH from this workstation could not authenticate to the VPS, so no manual deployment was performed. Live `/api/health` still reports `ready`, but the refreshed dashboard is **not confirmed live**. Published image revision: `d5a3654a7489f9928cd8a04b8945fe03d7ce117f`.
 - The cockpit is not a static mock: its seven-day graph and outcome donut are derived from the authenticated workspace APIs; queued/running state, monitor count, and unacknowledged alerts use loaded run/monitor/alert records. The styling supports the requested premium glass interface and collapses the chart/flow and workspace controls for narrow screens. The latest dashboard design has not been re-verified against a live signed-in workspace in this audit.
 
+### Workspace dashboard follow-up — 15 December 2026
+
+- The activity trend previously counted only the latest 100 run records, which made longer customer histories appear incomplete. Added a workspace-scoped `/scans/activity` endpoint with a maximum 90-day window and zero-filled dates, available to users who already have scan-read access.
+- The dashboard now offers 7-, 30-, and 90-day views. Longer windows group dates into readable intervals; chart totals are labeled separately from status cards, which summarize the latest 100 runs. The visual evidence path remains descriptive and does not claim a live scan unless one is queued or running.
+- Verification on this branch: API activity endpoint regression tests **3 passed**; Ruff, frontend typecheck, lint, and production build passed. This change is not yet merged or confirmed on the live app.
+
 ## Roadmap accuracy refresh — 15 December 2026
 
 - Corrected the public product-page architecture and roadmap copy: monitor history, read-only preflight, governed review, and fingerprint-linked review packets are identified as Bergscope 2.0 capabilities; future cards now describe extensions instead of relabeling shipped functionality as planned for 3.0.

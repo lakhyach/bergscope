@@ -20,7 +20,7 @@ from uuid import UUID, uuid4
 import httpx
 import redis
 import stripe
-from fastapi import APIRouter, FastAPI, HTTPException, Request
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 from kombu.exceptions import OperationalError as BrokerError
@@ -779,6 +779,27 @@ def scans(workspace: UUID, request: Request):
         return tx.execute("""SELECT id,kind,status,error,created_at,report->'payload'->'summary' AS summary
                              FROM runs WHERE workspace_id=%s ORDER BY created_at DESC LIMIT 100""",
                           (workspace,)).fetchall()
+
+
+@api.get("/workspaces/{workspace}/scans/activity")
+def scan_activity(workspace: UUID, request: Request, days: int = Query(default=90, ge=7, le=90)):
+    """Return a bounded daily run count for the workspace dashboard chart."""
+    workspace_access(request, workspace, api_scope="scans:read")
+    with transaction(workspace) as tx:
+        return tx.execute(
+            """WITH calendar AS (
+                   SELECT generate_series(current_date - (%s::int - 1), current_date, interval '1 day')::date AS day
+               ), daily AS (
+                   SELECT created_at::date AS day, count(*) AS runs
+                   FROM runs
+                   WHERE workspace_id=%s AND created_at >= current_date - (%s::int - 1)
+                   GROUP BY created_at::date
+               )
+               SELECT calendar.day, coalesce(daily.runs, 0) AS runs
+               FROM calendar LEFT JOIN daily USING (day)
+               ORDER BY calendar.day""",
+            (days, workspace, days),
+        ).fetchall()
 
 
 @api.get("/workspaces/{workspace}/scans/{identity}")

@@ -49,6 +49,7 @@ type Billing = { account: { plan: string; status: string; provider: string; past
   providers: string[]; invoices: { provider: string; provider_invoice: string; currency: string; minor_amount: number }[] };
 type Analytics = { events: { name: string; count: number }[]; timeToValueSeconds: number | null;
   activity: { day: string; runs: number }[]; retention90Days: { active_days: number; active_weeks: number } };
+type RunActivity = { day: string; runs: number };
 
 const value = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 const lines = (form: FormData, key: string) => value(form, key).split(/\r?\n/).filter(Boolean);
@@ -171,6 +172,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
   const admin = current.role !== "member";
   const owner = current.role === "owner";
   const [runs, setRuns] = useState<Run[]>([]);
+  const [runActivity, setRunActivity] = useState<RunActivity[]>([]);
   const [monitors, setMonitors] = useState<Monitor[]>([]);
   const [monitorHistory, setMonitorHistory] = useState<{ id: string; rows: MonitorSnapshot[] } | null>(null);
   const [alerts, setAlerts] = useState<Notice[]>([]);
@@ -194,13 +196,14 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
   const [createdKey, setCreatedKey] = useState("");
   const [invitation, setInvitation] = useState("");
   const [tab, setTab] = useState<"runs" | "monitor" | "settings">(initialPlan ? "settings" : "runs");
+  const [activityRange, setActivityRange] = useState<7 | 30 | 90>(7);
 
   const refresh = useCallback(async () => {
-    const [nextRuns, nextMonitors, nextAlerts, nextTeam, nextNotificationPreference] = await Promise.all([
-      api<Run[]>(root + "scans"), api<Monitor[]>(root + "monitors"), api<Notice[]>(root + "alerts"),
+    const [nextRuns, nextRunActivity, nextMonitors, nextAlerts, nextTeam, nextNotificationPreference] = await Promise.all([
+      api<Run[]>(root + "scans"), api<RunActivity[]>(root + "scans/activity?days=90"), api<Monitor[]>(root + "monitors"), api<Notice[]>(root + "alerts"),
       api<TeamMember[]>(root + "members"), api<NotificationPreference>(root + "notification-preferences"),
     ]);
-    setRuns(nextRuns); setMonitors(nextMonitors); setAlerts(nextAlerts); setTeam(nextTeam);
+    setRuns(nextRuns); setRunActivity(nextRunActivity); setMonitors(nextMonitors); setAlerts(nextAlerts); setTeam(nextTeam);
     setNotificationPreference(nextNotificationPreference);
     if (admin) {
       const [nextKeys, nextAnalytics, nextAlertDeliveries] = await Promise.all([
@@ -337,16 +340,25 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
   }
 
   const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const recentDays = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(today);
-    date.setDate(today.getDate() - (6 - index));
-    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-    const count = runs.filter(run => {
-      const created = new Date(run.created_at);
-      return created.getFullYear() === date.getFullYear() && created.getMonth() === date.getMonth() && created.getDate() === date.getDate();
-    }).length;
-    return { key, label: new Intl.DateTimeFormat("en", { weekday: "short" }).format(date), count };
+  today.setUTCHours(0, 0, 0, 0);
+  const bucketCount = activityRange === 7 ? 7 : activityRange === 30 ? 10 : 13;
+  const bucketDays = activityRange / bucketCount;
+  const recentDays = Array.from({ length: bucketCount }, (_, index) => {
+    const endOffset = bucketCount - index - 1;
+    const end = new Date(today);
+    end.setUTCDate(today.getUTCDate() - Math.floor(endOffset * bucketDays));
+    const start = new Date(end);
+    start.setUTCDate(end.getUTCDate() - Math.ceil(bucketDays) + 1);
+    const key = end.toISOString().slice(0, 10);
+    const startKey = start.toISOString().slice(0, 10);
+    const count = runActivity.reduce((total, item) => {
+      const day = item.day.slice(0, 10);
+      return day >= startKey && day <= key ? total + item.runs : total;
+    }, 0);
+    const label = activityRange === 7
+      ? new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" }).format(end)
+      : new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" }).format(end);
+    return { key, label, count };
   });
   const maxDailyRuns = Math.max(1, ...recentDays.map(day => day.count));
   const chartPoints = recentDays.map((day, index) => ({
@@ -399,9 +411,9 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
       </div>
       <div className="ops-visual-grid">
         <section className="ops-glass ops-activity" aria-labelledby="ops-activity-heading">
-          <div className="ops-panel-heading"><div><p className="ops-overline">WORKSPACE ACTIVITY</p><h3 id="ops-activity-heading">Evidence run volume</h3></div><span className="ops-range">LAST 7 DAYS</span></div>
+          <div className="ops-panel-heading"><div><p className="ops-overline">WORKSPACE ACTIVITY</p><h3 id="ops-activity-heading">Evidence runs</h3></div><div className="ops-range-select" role="group" aria-label="Activity chart period">{([7, 30, 90] as const).map(days => <button key={days} type="button" aria-label={`Show ${days}-day run history`} aria-pressed={activityRange === days} onClick={() => setActivityRange(days)}>{days}d</button>)}</div></div>
           {dataReady ? <>
-            <div className="ops-chart" role="img" aria-label={`Evidence runs in the last 7 days: ${recentDays.map(day => `${day.label} ${day.count}`).join(", ")}`}>
+            <div className="ops-chart" role="img" aria-label={`Evidence runs in the last ${activityRange} days: ${recentDays.map(day => `${day.label} ${day.count}`).join(", ")}`}>
               <svg className="ops-activity-plot" viewBox="0 0 600 112" preserveAspectRatio="none" aria-hidden="true">
                 <defs><linearGradient id="activity-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="currentColor" stopOpacity=".24"/><stop offset="1" stopColor="currentColor" stopOpacity="0"/></linearGradient></defs>
                 {[22, 57, 92].map(y => <line key={y} x1="12" x2="588" y1={y} y2={y} className="ops-plot-gridline"/>)}
@@ -409,10 +421,10 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
                 <polyline points={activityLine} className="ops-plot-line"/>
                 {chartPoints.map(point => <g key={point.key} className="ops-plot-point"><circle cx={point.x} cy={point.y} r="3.5"/><title>{`${point.label}: ${point.count} ${point.count === 1 ? "run" : "runs"}`}</title></g>)}
               </svg>
-              <div className="ops-chart-days">{chartPoints.map(day => <div key={day.key}><strong>{day.count || ""}</strong><small>{day.label}</small></div>)}</div>
+              <div className="ops-chart-days" style={{ gridTemplateColumns: `repeat(${chartPoints.length},minmax(0,1fr))` }}>{chartPoints.map(day => <div key={day.key}><strong>{day.count || ""}</strong><small>{day.label}</small></div>)}</div>
             </div>
             {!runs.length && <p className="ops-empty-note">No evidence runs in the loaded history yet. Start with a sample bundle or connect a read-only scope.</p>}
-            <div className="ops-chart-foot"><span><i className="ops-legend-dot complete"/> Completed <b>{completedRuns}</b></span><span><i className="ops-legend-dot active"/> In progress <b>{activeRuns}</b></span><span><i className="ops-legend-dot failed"/> Failed <b>{failedRuns}</b></span></div>
+            <div className="ops-chart-foot"><span><i className="ops-legend-dot complete"/> Completed <b>{completedRuns}</b></span><span><i className="ops-legend-dot active"/> In progress <b>{activeRuns}</b></span><span><i className="ops-legend-dot failed"/> Failed <b>{failedRuns}</b></span><small>Trend: selected period · status totals: latest 100 runs.</small></div>
           </> : <p className="ops-empty-note">{error ? "We couldn’t check workspace activity. Use refresh to try again." : "Loading the recent run history…"}</p>}
         </section>
         <section className="ops-glass ops-workflow" aria-labelledby="ops-workflow-heading">
