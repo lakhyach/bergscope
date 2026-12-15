@@ -729,12 +729,34 @@ def check_live_config(workspace, config):
         raise HTTPException(422, "AWS scanning requires a read-only role ARN")
 
 
+def require_live_connection(workspace, config):
+    """Reject broken live sources before consuming scan allowance or saving monitors."""
+    with transaction(workspace) as tx:
+        bound_scope = tx.execute(
+            "SELECT bucket,prefix FROM workspace_plan_scopes WHERE workspace_id=%s", (workspace,),
+        ).fetchone()
+        if bound_scope:
+            try:
+                enforce_design_partner_scope(tx, workspace, config.scope, bind_if_unset=False)
+            except PlanScopeExceeded as error:
+                raise HTTPException(402, str(error)) from None
+
+    result = connection_preflight(workspace, config)
+    if not result["ok"]:
+        failures = [check for check in result["checks"] if check["status"] == "fail"]
+        raise HTTPException(422, detail={
+            "message": "Read-only connection checks failed. Resolve these issues before starting a live scan or monitor.",
+            "checks": failures,
+        })
+
+
 @api.post("/workspaces/{workspace}/scans/live", status_code=202)
 def live_scan(workspace: UUID, config: CaptureConfig, request: Request):
     check_origin(request)
     workspace_access(request, workspace, "admin", allow_key=False)
     check_live_config(workspace, config)
     rate("runs:" + str(workspace), 20)
+    require_live_connection(workspace, config)
     return enqueue(workspace, "live", None, config.model_dump(mode="json"), config.scope)
 
 
@@ -942,6 +964,7 @@ def monitor(workspace: UUID, data: Monitor, request: Request):
     check_origin(request)
     workspace_access(request, workspace, "admin", allow_key=False)
     check_live_config(workspace, data.config)
+    require_live_connection(workspace, data.config)
     identity = uuid4()
     with transaction(workspace) as tx:
         tx.execute("SELECT id FROM workspaces WHERE id=%s FOR UPDATE", (workspace,))

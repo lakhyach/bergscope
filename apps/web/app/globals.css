@@ -2020,7 +2020,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 .workspace-stage .review-timeline li { border-color: var(--ops-line-strong); }
 .workspace-stage .report-header h2 { color: var(--ops-text); }
 .workspace-stage .inline-note { color: var(--ops-text); background: rgba(121,216,208,.08); border-color: rgba(121,216,208,.2); }
-.workspace-stage .errors { color: #ffd5d5; background: rgba(145,54,66,.18); border-color: rgba(236,142,145,.35); }
+.workspace-stage .errors { color: #ffd5d5; background: rgba(145,54,66,.18); border-color: rgba(236,142,145,.35); white-space: pre-line; }
 .workspace-stage .monitor-drift-details { background: rgba(7,13,22,.48); border-color: var(--ops-line); }
 .workspace-stage .monitor-drift-details > strong,.workspace-stage .monitor-drift-item b { color: var(--ops-text); }
 .workspace-stage .monitor-drift-details > small,.workspace-stage .monitor-drift-item small { color: var(--ops-muted); }
