@@ -1,8 +1,9 @@
 """Run with local Compose PostgreSQL and Redis. Uses synthetic provider deliveries."""
+import base64
 import hmac
 import json
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from uuid import uuid4
 
@@ -14,6 +15,9 @@ os.environ.setdefault("DATABASE_URL", "postgresql://ledger:ledger-local@127.0.0.
 os.environ.setdefault("REDIS_URL", "redis://127.0.0.1:56379/0")
 os.environ["STRIPE_WEBHOOK_SECRET"] = "whsec_local_fixture"
 os.environ["STRIPE_PRICE_PLATFORM"] = "price_fixture"
+DODO_SIGNING_KEY = b"local_dodo_signing_key"
+os.environ["DODO_WEBHOOK_SECRET"] = "whsec_" + base64.b64encode(DODO_SIGNING_KEY).decode()
+os.environ["DODO_PRICE_PLATFORM"] = "pdt_platform_fixture"
 ORIGIN = {"Origin": "http://localhost:3000"}
 
 
@@ -26,6 +30,20 @@ def stripe_event(client, event, obj):
     for _ in range(2):
         response = client.post("/api/billing/stripe/webhook", content=raw, headers=headers)
         assert response.status_code == 200, response.text
+
+
+def dodo_event(client, event_id, event_type, workspace, status, at):
+    stamp = int(datetime.now(UTC).timestamp())
+    raw = json.dumps({"type": event_type, "timestamp": at.isoformat(), "data": {
+        "subscription_id": "sub_dodo_fixture", "product_id": "pdt_platform_fixture", "status": status,
+        "metadata": {"workspace": workspace}, "customer": {"customer_id": "cus_dodo_fixture"},
+    }}).encode()
+    signed_content = f"{event_id}.{stamp}.".encode() + raw
+    signature = base64.b64encode(hmac.new(DODO_SIGNING_KEY, signed_content, sha256).digest()).decode()
+    return client.post("/api/billing/dodo/webhook", content=raw, headers={
+        "webhook-id": event_id, "webhook-timestamp": str(stamp), "webhook-signature": "v1," + signature,
+        "content-type": "application/json",
+    })
 
 
 def main():
@@ -56,6 +74,31 @@ def main():
         with transaction(uuid4()) as tx:
             assert tx.execute("SELECT count(*) AS n FROM invoices").fetchone()["n"] == 0
         print("Signed Stripe subscription and invoice applied once; PDF and RLS checks passed.")
+
+        dodo_registered = client.post("/api/auth/signup", headers=ORIGIN, json={
+            "email": "dodo-billing-" + uuid4().hex + "@example.test", "password": "strong-test-passphrase-only",
+            "workspace": "Dodo billing fixture", "legal_acceptance": True,
+        })
+        assert dodo_registered.status_code == 201, dodo_registered.text
+        dodo_workspace = dodo_registered.json()["workspace"]
+        now = datetime.now(UTC).replace(microsecond=0)
+        activation = dodo_event(client, "evt_dodo_active", "subscription.active", dodo_workspace, "active", now)
+        duplicate = dodo_event(client, "evt_dodo_active", "subscription.active", dodo_workspace, "active", now)
+        assert activation.status_code == duplicate.status_code == 200
+        with transaction(dodo_workspace) as tx:
+            assert tx.execute("SELECT count(*) AS n FROM billing_events WHERE provider='dodo'").fetchone()["n"] == 1
+        assert client.get("/api/workspaces/" + dodo_workspace + "/billing").json()["runLimit"] == 30
+
+        cancelled_at = now + timedelta(seconds=1)
+        cancelled = dodo_event(client, "evt_dodo_cancelled", "subscription.cancelled",
+                               dodo_workspace, "cancelled", cancelled_at)
+        stale = dodo_event(client, "evt_dodo_delayed_active", "subscription.active",
+                           dodo_workspace, "active", now)
+        assert cancelled.status_code == stale.status_code == 200
+        billing_state = client.get("/api/workspaces/" + dodo_workspace + "/billing").json()
+        assert billing_state["account"]["status"] == "cancelled"
+        assert billing_state["runLimit"] == 3
+        print("Signed Dodo activation/cancellation, duplicate delivery, stale-event ordering, and plan limits passed.")
 
 
 if __name__ == "__main__":
