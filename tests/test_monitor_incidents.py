@@ -1,0 +1,73 @@
+from uuid import uuid4
+
+from iceberg_ledger import worker
+
+
+def test_monitor_alerts_group_by_monitor_and_notify_only_on_open(monkeypatch):
+    workspace, monitor = uuid4(), uuid4()
+    active = None
+    events = {}
+    deliveries = []
+    updates = []
+
+    class Result:
+        def __init__(self, row=None):
+            self.row = row
+
+        def fetchone(self):
+            return self.row
+
+    class Transaction:
+        def execute(self, query, params=()):
+            nonlocal active
+            updates.append((query, params))
+            if "SELECT incident_id FROM alert_incident_events" in query:
+                return Result({"incident_id": events[(params[0], params[1], params[2])]}
+                              if (params[0], params[1], params[2]) in events else None)
+            if "SELECT id FROM alert_incidents" in query:
+                return Result({"id": active["id"]} if active else None)
+            if "INSERT INTO alert_incidents" in query:
+                active = {"id": params[0], "count": 1, "latest": params[4]}
+            elif "UPDATE alert_incidents" in query and "occurrence_count=occurrence_count+1" in query:
+                active["count"] += 1
+                active["latest"] = params[0]
+            elif "INSERT INTO alert_incident_events" in query:
+                events[(params[0], params[2], params[3])] = params[1]
+            return Result()
+
+    tx = Transaction()
+    monkeypatch.setattr(worker, "queue_alert_deliveries", lambda _tx, *args: deliveries.append(args))
+
+    first_run, second_run = uuid4(), uuid4()
+    assert worker.record_incident(tx, workspace, monitor, first_run, "storage_leak") is True
+    assert worker.record_incident(tx, workspace, monitor, second_run, "storage_leak") is False
+    assert worker.record_incident(tx, workspace, monitor, second_run, "storage_leak") is False
+
+    assert active["count"] == 2
+    assert active["latest"] == second_run
+    assert deliveries == [(workspace, first_run, "storage_leak")]
+    assert any("FOR UPDATE" in query and "alert_incidents" in query for query, _ in updates)
+
+
+def test_monitor_alerts_keep_incident_open_on_incomplete_coverage(monkeypatch):
+    workspace, monitor, run_id = uuid4(), uuid4(), uuid4()
+    statements = []
+
+    class Result:
+        def fetchone(self):
+            return {"last_policy": None}
+
+    class Transaction:
+        def execute(self, query, params=()):
+            statements.append((query, params))
+            return Result()
+
+    monkeypatch.setattr(worker, "record_incident", lambda *_args: True)
+    monkeypatch.setattr(worker, "queue_alert_deliveries", lambda *_args: None)
+
+    worker.record_monitor(Transaction(), workspace, run_id, monitor, {
+        "policy": {}, "coverageIssues": ["version listing incomplete"],
+        "summary": {"wastedBytes": 0, "danglingReferences": []}, "proof": [],
+    })
+
+    assert not any("UPDATE alert_incidents SET status='resolved'" in query for query, _ in statements)

@@ -31,7 +31,7 @@ function RoadmapSection() {
   return <section id="roadmap" className="roadmap-section">
     <div className="shell">
       <div className="section-head section-head-single"><div><p className="eyebrow"><Sparkles size={14}/> WHAT WE’RE EXPLORING NEXT</p><h2>Designed to grow with your lakehouse.</h2></div></div>
-      <p className="section-note">Bergscope 2.0 already includes monitor history, read-only connection preflight, governed review, and signed review packets. Beyond those shipped workflows, we’re validating the next directions with customers; scope and timing are not committed.</p>
+      <p className="section-note">Bergscope 2.0 already includes comparable monitor history, grouped recurring incidents, read-only connection preflight, governed review, and signed review packets. Beyond those shipped workflows, we’re validating the next directions with customers; scope and timing are not committed.</p>
       <div className="roadmap-grid">
         <article><span>01</span><div><h3>More catalog backends</h3><p>Validate additional catalog connectors while preserving a clear evidence boundary.</p></div><small>CONNECTIVITY</small></article>
         <article><span>02</span><div><h3>Broader storage coverage</h3><p>Extend version-aware inspection to more object stores after provider conformance testing.</p></div><small>OBSERVABILITY</small></article>
@@ -78,7 +78,7 @@ export default function Home({ productPage = false }: { productPage?: boolean })
         <div className="architecture-consumers"><article><b>Data platforms</b><small>Iceberg · Spark · Flink</small></article><article><b>FinOps teams</b><small>Storage recovery · cost</small></article><article><b>Security &amp; privacy</b><small>Retention · deletion</small></article><article><b>Auditors</b><small>Evidence · replay</small></article></div>
         <div className="architecture-platform"><span className="architecture-brand-tag">BERGSCOPE</span>
           <article className="architecture-api"><b>Read-only API &amp; Inspector</b><small>Scoped scan · metadata bundle · signed evidence report</small></article>
-          <article className="architecture-highlight"><div><b>Workspace evidence operations</b><span>available in 2.0</span></div><small>Comparable monitor history · read-only preflight · fingerprint-linked review · signed review packets</small></article>
+          <article className="architecture-highlight"><div><b>Workspace evidence operations</b><span>available in 2.0</span></div><small>Comparable monitor history · grouped recurring incidents · read-only preflight · fingerprint-linked review · signed review packets</small></article>
           <div className="architecture-engine"><b>Evidence engine</b><small>Apache Iceberg metadata graph and observed storage state</small><div><article><GitBranch/><b>Snapshot graph</b><small>Metadata · manifests · delete files</small></article><article><HardDrive/><b>Version inventory</b><small>Live · noncurrent · delete markers</small></article><article><ShieldCheck/><b>Deletion checks</b><small>Reachability · permission boundary</small></article><article><Fingerprint/><b>Signed workpapers</b><small>Canonical JSON · SHA-256 · replay</small></article></div></div>
         </div>
         <p className="architecture-band-label source-label">SOURCES · REGISTERED IN PLACE, NO ROW DATA COPIED</p>
@@ -119,7 +119,7 @@ export default function Home({ productPage = false }: { productPage?: boolean })
           <article><span className="feature-icon"><ShieldCheck/></span><div><h3>Deletion workpapers</h3><p>Classify checks as verified purged, retained or leaked, and inconclusive.</p></div></article>
           <article><span className="feature-icon"><Fingerprint/></span><div><h3>Replayable signatures</h3><p>Export a canonical report with SHA-256 fingerprint and Ed25519 signature.</p></div></article>
           <article><span className="feature-icon"><Braces/></span><div><h3>Offline-first inspection</h3><p>Use the read-only CLI and metadata bundle when IAM review takes time.</p></div></article>
-          <article><span className="feature-icon"><Workflow/></span><div><h3>Workspace monitoring</h3><p>Keep scoped captures, team access, API keys, and policy drift in one place.</p></div></article>
+          <article><span className="feature-icon"><Workflow/></span><div><h3>Workspace monitoring</h3><p>Track comparable captures and group recurring findings into incidents without losing each run’s evidence.</p></div></article>
         </div>
       </div>
     </section>

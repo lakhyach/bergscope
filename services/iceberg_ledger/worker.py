@@ -114,13 +114,18 @@ def fail_run(workspace, run_id, attempt, category):
         tx.execute("""UPDATE runs SET status='failed', changed_at=now(), error=%s
                       WHERE workspace_id=%s AND id=%s AND attempt_token=%s""",
                    (error_message, workspace, run_id, attempt))
-        tx.execute(
+        alert = tx.execute(
             """INSERT INTO alerts(workspace_id,run_id,kind,detail)
                SELECT workspace_id,id,'scan_failed',%s FROM runs
                WHERE workspace_id=%s AND id=%s AND monitor_id IS NOT NULL AND attempt_token=%s
-               ON CONFLICT DO NOTHING""", (Jsonb({"category": category}), workspace, run_id, attempt),
-        )
-        queue_alert_deliveries(tx, workspace, run_id, "scan_failed")
+               ON CONFLICT DO NOTHING
+               RETURNING run_id""", (Jsonb({"category": category}), workspace, run_id, attempt),
+        ).fetchone()
+        if alert:
+            monitor = tx.execute("SELECT monitor_id FROM runs WHERE workspace_id=%s AND id=%s",
+                                 (workspace, run_id)).fetchone()
+            if monitor and monitor["monitor_id"]:
+                record_incident(tx, workspace, monitor["monitor_id"], run_id, "scan_failed")
 
 
 def record_monitor(tx, workspace, run_id, monitor_id, payload):
@@ -143,10 +148,74 @@ def record_monitor(tx, workspace, run_id, monitor_id, payload):
         alerts.append(("missing_referenced_object", {"paths": payload["danglingReferences"][:100]}))
     if any(item["status"] == "Retained / Leaked" for item in payload["proof"]):
         alerts.append(("deletion_retained", {"targets": len(payload["proof"])}))
+    alert_kinds = {kind for kind, _ in alerts}
     for kind, detail in alerts:
         tx.execute("INSERT INTO alerts(workspace_id,run_id,kind,detail) VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING",
                    (workspace, run_id, kind, Jsonb(detail)))
+        record_incident(tx, workspace, monitor_id, run_id, kind)
+    # A successful observation that no longer sees a condition closes its open
+    # incident. Failed/partial captures never resolve prior evidence.
+    if not payload["coverageIssues"]:
+        tx.execute(
+            """UPDATE alert_incidents SET status='resolved',resolved_at=now()
+               WHERE workspace_id=%s AND monitor_id=%s AND status IN ('open','acknowledged')
+                 AND NOT (kind = ANY(%s))""",
+            (workspace, monitor_id, sorted(alert_kinds)),
+        )
+
+
+def record_incident(tx, workspace, monitor_id, run_id, kind):
+    """Append one monitor observation to a durable, customer-reviewable incident."""
+    existing_event = tx.execute(
+        "SELECT incident_id FROM alert_incident_events WHERE workspace_id=%s AND run_id=%s AND kind=%s",
+        (workspace, run_id, kind),
+    ).fetchone()
+    if existing_event:
+        return False
+
+    # Serializing on the monitor row makes incident open/reopen transitions
+    # deterministic when a worker retries or two scheduled tasks overlap.
+    tx.execute("SELECT id FROM monitors WHERE workspace_id=%s AND id=%s FOR UPDATE", (workspace, monitor_id))
+    # Recheck after acquiring the lock: another retry for this run may have
+    # inserted the event while this transaction waited on the monitor row.
+    existing_event = tx.execute(
+        "SELECT incident_id FROM alert_incident_events WHERE workspace_id=%s AND run_id=%s AND kind=%s",
+        (workspace, run_id, kind),
+    ).fetchone()
+    if existing_event:
+        return False
+    incident = tx.execute(
+        """SELECT id FROM alert_incidents
+           WHERE workspace_id=%s AND monitor_id=%s AND kind=%s AND status IN ('open','acknowledged')
+           FOR UPDATE""",
+        (workspace, monitor_id, kind),
+    ).fetchone()
+    created = incident is None
+    if created:
+        incident_id = uuid4()
+        tx.execute(
+            """INSERT INTO alert_incidents(id,workspace_id,monitor_id,kind,latest_run_id)
+               VALUES (%s,%s,%s,%s,%s)""",
+            (incident_id, workspace, monitor_id, kind, run_id),
+        )
+    else:
+        incident_id = incident["id"]
+        tx.execute(
+            """UPDATE alert_incidents
+               SET last_seen_at=now(),occurrence_count=occurrence_count+1,latest_run_id=%s
+               WHERE workspace_id=%s AND id=%s""",
+            (run_id, workspace, incident_id),
+        )
+    tx.execute(
+        """INSERT INTO alert_incident_events(workspace_id,incident_id,run_id,kind)
+           VALUES (%s,%s,%s,%s) ON CONFLICT(workspace_id,run_id,kind) DO NOTHING""",
+        (workspace, incident_id, run_id, kind),
+    )
+    if created:
+        tx.execute("UPDATE alert_incidents SET first_seen_at=now(),last_seen_at=now() WHERE workspace_id=%s AND id=%s",
+                   (workspace, incident_id))
         queue_alert_deliveries(tx, workspace, run_id, kind)
+    return created
 
 
 def queue_alert_deliveries(tx, workspace, run_id, kind):
@@ -224,7 +293,7 @@ def recover_workspace(workspace):
                         "next_run_at": retry_at.isoformat(),
                     })),
                 )
-                queue_alert_deliveries(tx, workspace, run_id, "plan_limit")
+                record_incident(tx, workspace, monitor["id"], run_id, "plan_limit")
                 continue
             tx.execute(
                 """INSERT INTO runs(workspace_id,id,monitor_id,kind,status,config)

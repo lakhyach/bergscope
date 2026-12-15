@@ -1,79 +1,82 @@
-# Bergscope customer readiness audit
+# Bergscope customer-readiness and product audit
 
-**Reviewed:** 15 December 2026  
-**Live target:** `https://bergscope.com`  
-**Source baseline:** `main` at `7f94d47` (PR #4 merge)  
-**Purpose:** distinguish observable production behavior from local/CI evidence and identify the next work that will improve customer outcomes.
+**Reviewed:** 15 December 2026
+**Production:** `https://bergscope.com`
+**Live source baseline:** `a97c471`
+**This working change:** V3 monitor-incident grouping; locally verified, not yet deployed.
 
-## Current production checks
+## What the product solves
 
-- All **24 URLs** in the live XML sitemap returned HTTP 200 in this pass. Direct checks also returned 200 for the home, product, pricing, docs, blog, events, calculator, contact, trust, verifier, workspace, signup, and legal routes.
-- `/api/health` returned `{"status":"ready"}`. `/api/auth/providers` returned `{"github":true}`. These establish route/config responses only; they do not prove a full OAuth callback, healthy scheduled capture, or a paid entitlement transition.
-- The public product HTML identifies Inspector 2.0; the docs identify 2.0 as current. The public price page exposes Design Partner, Platform, and Enterprise tiers. The live robot rules allow public crawling and exclude `/api/` and `/workspace/`.
-- The public pages and synthetic report path remain usable without a Bergscope account. Synthetic outputs must not be treated as evidence about a customer's storage.
+Platform/data teams operating Apache Iceberg on versioned S3-compatible storage need to explain where retained bytes came from, whether old versions remain reachable, and what a bounded deletion check actually observed. Today they often combine catalog metadata, object listings, lifecycle settings, and manual review across separate tools. Bergscope’s differentiated paid outcome is a scoped, replayable evidence packet that supports a storage review without modifying customer tables or deleting objects.
 
-## Real-customer workflow assessment
+The best initial customer is a data-platform or FinOps team with production Iceberg tables, material object-version/storage spend, and an upcoming retention, cleanup, privacy, or audit review. A tiny synthetic example is not enough to justify a $299+ plan; qualify a real scope and compare review time and candidate storage against the package price before making an ROI claim.
 
-| Workflow | Current evidence | Customer impact / remaining proof |
+## Current production evidence
+
+- All **24 public sitemap URLs** returned HTTP 200 in this pass. The workspace and signup entry pages, robots, and sitemap also returned 200 on the local production build.
+- Live `/api/health` returned `{"status":"ready"}` and `/api/auth/providers` returned `{"github":true}`. Neither response proves an end-to-end customer workflow.
+- The public pages use Inspector 2.0 and docs 2.0 current. Published tier limits match backend constants: Design Partner 10 runs / 25 tables / 2 monitors; Platform 30 / 100 / 10; Enterprise 150 / 500 / 50.
+- The owner confirms Dodo live checkout works. No live charge, subscription change, valid provider-generated production webhook, or purchase-to-entitlement transition was executed in this review.
+- No real customer bucket or catalog was scanned. Hosted AWS role assumptions, a customer-run CLI scan, successful scheduled monitoring, Resend inbox delivery, full GitHub callback, and real-customer ROI remain unverified.
+- Public HTML checks found no checked operator identity/contact values, common production secret variable names, local development host, TODO/FIXME markers, or “internal only” phrase.
+
+## Customer workflow assessment
+
+| Workflow | Current capability and confidence | Next proof needed |
 | --- | --- | --- |
-| Discover and evaluate | Public routes, synthetic sandbox, calculator, sample reports, verifier, documentation, pricing, and sitemap respond. | Route health does not establish conversion or customer ROI. The published synthetic cost example is small relative to the monthly plan prices; qualify a real scope and quantify storage, review labor, and audit-preparation value before recommending a plan. |
-| Capture AWS data | The server has a hosted-role flow and bounded preflight. The code requires Bergscope's own AWS caller identity before it can assume the customer's role. | Production caller identity and a real customer-source scan were not verified. This can block hosted live scans even when the customer role is correct. |
-| Capture from customer environment | This change adds `iceberg-ledger submit`: local AWS capture, one scoped bundle upload, bounded status polling, verification of the report's fingerprint/signature, and local report output. It keeps AWS credentials with the customer and avoids requiring Bergscope's hosted AWS identity for that capture. | Code and mocked HTTP workflow are verified locally; the feature is not yet merged or deployed. A customer API key and AWS role are needed for a genuine end-to-end test. Uploaded bundles remain sensitive workspace evidence and consume a run when accepted. |
-| Recurring monitor | Monitor creation, connection preflight, last attempt/success/failure, quota-blocked states, history, comparable-run summaries, signed drift export, and alerts exist in source. Comparisons are withheld when scope/settings/coverage differ. | The history endpoint computes comparisons from up to 50 stored completed reports. Customer source behavior and scheduled production processing still need a customer-safe workspace check. Alert incidents are per run; durable grouping/suppression and lifecycle context would reduce repeated-notification fatigue. |
-| Review and audit | Review cases, assignments, decisions, report-fingerprint checks, and a downloadable JSON review packet exist. | This is an application-level event trail, not tamper-proof against privileged database operators. A pilot should test reviewer handoff, retention, export, and deletion expectations before any regulated-use claims. |
-| Paid activation | Three plans and server-enforced quotas are implemented; synthetic signed webhook lifecycle tests exist. The owner has stated live Dodo payments work. | This audit did not create a purchase or replay a Dodo-originated signed event. No live subscription-to-entitlement transition is independently verified here. Avoid a charge without a test-mode path. |
-| Email and support | Contact and opt-in monitor alert email code paths exist; alert delivery is idempotent and retryable. | Provider acceptance and inbox delivery were not tested with an owner-approved recipient. Enterprise support remains contact-led; no SLA should be implied. |
-| Identity and integrations | The public provider endpoint advertises GitHub OAuth. Workspace API keys support server-enforced scopes, expiry, revocation, and a request counter. | Provider discovery is not proof of authorization/callback or key behavior in a dedicated production test workspace. Keys are workspace integration credentials, not a general public developer API platform with independently validated metering/webhook guarantees. |
+| Discover and evaluate | Public synthetic sandbox, calculator, docs, guides, sample reports, verifier, pricing, and sitemap are live. | Track qualified visits through workspace creation and a first complete report; convert based on customer value, not page traffic alone. |
+| Capture and inspect | Web workspace accepts metadata bundles; Inspector CLI supports customer-owned AWS capture, scoped upload, bounded polling, and local signature verification. | Run a customer-approved, low-sensitivity pilot and reconcile expected catalog/object coverage against the report. |
+| Scheduled monitoring | Read-only preflight, monitor quotas, scan states, comparable history, signed drift export, and opt-in alert email are implemented. | Confirm a real schedule completes on time, failure states are understandable, emails arrive, and plan quota accounting matches operator expectations. |
+| Alert handoff | Existing live alerts are per run. This branch groups new/recent monitor events into durable incidents, tracks counts/timestamps, keeps run links, and resolves only after a later complete successful observation. | Exercise migration and lifecycle against PostgreSQL, verify no duplicate notification on repeated events, resolution on clean coverage, and reopening on recurrence. |
+| Review and audit | Fingerprint-linked review cases, assignments, decision events, and signed workpaper exports exist. | Validate team handoff, report retention/deletion, export interpretation, and operator access boundaries with a real pilot. |
+| Paid activation | Three published plans and server-enforced quotas exist; synthetic signed-webhook lifecycle tests pass. | Verify a provider-generated test event in a test environment and inspect the resulting plan limits. No production charge is necessary for this check. |
+| Identity and integrations | Workspace API keys support limited scopes, expiry, revocation, and use counts; GitHub is advertised by the public provider endpoint. | Test auth callback and key-based CI submission in a dedicated test workspace without using a customer’s data or generating duplicate accounts. |
+| Feedback and renewal | Contact, docs, and support email are public. | Ask for specific feedback after first useful evidence, quantify time-to-value and repeat-monitor use, and request public reviews only from real users without scripted sentiment or fabricated proof. |
 
-## Implemented customer improvement in this branch
+## V3 customer-value work delivered in this branch
 
-The Inspector CLI now offers a customer-owned capture-and-submit command. It:
+Repeated monitor emails and per-run alert rows make handoff noisy. This branch introduces an incident lifecycle:
 
-1. requires a workspace API key from `BERGSCOPE_API_KEY` with only `scans:create` and `scans:read`;
-2. captures using the local AWS profile/credential chain (or a configured S3-compatible endpoint);
-3. uploads a single metadata-only ZIP and never automatically retries an upload whose acknowledgement is lost;
-4. polls the accepted run with bounded backoff and tells the operator to inspect run history before resubmitting after an uncertain timeout;
-5. checks the returned report's fingerprint and Ed25519 signature and only then atomically saves the report; and
-6. refuses to overwrite an existing file unless `--force` is explicit.
+1. Consecutive observations for the same workspace, monitor, and category update one active incident and preserve each run as an event.
+2. Only the first event in an open incident queues opted-in email. Repeated events update last-seen and occurrence count without repeating the same notification.
+3. A failed or coverage-incomplete scan cannot clear evidence. A later complete successful run resolves conditions no longer present; a later recurrence opens a fresh incident and can notify again.
+4. Admin acknowledgement is session-only. Members and `alerts:read` API keys can read incidents within workspace RLS boundaries, but API keys cannot acknowledge or administer them.
+5. The dashboard now presents grouped incidents while keeping per-run alert history accessible. Docs and customer-facing product copy describe the same behavior.
 
-The uploaded metadata bundle can include object names, partition values, and statistics. It is stored with the workspace and remains until an administrator deletes the run. Every accepted submission consumes one monthly run. This is not a write path to the customer's catalog or bucket.
+This improves on-call signal and cross-run review. It does not automatically remediate storage, prove complete bucket inventory, or turn the app event log into an immutable external audit service.
 
-The public Docs, root README, and CLI guide explain the setup, scope, permissions, data handling, CI secret use, and duplicate-submission caveat. See [CLI guide](cli/README.md) and [Docs source](apps/web/app/docs/page.tsx).
+## Verification performed
 
-Workspace monitor history also has a signed JSON export (`bergscope.monitor-drift.v1`) containing at most 50 completed observations, report fingerprints, comparisons, coverage notes, and explicit interpretation limits. The dashboard exposes this download beside the selected monitor history. This makes the current bounded view portable for review; comparison provenance is still computed from stored reports on request rather than retained as an independent immutable event.
+- **Python:** 102 tests pass, including the new incident grouping, duplicate-event, acknowledgement, workspace-scoping, and coverage-gap cases.
+- **Static checks:** Ruff passes for changed Python modules/tests; ESLint, TypeScript, and Next production build pass.
+- **Local browser:** home and docs render; at 390 px no horizontal overflow was observed; reduced-motion emulation yields 0.01 ms animation/transition duration and `scroll-behavior: auto`; no current-page console error was observed.
+- **Database migration:** `015_alert_incidents.sql` has not yet been run against local PostgreSQL because Docker is unavailable in this environment. Treat migration execution/health verification as a pre-live gate, not as proven by the mocked unit suite.
 
-## Prioritized follow-up
+## Roadmap to customer fit
 
-### P0 — prove the paid activation and first useful result
+### P0 — prove a repeatable paid outcome
 
-1. After this branch is deployed, test `iceberg-ledger submit` and the signed drift export with a dedicated test workspace, a short-lived AWS role, and a low-sensitivity test prefix. Verify the run appears once, quota is charged once, the report and export verify locally, and coverage warnings are visible.
-2. Exercise a Dodo test-mode/provider-generated signed event through activation, cancellation, and past-due handling without a live charge. Verify the resulting plan limits in the same dedicated workspace.
-3. Exercise GitHub OAuth through the callback without creating a duplicate account; send a contact/alert test only to an owner-approved address.
-4. Confirm worker/scheduler processing and monitor history in a dedicated workspace; `/api/health` alone is not enough.
+- Complete the migration check and deploy the incident work; verify API readiness and public routes afterward.
+- In a dedicated, low-sensitivity pilot, complete one customer-run or hosted capture; compare the exact scope, permissions, coverage gaps, candidate objects, and signed output with the customer’s own source-side checks.
+- Validate subscription tier entitlements with a provider-generated test event and ensure the customer can find cancellation/refund instructions.
+- Record funnel events for workspace created, first accepted run, first complete report, monitor enabled, first review completed, upgrade, cancellation, and support request. Keep analytics consent and do not synthesize purchase/lead events.
 
-### P1 — make recurring evidence operationally useful
+### P1 — deepen the V3 evidence workflow
 
-- Add grouped alert incidents with occurrence counts, first/last seen, clear re-open behavior, and delivery only for material changes. Keep every underlying run report and acknowledgement/audit event available; do not hide recurring failures.
-- Retain comparison provenance (scope/settings version references) alongside current signed drift exports; improve grouped alert incidents and suppression without hiding any underlying run.
-- Add least-privilege policy copy/validation against the actual calls enabled by a customer's configuration, including a clear distinction between the customer's capture identity and any hosted caller identity.
+- Add customer-configured lifecycle-rule context and a conservative preview of affected object versions only after collecting actual rule samples and conformance tests. Clearly label this as a projection, not a promise of what an asynchronous provider lifecycle job has completed.
+- Preserve comparison provenance and customer-controlled retention for incident/review packets; define deletion, key rotation, and verification behavior before making stronger audit claims.
+- Add connector coverage only with provider-specific tests for version identifiers, delete markers, pagination, permissions, incomplete inventories, and endpoint compatibility.
+- Improve first-run guidance around IAM policies, S3 versioning, supported catalog types, size/limits, and expected analysis duration.
 
-### P2 — build the enterprise 3.0 evidence plane carefully
+### P2 — measure growth honestly
 
-- Durable cross-run drift review with retained comparison provenance, optional customer-controlled retention, and audit-ready export.
-- Stronger tamper-evidence options for review events and export manifests, with explicit key rotation and verification semantics.
-- Lifecycle transition context and additional storage/catalog connectors only after provider-specific conformance tests cover version IDs, delete markers, pagination, permissions, and incomplete inventory behavior.
+- Focus content and outreach on Iceberg platform owners, data reliability, FinOps, privacy, and security reviewers with a specific cleanup/retention workflow.
+- Track qualified conversion, time-to-first-complete-report, monitoring retention, incident acknowledgement time, paid conversion, paid retention, support burden, and customer-confirmed savings/review time.
+- Request a review only after a real user reports a successful outcome; never buy, fabricate, or coordinate fake upvotes, ratings, or comments.
 
-Do not position unverified features or future roadmap work as shipped. Do not add more connectors before proving the current first-scan and paid activation paths with design partners.
+## Risks and limits
 
-## Verification performed for this change
-
-- Full backend suite: **97 passed**.
-- Ruff: passed for the full repository after import cleanup.
-- Web `npm run typecheck`, `npm run lint`, and optimized `npm run build`: passed.
-- CLI submit unit tests cover successful upload/poll/verification, required scoped key, unsafe API URLs, overwrite protection, lost upload acknowledgement without retry, and invalid report signatures.
-- Monitor drift packet tests verify the Ed25519 signature, workspace/monitor identity, bounded observations, private no-store headers, and explicit interpretation limits.
-- Live read-only sweep: 24/24 sitemap URLs returned 200; all direct public and system routes listed above returned 200. No production customer account, cloud scan, subscription, email, or alert mutation was created.
-
-## Completion boundary
-
-This is a readiness assessment and a shipped-to-branch workflow improvement, not proof that all customer-facing workflows are fully accepted in production. The customer-owned CLI and signed drift export must be merged/deployed, then exercised with a dedicated test workspace. Live Dodo entitlement, email delivery, full OAuth, and customer-source monitor processing remain unverified in this pass.
+- Bergscope is evidence and review software, not deletion or recovery automation. Point-in-time results cannot prove total erasure outside the observed permissions and capture window.
+- The public synthetic `$2.06` example is not evidence that a buyer will recover more than a subscription price.
+- A ready health endpoint does not mean every worker schedule, provider email, real cloud identity, or paid plan event worked.
+- The new feature is not live until the PostgreSQL migration and matching web/API images are deployed and verified.
