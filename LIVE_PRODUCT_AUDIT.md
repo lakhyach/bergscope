@@ -12,6 +12,13 @@
 - Added a regression test for the no-credentials preflight path. Local full-stack behavior and the Hostinger runtime identity still require verification. Until the live identity is confirmed, **hosted AWS scans and AWS Glue live capture are unverified and must not be promised as ready**; the documented Inspector CLI/offline-bundle path remains the available customer-owned execution path.
 - Follow-up reliability fix: worker-level `NoCredentialsError` and `PartialCredentialsError` now fail immediately instead of entering transient-error retry backoff. This does not resolve the missing hosted identity; it shortens the time to a clear customer-facing error. Regression coverage passes locally.
 
+## Live-source acceptance guard — 15 December 2026
+
+- Live scan submissions and monitor setup now run the same bounded, read-only connection checks server-side before queueing work or saving a monitor. Failed checks return their sanitized name and next step; a failed scan preflight does not consume monthly scan allowance. Warnings remain non-blocking and continue to identify incomplete evidence coverage.
+- The workspace API error renderer now displays the preflight checks returned by the server. Documentation describes the automatic acceptance check as well as the optional manual check.
+- Added endpoint regression tests for failed live-scan and monitor setup. Local validation: full Python suite passed (80 tests), Ruff passed, and frontend lint/typecheck passed. GitHub Actions Python and full-stack checks passed on PR #4; the full-stack run exercised Compose startup, the local MinIO live scan and monitor, billing/timestamp integration, and Playwright E2E.
+- This guard makes the missing production AWS identity fail before a customer is charged or left with a broken monitor; it does **not** configure that identity. AWS live scanning remains unavailable until the runtime caller identity is configured and tested.
+
 ## CLI distribution install-path gap — 15 December 2026
 
 - The public CLI guide instructed users to install `iceberg-ledger-inspector` from PyPI, but a direct lookup of `https://pypi.org/pypi/iceberg-ledger-inspector/json` returned HTTP 404. That install command could not work for a new user.
