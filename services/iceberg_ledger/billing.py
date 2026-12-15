@@ -6,6 +6,7 @@ import os
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
+from urllib.parse import quote, urlencode, urlparse
 from uuid import UUID
 
 import httpx
@@ -284,6 +285,28 @@ def checkout(provider, plan, workspace, email):
         response.raise_for_status()
         return response.json()["checkout_url"]
     raise LookupError("Legacy Lemon Squeezy storefronts use their own checkout")
+
+
+def dodo_customer_portal(customer_id):
+    """Create a short-lived Dodo portal session for a server-verified customer."""
+    api_key = os.environ.get("DODO_API_KEY")
+    if not api_key or not customer_id:
+        raise LookupError("Dodo customer portal is not configured")
+    base = "https://test.dodopayments.com" if os.environ.get("DODO_SANDBOX", "true") == "true" else "https://live.dodopayments.com"
+    origin = os.environ.get("APP_ORIGIN", "http://localhost:3000").rstrip("/")
+    query = urlencode({"return_url": origin + "/workspace"})
+    response = httpx.post(
+        f"{base}/customers/{quote(customer_id, safe='')}/customer-portal/session?{query}",
+        headers={"Authorization": "Bearer " + api_key}, timeout=15,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    link = payload.get("link") if isinstance(payload, dict) else None
+    parsed = urlparse(link or "")
+    if (parsed.scheme != "https" or not parsed.hostname
+            or not (parsed.hostname == "dodopayments.com" or parsed.hostname.endswith(".dodopayments.com"))):
+        raise LookupError("Dodo returned an invalid customer portal URL")
+    return link
 
 
 def limits(tx, workspace):

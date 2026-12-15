@@ -517,6 +517,14 @@ input[type="checkbox"] { width: 18px; min-height: 18px; accent-color: var(--ds-v
 .monitor-snapshot > span { min-width: 0; }
 .monitor-snapshot code { overflow-wrap: anywhere; }
 .history-warning { color: #8a5a00 !important; }
+.monitor-drift-details { display: grid; gap: 7px; margin-top: 10px; padding: 12px; background: #f7f9fd; border: 1px solid var(--ds-border); border-radius: 9px; }
+.monitor-drift-details > strong { color: var(--ds-ink); font-size: .82rem; }
+.monitor-drift-details > small { color: var(--ds-muted); line-height: 1.5; }
+.monitor-drift-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-top: 8px; border-top: 1px solid var(--ds-border); }
+.monitor-drift-item > span { display: grid; min-width: 0; gap: 3px; }
+.monitor-drift-item b { font-size: .75rem; }
+.monitor-drift-item code { max-width: 100%; color: var(--ds-body); font-size: .7rem; overflow-wrap: anywhere; }
+.monitor-drift-item small { color: var(--ds-muted); font-size: .7rem; }
 .preflight-results { margin-top: 8px; padding: 14px; background: #f8f9ff; border: 1px solid var(--ds-border); border-radius: 10px; }
 .preflight-results h3 { margin: 0; font-size: 1rem; }
 .preflight-check { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--ds-border); }
@@ -2013,6 +2021,11 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 .workspace-stage .report-header h2 { color: var(--ops-text); }
 .workspace-stage .inline-note { color: var(--ops-text); background: rgba(121,216,208,.08); border-color: rgba(121,216,208,.2); }
 .workspace-stage .errors { color: #ffd5d5; background: rgba(145,54,66,.18); border-color: rgba(236,142,145,.35); }
+.workspace-stage .monitor-drift-details { background: rgba(7,13,22,.48); border-color: var(--ops-line); }
+.workspace-stage .monitor-drift-details > strong,.workspace-stage .monitor-drift-item b { color: var(--ops-text); }
+.workspace-stage .monitor-drift-details > small,.workspace-stage .monitor-drift-item small { color: var(--ops-muted); }
+.workspace-stage .monitor-drift-item { border-color: var(--ops-line); }
+.workspace-stage .monitor-drift-item code { color: #cad8e2; }
 @media (max-width: 1040px) {
   .workspace-console { grid-template-columns: 185px minmax(0,1fr); gap: 13px; }
   .ops-visual-grid { grid-template-columns: minmax(0,1fr); }
@@ -2037,6 +2050,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   .workspace-rail .page-tabs { display: flex; width: max-content; min-width: 100%; }
   .workspace-rail .page-tabs button { width: auto; flex: 1 0 auto; min-height: 44px; justify-content: center; }
   .workspace-stage .workspace-grid { grid-template-columns: minmax(0,1fr); }
+  .monitor-drift-item { flex-direction: column; gap: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ops-metric,.ops-chart-track i,.ops-current-run button,.workspace-rail .page-tabs button { transition: none; }

@@ -47,6 +47,7 @@ from .billing import (
     charge_run,
     check_table_limit,
     checkout,
+    dodo_customer_portal,
     enforce_design_partner_scope,
     limits,
     monitor_limit,
@@ -895,6 +896,7 @@ def disable_monitor(workspace: UUID, identity: UUID, request: Request):
 def monitor_history(workspace: UUID, identity: UUID, request: Request):
     """Return bounded, tenant-scoped snapshots for a scheduled monitor."""
     workspace_access(request, workspace, api_scope="monitors:read")
+    drift_rows = []
     with transaction(workspace) as tx:
         rows = tx.execute(
             """SELECT r.id, r.status, r.created_at, r.changed_at,
@@ -914,12 +916,40 @@ def monitor_history(workspace: UUID, identity: UUID, request: Request):
                ORDER BY r.changed_at DESC LIMIT 50""",
             (workspace, identity),
         ).fetchall()
+        if len(rows) > 1:
+            current, previous = rows[:2]
+            same_capture = all(current.get(key) == previous.get(key) for key in (
+                "_scope", "_selection", "_source", "_selector", "_options", "coverage_issues",
+            ))
+            full_coverage = not current.get("coverage_issues") and not previous.get("coverage_issues")
+            if same_capture and full_coverage:
+                drift_rows = tx.execute(
+                    """SELECT r.id,
+                              CASE WHEN jsonb_typeof(r.report->'payload'->'findings')='array'
+                                     AND jsonb_array_length(r.report->'payload'->'findings') <= 5000
+                                   THEN r.report->'payload'->'findings' END AS findings,
+                              CASE WHEN jsonb_typeof(r.report->'payload'->'findings')='array'
+                                   THEN jsonb_array_length(r.report->'payload'->'findings') ELSE -1 END AS finding_count
+                       FROM runs r
+                       JOIN monitors m ON m.workspace_id=r.workspace_id AND m.id=r.monitor_id
+                       WHERE r.workspace_id=%s AND r.monitor_id=%s AND r.id=ANY(%s)
+                         AND r.kind='monitor' AND r.status='completed' AND r.report IS NOT NULL""",
+                    (workspace, identity, [current["id"], previous["id"]]),
+                ).fetchall()
     snapshots = [dict(row) for row in rows]
 
     def comparison_signature(row):
         return tuple(row.get(key) for key in (
             "_scope", "_selection", "_source", "_selector", "_options", "coverage_issues",
         ))
+
+    def finding_identity(item):
+        if not isinstance(item, dict) or not isinstance(item.get("path"), str):
+            return None
+        version = item.get("version")
+        return (item["path"], version) if isinstance(version, str) else None
+
+    drift_by_id = {str(row["id"]): row for row in drift_rows}
 
     for index, snapshot in enumerate(snapshots):
         for key in ("_scope", "_selection", "_source", "_selector", "_options"):
@@ -928,6 +958,9 @@ def monitor_history(workspace: UUID, identity: UUID, request: Request):
             snapshot["comparison"] = {"status": "baseline"}
             continue
         previous = rows[index + 1]
+        if snapshot.get("coverage_issues") or previous.get("coverage_issues"):
+            snapshot["comparison"] = {"status": "not_comparable"}
+            continue
         if comparison_signature(rows[index]) != comparison_signature(previous):
             snapshot["comparison"] = {"status": "not_comparable"}
             continue
@@ -948,6 +981,50 @@ def monitor_history(workspace: UUID, identity: UUID, request: Request):
             )
         except (KeyError, InvalidOperation, TypeError, ValueError):
             pass
+        if index == 0 and len(rows) > 1:
+            current_detail = drift_by_id.get(str(rows[0]["id"]))
+            previous_detail = drift_by_id.get(str(rows[1]["id"]))
+            if current_detail and previous_detail:
+                if current_detail["finding_count"] < 0 or previous_detail["finding_count"] < 0:
+                    delta["findingChanges"] = {"status": "unavailable"}
+                elif current_detail["finding_count"] > 5000 or previous_detail["finding_count"] > 5000:
+                    delta["findingChanges"] = {"status": "detail_limit"}
+                else:
+                    current_findings = {
+                        identity: item for item in (current_detail.get("findings") or [])
+                        if (identity := finding_identity(item)) is not None
+                    }
+                    previous_findings = {
+                        identity: item for item in (previous_detail.get("findings") or [])
+                        if (identity := finding_identity(item)) is not None
+                    }
+                    introduced = [current_findings[key] for key in current_findings.keys() - previous_findings.keys()]
+                    no_longer_flagged = [previous_findings[key] for key in previous_findings.keys() - current_findings.keys()]
+                    changed = [
+                        {"before": previous_findings[key], "after": current_findings[key]}
+                        for key in current_findings.keys() & previous_findings.keys()
+                        if any(current_findings[key].get(field) != previous_findings[key].get(field)
+                               for field in ("bytes", "latest", "storageClass", "category", "eligibleEstimate", "monthlyUsd"))
+                    ]
+
+                    def summary(item):
+                        return {key: item.get(key) for key in (
+                            "path", "version", "bytes", "latest", "storageClass", "category", "eligibleEstimate", "monthlyUsd",
+                        )}
+
+                    introduced.sort(key=lambda item: (item.get("path", ""), item.get("version", "")))
+                    no_longer_flagged.sort(key=lambda item: (item.get("path", ""), item.get("version", "")))
+                    changed.sort(key=lambda item: (item["after"].get("path", ""), item["after"].get("version", "")))
+                    delta["findingChanges"] = {
+                        "status": "available",
+                        "introducedCount": len(introduced),
+                        "noLongerFlaggedCount": len(no_longer_flagged),
+                        "changedCount": len(changed),
+                        "introduced": [summary(item) for item in introduced[:5]],
+                        "noLongerFlagged": [summary(item) for item in no_longer_flagged[:5]],
+                        "changed": [{"before": summary(item["before"]),
+                                     "after": summary(item["after"])} for item in changed[:5]],
+                    }
         snapshot["comparison"] = {"status": "comparable", "delta": delta}
     return snapshots
 
@@ -1269,6 +1346,11 @@ def billing_portal(workspace: UUID, request: Request):
                              (workspace,)).fetchone()
     if not account or not account["customer"]:
         raise HTTPException(404, "A billed subscription is required")
+    if account["provider"] == "dodo":
+        try:
+            return {"url": dodo_customer_portal(account["customer"])}
+        except (LookupError, httpx.HTTPError, KeyError, ValueError):
+            raise HTTPException(503, "Billing portal unavailable") from None
     if account["provider"] != "stripe":
         raise HTTPException(409, "Use the management link on the merchant-of-record receipt")
     try:

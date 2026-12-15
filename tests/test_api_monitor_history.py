@@ -24,7 +24,7 @@ def test_monitor_history_returns_only_completed_snapshots_in_workspace(monkeypat
 
     class Transaction:
         def execute(self, query, params):
-            executed["query"] = query
+            executed.setdefault("queries", []).append(query)
             executed["params"] = params
             return Result()
 
@@ -46,9 +46,9 @@ def test_monitor_history_returns_only_completed_snapshots_in_workspace(monkeypat
     assert "_scope" not in response.json()[0]
     assert executed["scope"] == workspace
     assert executed["params"] == (workspace, monitor)
-    assert "r.workspace_id=%s AND r.monitor_id=%s" in executed["query"]
-    assert "r.status='completed' AND r.report IS NOT NULL" in executed["query"]
-    assert "ORDER BY r.changed_at DESC LIMIT 50" in executed["query"]
+    assert "r.workspace_id=%s AND r.monitor_id=%s" in executed["queries"][0]
+    assert "r.status='completed' AND r.report IS NOT NULL" in executed["queries"][0]
+    assert "ORDER BY r.changed_at DESC LIMIT 50" in executed["queries"][0]
 
 
 def test_monitor_history_computes_changes_only_between_matching_snapshots(monkeypatch):
@@ -69,14 +69,27 @@ def test_monitor_history_computes_changes_only_between_matching_snapshots(monkey
          "coverage_issues": [], "verdict": "Observed", "_scope": scope, "_selection": None,
          "_source": "glue", "_selector": "workspace", "_options": config},
     ]
-
-    class Result:
-        def fetchall(self):
-            return rows
+    current_findings = [{"path": "s3://lake/prod/new.parquet", "version": "v2", "bytes": 200,
+                         "latest": True, "storageClass": "STANDARD", "category": "unreferenced-file",
+                         "eligibleEstimate": True, "monthlyUsd": "0.00000001"}]
+    previous_findings = [{"path": "s3://lake/prod/old.parquet", "version": "v1", "bytes": 100,
+                          "latest": True, "storageClass": "STANDARD", "category": "unreferenced-file",
+                          "eligibleEstimate": True, "monthlyUsd": "0.00000001"}]
+    detailed = [
+        {"id": rows[0]["id"], "findings": current_findings, "finding_count": 1},
+        {"id": rows[1]["id"], "findings": previous_findings, "finding_count": 1},
+    ]
 
     class Transaction:
-        def execute(self, *_args):
-            return Result()
+        def execute(self, query, *_args):
+            return Result(detailed if "AS findings" in query else rows)
+
+    class Result:
+        def __init__(self, result):
+            self.result = result
+
+        def fetchall(self):
+            return self.result
 
     @contextmanager
     def transaction(_scope):
@@ -93,6 +106,10 @@ def test_monitor_history_computes_changes_only_between_matching_snapshots(monkey
     assert newer["comparison"] == {"status": "comparable", "delta": {
         "wastedBytes": 1_000_000_000, "objects": 2, "versions": 2, "reachable": 1,
         "findings": 1, "monthlyUsd": "0.02300000",
+        "findingChanges": {"status": "available", "introducedCount": 1,
+                            "noLongerFlaggedCount": 1, "changedCount": 0,
+                            "introduced": [current_findings[0]], "noLongerFlagged": [previous_findings[0]],
+                            "changed": []},
     }}
     assert response.json()[1]["comparison"] == {"status": "baseline"}
 
@@ -132,3 +149,83 @@ def test_monitor_history_suppresses_deltas_when_coverage_changes(monkeypatch):
 
     assert response.status_code == 200
     assert response.json()[0]["comparison"] == {"status": "not_comparable"}
+
+
+def test_monitor_history_suppresses_deltas_even_when_same_coverage_gap_repeats(monkeypatch):
+    workspace, monitor = uuid4(), uuid4()
+    common = {"_scope": {"bucket": "lake", "prefix": "prod/"}, "_selection": None,
+              "_source": "glue", "_selector": "workspace", "_options": {},
+              "coverage_issues": ["Object-version inventory is incomplete"]}
+    rows = [
+        {"id": uuid4(), "status": "completed", "created_at": "2026-12-14T12:00:00Z",
+         "changed_at": "2026-12-14T12:01:00Z", "fingerprint": "b" * 64,
+         "summary": {"wastedBytes": 2_000_000_000}, "verdict": "Inconclusive", **common},
+        {"id": uuid4(), "status": "completed", "created_at": "2026-12-13T12:00:00Z",
+         "changed_at": "2026-12-13T12:01:00Z", "fingerprint": "a" * 64,
+         "summary": {"wastedBytes": 1_000_000_000}, "verdict": "Inconclusive", **common},
+    ]
+
+    class Result:
+        def fetchall(self):
+            return rows
+
+    class Transaction:
+        def execute(self, *_args):
+            return Result()
+
+    @contextmanager
+    def transaction(_scope):
+        yield Transaction()
+
+    monkeypatch.setattr(api_module, "transaction", transaction)
+    monkeypatch.setattr(api_module, "workspace_access", lambda *_args, **_kwargs: "member")
+
+    with TestClient(api_module.app) as client:
+        response = client.get(f"/api/workspaces/{workspace}/monitors/{monitor}/history")
+
+    assert response.status_code == 200
+    assert response.json()[0]["comparison"] == {"status": "not_comparable"}
+
+
+def test_monitor_history_caps_object_detail_for_large_customer_reports(monkeypatch):
+    workspace, monitor = uuid4(), uuid4()
+    common = {"_scope": {"bucket": "lake", "prefix": "prod/"}, "_selection": None,
+              "_source": "glue", "_selector": "workspace", "_options": {}, "coverage_issues": []}
+    rows = [
+        {"id": uuid4(), "status": "completed", "created_at": "2026-12-14T12:00:00Z",
+         "changed_at": "2026-12-14T12:01:00Z", "fingerprint": "b" * 64,
+         "summary": {"wastedBytes": 2_000_000_000}, "verdict": "Observed", **common},
+        {"id": uuid4(), "status": "completed", "created_at": "2026-12-13T12:00:00Z",
+         "changed_at": "2026-12-13T12:01:00Z", "fingerprint": "a" * 64,
+         "summary": {"wastedBytes": 1_000_000_000}, "verdict": "Observed", **common},
+    ]
+    details = [{"id": row["id"], "findings": None, "finding_count": 5001} for row in rows]
+    queries = []
+
+    class Result:
+        def __init__(self, result):
+            self.result = result
+
+        def fetchall(self):
+            return self.result
+
+    class Transaction:
+        def execute(self, query, *_args):
+            queries.append(query)
+            return Result(details if "AS findings" in query else rows)
+
+    @contextmanager
+    def transaction(_scope):
+        yield Transaction()
+
+    monkeypatch.setattr(api_module, "transaction", transaction)
+    monkeypatch.setattr(api_module, "workspace_access", lambda *_args, **_kwargs: "member")
+
+    with TestClient(api_module.app) as client:
+        response = client.get(f"/api/workspaces/{workspace}/monitors/{monitor}/history")
+
+    assert response.status_code == 200
+    newer = response.json()[0]
+    assert newer["comparison"]["delta"]["findingChanges"] == {"status": "detail_limit"}
+    assert "_findings" not in newer
+    assert "<= 5000" in queries[1]

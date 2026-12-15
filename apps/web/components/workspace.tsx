@@ -24,10 +24,18 @@ type Monitor = { id: string; name: string; schedule_hours: number; enabled: bool
   last_run_error: string | null;
   last_success_at: string | null; last_failure_at: string | null;
   scope_state: "allowed" | "needs_confirmation" | "outside_scope" };
+type MonitorFinding = { path: string; version: string; bytes: number; latest: boolean; storageClass: string;
+  category: string; eligibleEstimate: boolean; monthlyUsd: string | null };
+type MonitorFindingChanges = { status: "detail_limit" } | { status: "unavailable" } | { status: "available";
+  introducedCount: number; noLongerFlaggedCount: number; changedCount: number;
+  introduced: MonitorFinding[]; noLongerFlagged: MonitorFinding[];
+  changed: { before: MonitorFinding; after: MonitorFinding }[] };
+type MonitorDelta = { wastedBytes?: number; monthlyUsd?: string; findings?: number;
+  objects?: number; versions?: number; reachable?: number; findingChanges?: MonitorFindingChanges };
 type MonitorSnapshot = { id: string; status: string; created_at: string; changed_at: string; fingerprint: string;
   summary: { wastedBytes: number; monthlyUsd: string; findings: number; reachable: number; objects: number; versions: number };
   coverage_issues: string[]; verdict: string;
-  comparison: { status: "baseline" | "not_comparable" } | { status: "comparable"; delta: Record<string, number | string> } };
+  comparison: { status: "baseline" | "not_comparable" } | { status: "comparable"; delta: MonitorDelta } };
 type PreflightResult = { ok: boolean; readOnly: boolean; checks: { name: string; status: "pass" | "warning" | "fail"; detail: string }[] };
 type TeamMember = { id: string; email: string; role: string };
 type Token = { id: string; label: string; created_at: string; expires_at: string | null; last_used_at: string | null; request_count: number; scopes: string[] };
@@ -497,6 +505,25 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
               <span><strong>{snapshot.verdict || "Evidence recorded"}</strong><small>{new Date(snapshot.changed_at).toLocaleString()} · {snapshot.summary?.findings ?? 0} findings · {snapshot.summary?.objects ?? 0} objects / {snapshot.summary?.versions ?? 0} versions</small>
                 <small>{snapshot.summary?.wastedBytes != null ? `${(snapshot.summary.wastedBytes / 1_000_000_000).toFixed(2)} GB observed as potentially recoverable` : "Storage estimate unavailable"} · {snapshot.summary?.monthlyUsd != null ? `$${snapshot.summary.monthlyUsd}/month estimated` : "No price estimate"}</small>
                 {snapshot.comparison.status === "comparable" && <small>Change from the previous comparable run: {typeof snapshot.comparison.delta.wastedBytes === "number" ? `${snapshot.comparison.delta.wastedBytes > 0 ? "+" : snapshot.comparison.delta.wastedBytes < 0 ? "−" : ""}${(Math.abs(snapshot.comparison.delta.wastedBytes) / 1_000_000_000).toFixed(2)} GB candidate bytes` : "candidate-byte change unavailable"} · {typeof snapshot.comparison.delta.monthlyUsd === "string" ? signedMoney(snapshot.comparison.delta.monthlyUsd) : "cost change unavailable"} · {typeof snapshot.comparison.delta.findings === "number" ? `${snapshot.comparison.delta.findings > 0 ? "+" : snapshot.comparison.delta.findings < 0 ? "−" : ""}${Math.abs(snapshot.comparison.delta.findings)} findings` : "finding change unavailable"}</small>}
+                {snapshot.comparison.status === "comparable" && snapshot.comparison.delta.findingChanges && <div className="monitor-drift-details">
+                  <strong>Object-level change since previous comparable run</strong>
+                  {snapshot.comparison.delta.findingChanges.status === "detail_limit" ? <small>Object-level comparison is skipped when either run contains more than 5,000 findings. Aggregate totals remain available.</small> : snapshot.comparison.delta.findingChanges.status === "unavailable" ? <small>Object-level details are unavailable for this snapshot. Aggregate totals remain available.</small> : <>
+                    <small>{snapshot.comparison.delta.findingChanges.introducedCount} newly flagged · {snapshot.comparison.delta.findingChanges.noLongerFlaggedCount} no longer flagged · {snapshot.comparison.delta.findingChanges.changedCount} changed in observed attributes. “No longer flagged” does not mean deleted or recovered.</small>
+                    {[...snapshot.comparison.delta.findingChanges.introduced.map(item => ({ label: "Newly flagged", item })),
+                      ...snapshot.comparison.delta.findingChanges.noLongerFlagged.map(item => ({ label: "No longer flagged", item }))].map(({ label, item }) =>
+                      <div className="monitor-drift-item" key={`${label}-${item.path}-${item.version}`}>
+                        <span><b>{label}</b><code title={item.path}>{item.path}</code><small>Version {item.version} · {item.category.replaceAll("-", " ")}</small></span>
+                        <small>{item.bytes.toLocaleString()} bytes</small>
+                      </div>)}
+                    {snapshot.comparison.delta.findingChanges.changed.map(change =>
+                      <div className="monitor-drift-item" key={`changed-${change.after.path}-${change.after.version}`}>
+                        <span><b>Observed attributes changed</b><code title={change.after.path}>{change.after.path}</code>
+                          <small>Version {change.after.version} · {change.before.bytes.toLocaleString()} → {change.after.bytes.toLocaleString()} bytes</small></span>
+                        <small>{change.after.category.replaceAll("-", " ")}</small>
+                      </div>)}
+                    {!snapshot.comparison.delta.findingChanges.introducedCount && !snapshot.comparison.delta.findingChanges.noLongerFlaggedCount && !snapshot.comparison.delta.findingChanges.changedCount && <small>No object-level finding changes were observed.</small>}
+                  </>}
+                </div>}
                 {snapshot.comparison.status === "not_comparable" && <small className="history-warning">Trend suppressed because scope, scan settings, or evidence coverage changed.</small>}
                 {snapshot.coverage_issues?.length > 0 && <small className="history-warning">Coverage gap: {snapshot.coverage_issues.join(" · ")}</small>}
                 <small>Report fingerprint: <code>{snapshot.fingerprint}</code></small>
@@ -582,7 +609,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
         }}><label>Billing provider<select name="provider">{billing.providers.map(provider => <option key={provider}>{provider}</option>)}</select></label>
           <label>Plan<select name="plan" defaultValue={initialPlan ?? "design_partner"}><option value="design_partner">Design Partner</option><option value="platform">Platform</option><option value="enterprise">Enterprise</option></select></label>
           <button className="button solid compact">Open hosted checkout</button></form> : <p className="inline-note">Online checkout is temporarily unavailable while billing activation is being finalized. <Link href="/contact">Contact Bergscope</Link> and we’ll help you choose a plan.</p>}
-        {billing.account?.provider === "stripe" && <button className="button outline-button compact" onClick={() =>
+        {billing.account?.provider && ["stripe", "dodo"].includes(billing.account.provider) && <button className="button outline-button compact" onClick={() =>
           void perform(async () => { const result = await api<{ url: string }>(root + "billing/portal", jsonPost({})); window.location.assign(result.url); })}>Open billing portal</button>}
         {billing.invoices.map(invoice => <a className="run-row" key={invoice.provider + invoice.provider_invoice}
           href={"/api/" + root + "billing/invoices/" + invoice.provider + "/" + encodeURIComponent(invoice.provider_invoice)}>
