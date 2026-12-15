@@ -2,6 +2,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from botocore.exceptions import NoCredentialsError
 from iceberg_ledger import worker
 
 
@@ -118,3 +119,45 @@ def test_recover_continues_after_one_workspace_fails(monkeypatch):
     assert result == {"workspaces": 2, "recovery_failures": 1}
     assert processed == [healthy_workspace]
     assert heartbeat == {"key": worker.WORKER_HEARTBEAT_KEY, "ttl": 120, "value": "degraded:1"}
+
+
+def test_live_scan_fails_fast_when_hosted_aws_identity_is_missing(monkeypatch):
+    workspace, run_id = uuid4(), uuid4()
+    statements = []
+
+    class Result:
+        rowcount = 1
+
+        def fetchone(self):
+            return {
+                "kind": "live",
+                "bundle": None,
+                "config": {"scope": {"bucket": "lake", "prefix": "warehouse/"}},
+                "monitor_id": None,
+            }
+
+    class Transaction:
+        def execute(self, query, params=()):
+            statements.append((query, params))
+            return Result()
+
+    @contextmanager
+    def transaction(*_args):
+        yield Transaction()
+
+    def no_credentials(*_args):
+        raise NoCredentialsError()
+
+    def retry_was_called(*_args, **_kwargs):
+        raise AssertionError("a missing hosted identity must not be retried")
+
+    monkeypatch.setattr(worker, "transaction", transaction)
+    monkeypatch.setattr(worker, "captured", no_credentials)
+    monkeypatch.setattr(worker.run_scan, "retry", retry_was_called)
+
+    worker.run_scan.run(str(workspace), str(run_id))
+
+    failed_update = next((query, params) for query, params in statements if "SET status='failed'" in query)
+    assert failed_update[1][0].startswith("Bergscope could not authenticate to AWS STS")
+    assert "hosted AWS identity" in failed_update[1][0]
+    assert "NoCredentialsError" not in failed_update[1][0]

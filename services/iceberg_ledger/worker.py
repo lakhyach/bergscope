@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import redis
+from botocore.exceptions import NoCredentialsError, PartialCredentialsError
 from celery import Celery
 from psycopg.types.json import Jsonb
 
@@ -81,7 +82,13 @@ def run_scan(self, workspace, run_id):
                            (workspace, run_id))
             if job["monitor_id"]:
                 record_monitor(tx, workspace, run_id, job["monitor_id"], report["payload"])
-    except (ValueError, KeyError, OSError, RuntimeError, TypeError, EOFError) as error:
+    # Missing hosted credentials cannot recover by retrying the same task.
+    # Fail immediately so the workspace shows the actionable identity error
+    # instead of waiting through transient-error backoff.
+    except (
+        NoCredentialsError, PartialCredentialsError, ValueError, KeyError,
+        OSError, RuntimeError, TypeError, EOFError,
+    ) as error:
         category = (str(error) if isinstance(error, ValueError) and "Iceberg tables" in str(error)
                     else type(error).__name__)
         fail_run(workspace, run_id, attempt, category)
