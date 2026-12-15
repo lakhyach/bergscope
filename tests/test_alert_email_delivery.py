@@ -2,6 +2,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from iceberg_ledger import api as api_module
 from iceberg_ledger import worker
@@ -162,7 +163,17 @@ def test_opted_in_alert_email_is_idempotent_and_contains_no_source_details(monke
     assert any("SET status='sent'" in query for query, _ in actions)
 
 
-def test_transient_provider_error_requeues_with_bounded_backoff(monkeypatch):
+@pytest.mark.parametrize(
+    ("status", "error_body", "expected_status"),
+    [
+        (503, {}, "pending"),
+        (409, {"name": "concurrent_idempotent_requests"}, "pending"),
+        (409, {"name": "invalid_idempotent_request"}, "failed"),
+    ],
+)
+def test_provider_error_uses_bounded_backoff_and_retries_safe_conflicts(
+    monkeypatch, status, error_body, expected_status
+):
     workspace, delivery_id = uuid4(), uuid4()
 
     class Rows:
@@ -196,13 +207,13 @@ def test_transient_provider_error_requeues_with_bounded_backoff(monkeypatch):
         yield Transaction()
 
     class Response:
-        status_code = 503
+        status_code = status
 
         def raise_for_status(self):
             import httpx
 
             request = httpx.Request("POST", "https://api.resend.com/emails")
-            response = httpx.Response(503, request=request)
+            response = httpx.Response(status, json=error_body, request=request)
             raise httpx.HTTPStatusError("provider unavailable", request=request, response=response)
 
     monkeypatch.setattr(worker, "transaction", transaction)
@@ -212,9 +223,13 @@ def test_transient_provider_error_requeues_with_bounded_backoff(monkeypatch):
 
     result = worker.deliver_alert_notifications.run()
 
-    assert result == {"sent": 0, "failed": 0, "pending": 1, "cancelled": 0, "disabled": False}
+    pending = int(expected_status == "pending")
+    failed = int(expected_status == "failed")
+    assert result == {"sent": 0, "failed": failed, "pending": pending,
+                      "cancelled": 0, "disabled": False}
     query, params = updates[0]
     assert "SET status=%s" in query
-    assert params[0] == "pending"
-    assert params[2] == "Email provider returned HTTP 503"
-    assert params[1] > datetime.now(UTC)
+    assert params[0] == expected_status
+    assert params[2] == f"Email provider returned HTTP {status}"
+    if expected_status == "pending":
+        assert params[1] > datetime.now(UTC)

@@ -331,7 +331,20 @@ def deliver_alert_notifications():
                 response.raise_for_status()
             except httpx.HTTPError as error:
                 status_code = error.response.status_code if error.response is not None else None
-                retryable = status_code is None or status_code == 429 or status_code >= 500
+                provider_code = None
+                if error.response is not None and status_code == 409:
+                    try:
+                        body = error.response.json()
+                        if isinstance(body, dict):
+                            provider_code = body.get("name") or body.get("code") or body.get("type")
+                    except ValueError:
+                        pass
+                # Resend uses 409 for both a terminal payload/key conflict and a
+                # safe-to-retry concurrent request with the same idempotency key.
+                retryable = (
+                    status_code is None or status_code == 429 or status_code >= 500
+                    or provider_code == "concurrent_idempotent_requests"
+                )
                 attempt = row["attempt_count"]
                 terminal = not retryable or attempt >= 8
                 delay = min(3600, 15 * (2 ** min(attempt - 1, 8)))
