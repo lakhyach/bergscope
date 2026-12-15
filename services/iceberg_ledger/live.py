@@ -2,7 +2,7 @@ import os
 from typing import Literal
 
 import boto3
-from botocore.exceptions import BotoCoreError, ClientError
+from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError, PartialCredentialsError
 from pydantic import Field
 
 from .bundle import MAX_TABLES, Root, Selection
@@ -102,6 +102,10 @@ def connection_preflight(workspace, config: CaptureConfig):
 
     def detail_for(error, action):
         code = error.response.get("Error", {}).get("Code", "") if isinstance(error, ClientError) else ""
+        if isinstance(error, (NoCredentialsError, PartialCredentialsError)):
+            return ("Bergscope's hosted AWS identity is unavailable, so it cannot call STS to assume your role. "
+                    "Ask Bergscope support to confirm hosted AWS access, or use the Inspector CLI to create an "
+                    "offline bundle.")
         if code in {"AccessDenied", "AccessDeniedException", "403", "UnauthorizedAccess"}:
             return f"Access denied for {action}. Check the role trust policy and the generated read-only policy."
         if code in {"NoSuchBucket", "NotFound", "404"}:

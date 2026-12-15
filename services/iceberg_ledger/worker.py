@@ -96,8 +96,13 @@ def run_scan(self, workspace, run_id):
 
 
 def fail_run(workspace, run_id, attempt, category):
-    error_message = (category if category.startswith("Capture contains ") else
-                     f"Scan failed ({category}). Check scope, read access and bundle format.")
+    if category in {"NoCredentialsError", "PartialCredentialsError"}:
+        error_message = ("Bergscope could not authenticate to AWS STS with its hosted AWS identity, so this live scan "
+                         "did not complete. Contact support to confirm hosted AWS access, or create an offline bundle "
+                         "with the Inspector CLI.")
+    else:
+        error_message = (category if category.startswith("Capture contains ") else
+                         f"Scan failed ({category}). Check scope, read access and bundle format.")
     with transaction(workspace) as tx:
         tx.execute("""UPDATE runs SET status='failed', changed_at=now(), error=%s
                       WHERE workspace_id=%s AND id=%s AND attempt_token=%s""",

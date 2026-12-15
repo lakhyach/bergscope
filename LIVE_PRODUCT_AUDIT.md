@@ -4,6 +4,13 @@
 **Target:** `https://bergscope.com`
 **Scope:** Public customer journey, discovery pages, synthetic analysis, pricing and plan implementation, live health, and publicly observable integration readiness. The approved Bergscope image rollout is recorded below. No account, subscription, message, or customer data was created.
 
+## AWS live-scan identity gap — 15 December 2026
+
+- Code inspection confirms hosted AWS preflight and scan workers call STS `AssumeRole` with ambient credentials from the Bergscope runtime. The customer role ARN and workspace ExternalId do not provide the caller identity needed to make that STS call.
+- `compose.hostinger.yml` does not pass `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, web-identity configuration, or another Bergscope AWS caller identity to the API/worker. The checked local `.env.production` has no `AWS_*` or `BERGSCOPE_AWS_*` variables. This does not reveal whether Hostinger injects a platform identity outside Compose; the live caller identity could not be inspected because VPS SSH authentication is unavailable.
+- Added a sanitized, actionable preflight message for AWS `NoCredentialsError` / `PartialCredentialsError`; the worker’s customer-visible scan failure also explains the CLI offline-bundle fallback. Workspace guidance and Docs now explain that the hosted identity must be configured before a customer role can be assumed.
+- Added a regression test for the no-credentials preflight path. Local full-stack behavior and the Hostinger runtime identity still require verification. Until the live identity is confirmed, **hosted AWS scans and AWS Glue live capture are unverified and must not be promised as ready**; the documented Inspector CLI/offline-bundle path remains the available customer-owned execution path.
+
 ## Workspace cockpit refresh — 15 December 2026
 
 - Updated the authenticated workspace dashboard with a data-driven seven-day evidence activity graph, animated graph draw, subtle animated evidence-flow particles, refined glass surfaces, improved status contrast, a manual refresh action, and a 30-second refresh cadence. The graph uses actual workspace run records; the workflow visualization describes the read-only evidence sequence and does not claim a scan is active unless a real queued/running scan exists.

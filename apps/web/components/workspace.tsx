@@ -480,7 +480,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
     </>}
     {tab === "monitor" && <>
       {admin && <form className="surface form-stack" onSubmit={live} onChange={() => setPreflight(null)}>
-        <h2>Connect a read-only scope</h2><p>Use one dedicated prefix and list every current table owner for that prefix. Keep the workspace ID as the AWS role ExternalId.</p>
+        <h2>Connect a read-only scope</h2><p>Use one dedicated prefix and list every current table owner for that prefix. Keep the workspace ID as the AWS role ExternalId. Live AWS scans also require Bergscope’s hosted AWS identity; if that is not enabled, use the Inspector CLI to create an offline bundle.</p>
         <code className="wrap">{current.id}</code>
         <div className="field-grid">
           <label>Connection<select name="connection"><option value="aws">AWS S3 / Glue</option><option value="minio">Operator-assigned MinIO</option></select></label>
