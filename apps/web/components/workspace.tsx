@@ -363,6 +363,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const listed = tab === "reports" ? runs.filter(run => run.status === "completed") : runs;
   const openAlerts = incidents.filter(i => i.status !== "resolved").length;
   return <Dashboard {...{tab, current, runs, billing, runActivity, dataReady, lastRefreshed, refreshing}}
+    alertHistory={runActivity.slice(-30).map(day => alerts.filter(entry =>
+      new Date(entry.created_at).toISOString().slice(0,10) === day.day.slice(0,10)).length)}
     alert={incidents.find(i => i.status !== "resolved")?.kind}
     monitors={monitors.filter(m => m.enabled && m.scope_state === "allowed").length}
     go={next => {setTab(next); window.scrollTo(0,0);}}

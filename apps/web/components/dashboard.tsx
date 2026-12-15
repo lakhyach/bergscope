@@ -1,6 +1,6 @@
 import { useState, useRef, type ReactNode } from "react";
 import Link from "next/link";
-import { LayoutGrid, Layers, Database, Bell, ChartColumn, KeyRound, Users, CreditCard, Settings, RefreshCw, Upload, Play, Maximize, Copy, ArrowRight, Ellipsis, Menu, X, CheckCircle } from "lucide-react";
+import { LayoutGrid, Layers, Database, File, Sheet, Bell, ChartColumn, KeyRound, Users, CreditCard, Settings, RefreshCw, Upload, Play, Maximize, Copy, ArrowRight, Ellipsis, Menu, X, CheckCircle } from "lucide-react";
 import { BergscopeMark } from "./brand-mark";
 import "./dashboard.css";
 
@@ -22,7 +22,7 @@ export type DashboardRun = {
 type Props = {
   tab:PageId; current:{name:string;role:string;id:string}; runs:DashboardRun[];
   billing?:{account:{plan:string}|null;runLimit:number;usedRuns:number}; monitors:number;
-  runActivity:{day:string;runs:number}[]; alert?:string; dataReady:boolean; lastRefreshed:Date|null;
+  runActivity:{day:string;runs:number}[]; alert?:string; alertHistory:number[]; dataReady:boolean; lastRefreshed:Date|null;
   refreshing:boolean; refresh:()=>void; go:(page:PageId)=>void; view:(id:string)=>void; children:ReactNode;
 };
 const colors = ["#a252ff","#bf94ff","#538eff","#43cfc6","#879be9"];
@@ -33,42 +33,87 @@ function bytes(n?:number) {
   return Number((n / 1000**i).toFixed(2))+" "+["B","KB","MB","GB","TB","PB"][i];
 }
 function Spark({values,label}:{values:number[];label:string}) {
-  const min=Math.min(...values), span=Math.max(1,Math.max(...values)-min);
-  return <svg className="spark" role="img" aria-label={label} viewBox="0 0 120 24" preserveAspectRatio="none">
-    <title>{label} · {values.join(", ")}</title>
-    <polyline fill="none" stroke="currentColor" strokeWidth="1.2" vectorEffect="non-scaling-stroke"
-      points={values.map((v,i)=>[i*120/Math.max(1,values.length-1),19-15*(v-min)/span].join(",")).join(" ")}/>
-    {values.length===1 && <circle cx="2" cy="19" r="2" fill="currentColor"/>}
+  const min=Math.min(...values), span=Math.max(...values)-min;
+  const points=values.map((v,i)=>[values.length===1?60:1+118*i/(values.length-1),span?18-12*(v-min)/span:12]);
+  const path=points.map(([x,y],i)=>{
+    if (!i) return "M"+x+","+y;
+    const [px,py]=points[i-1], dx=(x-px)*.38;
+    return "C"+[px+dx,py,x-dx,y,x,y].join(" ");
+  }).join(" ");
+  const title=label+" · "+(values.length?values.join(", "):"No measurements");
+  return <svg className="spark" role="img" aria-label={title} viewBox="0 0 120 24" preserveAspectRatio="none">
+    <title>{title}</title>
+    <path d={path} fill="none" stroke="currentColor" strokeWidth="1.05" vectorEffect="non-scaling-stroke"/>
+    {points.length===1 && <circle cx="60" cy="12" r="2" fill="currentColor"/>}
   </svg>;
 }
 const seq = (n:number)=>Array.from({length:n},(_,i)=>i);
 function point(i:number,n:number,r:number) {
   return [430+r*Math.cos(i*2*Math.PI/n),200+r*Math.sin(i*2*Math.PI/n)];
 }
-function MapArt({items,ink="orbitInk"}:{ink?:string;items:[string,number|undefined][]}) {
-  const [focus,setFocus]=useState(0);
+const stars=seq(540).map(i=>{
+  const [x,y]=point(i*137.508,360,Math.sqrt((i*71)%541/541)*200);
+  return <circle key={i} cx={430+(x-430)*2.17} cy={y} r={.4+i%6*.24} fill={i%3===1?"#9264ff":"white"} opacity={i%3===1?".51":".92"}/>;
+});
+const mesh=seq(4).map(r=>{
+  const nodes=seq(12).map(i=>point(i+r*.5,12,36+r*18));
+  return <g key={r}>{nodes.map(([x,y],i)=><g key={i}>
+    <path d={"M"+nodes[(i+1)%12]+"L"+[x,y]+"L"+point(i+r*.5+.5,12,54+r*18)+"L"+nodes[(i+1)%12]} fill="none" stroke="white" strokeWidth=".7" opacity=".78"/>
+    <circle cx={x} cy={y} r={i%3===0?2.1:1} fill="white"/>
+  </g>)}</g>;
+});
+function MapArt({items,focus,setFocus,ink="orbitInk"}:{focus:number;setFocus:(i:number)=>void;ink?:string;items:[string,number|undefined][]}) {
+  const count=items[focus][1];
+  const density=count?Math.min(8,Math.ceil(Math.log10(count+1))):0;
+  const nodes=seq(24).map(i=>point(i+.3,24,153+12*Math.sin(i*1.8)+8*Math.cos(i*2.7)+density*Math.sin(i*.8)));
+  const path=nodes.map(([x,y],i)=>{
+    const [a,b]=nodes[(i+23)%24], [c,d]=nodes[(i+1)%24], [e,f]=nodes[(i+2)%24];
+    return "C"+[x+(c-a)/6,y+(d-b)/6,c-(e-x)/6,d-(f-y)/6,c,d].join(" ");
+  }).join(" ");
   return <div className="nebula">
     <svg viewBox="0 0 860 400" aria-hidden="true">
-      <defs><linearGradient id={ink}><stop stopColor="#9dcaff"/><stop offset=".45" stopColor="#a35aff"/><stop offset="1" stopColor="#72a5ff"/></linearGradient></defs>
-      {seq(310).map(i=><circle key={i} cx={430+Math.sin(i*38)*((i*23)%430)} cy={200+Math.cos(i*127)*((i*17)%195)} r={i%4*.45+.38} fill={i%3?"white":"#995cff"} opacity=".55"/>)}
-      <g className="orbit-spin" stroke="white" fill="none" strokeWidth=".65">
-        {seq(28).map(i=><ellipse key={i} cx="430" cy="200" rx={80+i*3.9} ry={68+i*4.5} transform={"rotate("+i*51+" 430 200)"} opacity=".65"/>)}
-        {seq(16).map(i=><polygon key={i} points={seq(6).map(j=>point(j+i/16,6,48+i*2.9).join(",")).join(" ")} opacity=".68"/>)}
-        {seq(48).map(i=><circle key={i} cx={point(i,48,60+i%7*15)[0]} cy={point(i,48,60+i%7*15)[1]} r={i%3+1} fill="white"/>)}
+      <defs><linearGradient id={ink}><stop stopColor="#71b8ff"/><stop offset=".45" stopColor="#9b45ff"/><stop offset="1" stopColor="#689eff"/></linearGradient></defs>
+      <g className="ice-dust">{stars}</g>
+      <g className="orbit-spin">
+        {seq(23).map(i=><ellipse key={i} cx="430" cy="200" rx={74+i*4.8} ry={67+i*4.2} transform={"rotate("+i*51+" 430 200)"} fill="none" stroke={i%4?"white":"#c7a7fc"} strokeWidth=".6" opacity=".55"/>)}
+        {mesh}
       </g>
+      {[1,2,3].map(layer=><g key={layer} className={"ice-stars layer"+layer}>
+        {seq(36+density*5).map(i=>{
+          const [x,y]=point(i*137+layer*41,360,39+(i*53+layer*23)%112);
+          return <circle key={i} cx={x} cy={y} r={.45+i%7*.22} fill={i%8?"white":colors[focus]}/>;
+        })}
+      </g>)}
       <g className="orbit-loop" fill="white">
-        <path d="M430 43 C500 35 508 68 558 90 S574 154 591 199 S559 257 559 300 S484 337 450 357 S383 342 341 331 S314 266 281 231 S282 169 284 128 S340 104 357 65 S400 49 430 43Z" stroke={"url(#"+ink+")"} fill="none"/>
-        {[[430,43],[558,90],[591,199],[559,300],[450,357],[341,331],[281,231],[284,128],[357,65]].map(([x,y],i)=><circle key={i} cx={x} cy={y} r={i%5===focus?5:3} stroke={colors[i%5]} strokeWidth="2"/>)}
+        <path d={"M"+nodes[0]+path} stroke={"url(#"+ink+")"} strokeWidth=".85" fill="none"/>
+        {nodes.map(([x,y],i)=><circle key={i} cx={x} cy={y} r={i%5===focus?3.3:1.95} stroke={colors[i%5]} strokeWidth={i%5===focus?1.7:1} className={i%5===focus?"ice-beacon":""}/>)}
       </g>
     </svg>
     <BergscopeMark/>
     <div className="map-legend">{items.map(([name,n],i)=><button key={name} aria-pressed={i===focus} onClick={()=>setFocus(i)}><i style={{background:colors[i]}}/>{name}{focus===i && " · "+fmt(n)}</button>)}</div>
   </div>;
 }
-function Waves(){
+function Waves({mix}:{mix?:Record<string,number>}) {
+  const total=Object.values(mix??{}).reduce((a,b)=>a+b,0);
+  if(!total) return <small>Storage mix unavailable</small>;
   return <svg className="waves" viewBox="0 0 240 70" aria-hidden="true">
     <defs><linearGradient id="mixInk">{["#00cb92","#55adff","#8841ff","#fe59bb","#ffb136"].map((c,i)=><stop key={c} offset={i/4} stopColor={c}/>)}</linearGradient></defs>
-    {seq(18).map(i=><path key={i} d={"M0 35 "+seq(121).map(j=>"L"+j*2+" "+(35+Math.sin(j/11+i*.34)*Math.sin(j/38)* (12+i*.8))).join(" ")} fill="none" stroke="url(#mixInk)" opacity=".34"/>)}
+    {["data","manifests","metadata","other"].map((key,i)=>{
+      const share=(mix?.[key]??0)/total;
+      if(!share) return null;
+      const y=[31,35,44,34][i],x=26+i*63;
+      return <g className={"wave-strand strand"+i} key={key}>
+        {seq(9).map(j=>{
+          const amplitude=11+Math.sqrt(share)*6+(j-4)*2.5;
+          const wave=seq(51).map(k=>{
+            const dx=k*5-5-x;
+            return (k?"L":"M")+(x+dx)+","+(y+amplitude*Math.sin(dx*.041)*(i%2?1:-1)+Math.sin(dx*.024)*(j-4)*2);
+          }).join(" ");
+          return <path key={j} d={wave} fill="none" stroke="url(#mixInk)" strokeWidth={j===4?2:.78} opacity={j===4?.85:.24}/>;
+        })}
+        <circle cx={x} cy={y} r={2+Math.sqrt(share)*2} fill="white" stroke={["#10cca4","#539eff","#ad58ff","#ffad39"][i]} strokeWidth="2"/>
+      </g>;
+    })}
   </svg>;
 }
 
@@ -89,7 +134,7 @@ export function Dashboard(p:Props) {
   const items:[string,number|undefined][]=[["Metadata",s?.referenceCounts?.metadata],["Snapshots",s?.snapshots],["Manifests",s?.referenceCounts?.manifests],["Data files",s?.referenceCounts?.data],["Versions",s?.versions]];
   const navigate=(id:PageId)=>{setMenu(false);go(id);};
   const open=()=>report?p.view(report.id):go("runs");
-  const map=<MapArt items={items}/>;
+  const [focus,setFocus]=useState(0);
   const summary=[["Retained runs",runs.length],["Successful runs",completed.length],["Failed runs",runs.filter(r=>r.status==="failed").length],["Scanned storage",bytes(s?.observedBytes)],["Recoverable",bytes(s?.wastedBytes)]];
   return <div className="workspace-account ice">
     <aside className="ice-side">
@@ -110,9 +155,9 @@ export function Dashboard(p:Props) {
         <button onClick={()=>go("monitor")}><i style={{background:p.monitors?"#16c78c":"#a8a3bc"}}/><span>{!p.dataReady?"Loading…":p.monitors?"Monitor Active":"No active monitors"}<small>Iceberg storage monitoring</small></span></button>
         <button onClick={()=>go("runs")}><span><small>Latest run</small><b className={latest?.status==="completed"?"good":""}>{latest?.status??"—"}</b></span><Spark values={activity} label="Accepted runs per day · 30 days"/></button>
         <button onClick={open}><span><small>Tables</small>{fmt(s?.tables)}</span><span><small>Duration</small>{duration===null?"—":[Math.floor(duration/3600),Math.floor(duration/60)%60,duration%60].map(v=>String(v).padStart(2,"0")).join(":")}</span></button>
-        <button onClick={()=>go(current.role==="owner"?"billing":"settings")}><span className="quota"/><span><small>Run quota</small>{percent===null?"—":percent+"%"}</span><Ellipsis/></button>
+        <button onClick={()=>go(current.role==="owner"?"billing":"settings")}><span className="quota" style={{background:"conic-gradient(var(--ds-violet) "+(percent??0)+"%,var(--ops-line) 0)"}}/><span><small>Run quota</small>{percent===null?"—":percent+"%"}</span><Ellipsis/></button>
       </header>
-      <div className="workspace-stage">{p.children}</div>
+      <div className="workspace-stage" key={tab}>{p.children}</div>
       {tab==="overview" && <div className="ice-layout">
         <section className="ice-center">
           <div className="ice-totals">
@@ -123,27 +168,27 @@ export function Dashboard(p:Props) {
           <section className="ice-map pane">
             <div><h2>Storage map (Apache Iceberg)</h2><small>{report?"Storage layout and object distribution":"Upload a bundle to see storage counts"}</small></div>
             <button onClick={()=>dialog.current?.showModal()}>Expand view <Maximize size={14}/></button>
-            {map}
+            <MapArt {...{items,focus,setFocus}}/>
           </section>
-          <dialog ref={dialog} aria-label="Storage map"><button onClick={()=>dialog.current?.close()} aria-label="Close map"><X/></button><MapArt items={items} ink="expandedInk"/></dialog>
+          <dialog ref={dialog} aria-label="Storage map"><button onClick={()=>dialog.current?.close()} aria-label="Close map"><X/></button><MapArt {...{items,focus,setFocus}} ink="expandedInk"/></dialog>
           <div className="ice-cards">
             <section className="pane"><h2>Monitor overview</h2>
-              {["Storage","Snapshots","Manifests","Data files"].map((label,i)=><div key={label} className="ice-row"><Layers size={14}/>{label}<Spark label={label+" by run"} values={history.flatMap(h=>[h.observedBytes,h.snapshots,h.referenceCounts?.manifests,h.referenceCounts?.data][i]??[])}/><b>{i?fmt(items[i][1]):bytes(s?.observedBytes)}</b></div>)}
+              {["Storage","Snapshots","Manifests","Data files"].map((label,i)=><div key={label} className="ice-row">{[Database,Layers,Sheet,File].map((Icon,j)=>i===j?<Icon key={j} size={14}/>:null)}{label}<Spark label={label+" by run"} values={history.flatMap(h=>[h.observedBytes,h.snapshots,h.referenceCounts?.manifests,h.referenceCounts?.data][i]??[])}/><b>{i?fmt(items[i][1]):bytes(s?.observedBytes)}</b></div>)}
             </section>
-            <section className="pane"><h2>Storage mix</h2><Waves/><div className="ice-mix">
-              {["data","manifests","metadata","other"].map((k,i)=><span key={k} title={bytes(s?.storageMix?.[k])}><i style={{background:["#19bf94","#5995ff","#b055ff","#ffb136"][i]}}/>{["Data files","Manifests","Metadata","Other"][i]} {s?.storageMix && s.observedBytes? (100*s.storageMix[k]/s.observedBytes).toFixed(1)+"%":"—"}</span>)}</div>
+            <section className="pane"><h2>Storage mix</h2><Waves mix={s?.storageMix}/><div className="ice-mix">
+              {["data","manifests","metadata","other"].map((k,i)=><span key={k} title={bytes(s?.storageMix?.[k])}><i style={{background:["#19bf94","#5995ff","#b055ff","#ffb136"][i]}}/>{["Data files","Manifests","Metadata","Other"][i]} {s?.storageMix && s.observedBytes? (100*(s.storageMix[k]??0)/s.observedBytes).toFixed(1)+"%":"—"}</span>)}</div>
             </section>
             <button className="pane" onClick={open}><h2>Tables</h2><Layers className="stack"/><strong>{fmt(s?.tables)}</strong><small>Iceberg tables</small></button>
-            <button className="pane" onClick={()=>go("alerts")}><h2>Latest alert</h2><span>{p.alert?.replaceAll("_"," ")??(p.dataReady?"No active alerts":"Loading…")}</span><small>{s?fmt(s.findings)+" findings in last report":"Monitor incidents"}</small><Spark values={history.map(h=>h.findings)} label="Findings by run"/></button>
+            <button className="pane" onClick={()=>go("alerts")}><h2>Latest alert</h2><span>{p.alert?.replaceAll("_"," ")??(p.dataReady?"No active alerts":"Loading…")}</span><small>{s?fmt(s.findings)+" findings in last report":"Monitor incidents"}</small><Spark values={p.alertHistory} label="Loaded alerts per day · 30 days"/></button>
           </div>
         </section>
 
         <aside className="ice-summary pane">
           <h2>Evidence summary</h2><div className="halo"><BergscopeMark/></div>
-          <Spark values={activity} label="Daily activity"/>
+          <Spark values={history.flatMap(h=>h.versions??[])} label="Object versions by completed run"/>
           <div className="ice-tabs">{["Overview","Scope","Findings","Exports"].map(t=><button key={t} aria-pressed={panel===t} onClick={()=>setPanel(t)}>{t}</button>)}</div>
           {panel==="Overview"?<>
-            <div className="pane">Storage estimate<strong>{s?"$"+Number(s.monthlyUsd).toFixed(2):"—"} / month</strong><small>Estimated recoverable cost{s?.unpricedBytes?" · partial":""}</small><Spark label="Monthly estimate by run" values={history.map(h=>Number(h.monthlyUsd))}/></div>
+            <div className="pane">Storage estimate<strong>{s?"$"+Number(s.monthlyUsd).toFixed(2):"—"} / month</strong><small>Estimated recoverable cost{s?.unpricedBytes?" · partial":""}</small><Spark label="Monthly estimate by run" values={history.flatMap(h=>h.monthlyUsd!=null?[Number(h.monthlyUsd)]:[])}/></div>
             <div className="pane">Run status<strong className={latest?.status==="completed"?"good":""}>{latest?.status==="completed" && <CheckCircle size={16}/>} {latest?.status??"—"}</strong><small>{latest?new Date(latest.created_at).toLocaleString():"No runs yet"}</small></div>
             {billing && <div className="pane">Monthly runs<strong>{billing.usedRuns} / {billing.runLimit}</strong><progress value={billing.usedRuns} max={billing.runLimit||1}/></div>}
             <div className="pane">Signed report<small>SHA-256</small>{report?.fingerprint?<button title={report.fingerprint} onClick={async()=>{
