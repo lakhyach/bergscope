@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Activity, ArrowRight, BookOpenCheck, Cloud, Github, KeyRound, Layers3, LogOut, ShieldCheck, Upload } from "lucide-react";
+import { Activity, ArrowRight, BookOpenCheck, Check, CircleAlert, Cloud, Database, FileCheck2, Github, HardDrive, KeyRound, Layers3, LogOut, ShieldCheck, Upload } from "lucide-react";
 import { api, jsonPost, Report } from "@/lib/report";
 import { trackAnalyticsEvent } from "@/lib/analytics";
 import { ReportView } from "./sandbox";
@@ -37,7 +37,7 @@ type Billing = { account: { plan: string; status: string; provider: string; past
   profile: { buyer_name: string; country: string; tax_id: string | null } | null;
   providers: string[]; invoices: { provider: string; provider_invoice: string; currency: string; minor_amount: number }[] };
 type Analytics = { events: { name: string; count: number }[]; timeToValueSeconds: number | null;
-  retention90Days: { active_days: number; active_weeks: number } };
+  activity: { day: string; runs: number }[]; retention90Days: { active_days: number; active_weeks: number } };
 
 const value = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 const lines = (form: FormData, key: string) => value(form, key).split(/\r?\n/).filter(Boolean);
@@ -128,7 +128,7 @@ function Account({ user, reload, initialPlan, billingReturn }: { user: Person; r
   const [workspace, setWorkspace] = useState(user.workspaces[0]?.id ?? "");
   const [inviteError, setInviteError] = useState("");
   const current = user.workspaces.find(item => item.id === workspace) ?? user.workspaces[0];
-  return <>
+  return <div className="workspace-account">
     <div className="workspace-top">
       <div><p className="eyebrow">PRIVATE WORKSPACE</p><h1>{current?.name ?? "Workspace"}</h1></div>
       <div className="workspace-switch">
@@ -152,7 +152,7 @@ function Account({ user, reload, initialPlan, billingReturn }: { user: Person; r
       </form>
     </details>
     {current && <WorkspaceDetail key={current.id} current={current} initialPlan={initialPlan} billingReturn={billingReturn}/>}
-  </>;
+  </div>;
 }
 
 function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Membership; initialPlan?: PlanId; billingReturn?: BillingReturn }) {
@@ -171,6 +171,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
   const [selected, setSelected] = useState("");
   const [result, setResult] = useState<RunResult>();
   const [status, setStatus] = useState("");
+  const [dataReady, setDataReady] = useState(false);
+  const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [iam, setIam] = useState("");
@@ -190,6 +192,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
       setTokens(nextKeys); setAnalytics(nextAnalytics);
     }
     if (owner) setBilling(await api<Billing>(root + "billing"));
+    setDataReady(true);
+    setLastRefreshed(new Date());
   }, [root, admin, owner]);
 
   useEffect(() => { void Promise.resolve().then(refresh).catch((error: Error) => setError(error.message)); }, [refresh]);
@@ -308,7 +312,92 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
     });
   }
 
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const recentDays = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(today);
+    date.setDate(today.getDate() - (6 - index));
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    const count = runs.filter(run => {
+      const created = new Date(run.created_at);
+      return created.getFullYear() === date.getFullYear() && created.getMonth() === date.getMonth() && created.getDate() === date.getDate();
+    }).length;
+    return { key, label: new Intl.DateTimeFormat("en", { weekday: "short" }).format(date), count };
+  });
+  const maxDailyRuns = Math.max(1, ...recentDays.map(day => day.count));
+  const completedRuns = runs.filter(run => run.status === "completed").length;
+  const activeRuns = runs.filter(run => run.status === "running" || run.status === "queued").length;
+  const liveScanActive = Boolean(selected && (status === "running" || status === "queued")) || activeRuns > 0;
+  const failedRuns = runs.filter(run => run.status === "failed").length;
+  const runTotal = completedRuns + activeRuns + failedRuns;
+  const openAlerts = alerts.filter(alert => !alert.acknowledged_at).length;
+  const activeMonitors = monitors.filter(monitor => monitor.enabled && monitor.scope_state === "allowed").length;
+  const runMix = runTotal
+    ? `conic-gradient(var(--ops-good) 0 ${completedRuns / runTotal * 100}%, var(--ops-cyan) ${completedRuns / runTotal * 100}% ${(completedRuns + activeRuns) / runTotal * 100}%, var(--ops-rose) ${(completedRuns + activeRuns) / runTotal * 100}% 100%)`
+    : "conic-gradient(var(--ops-line) 0 100%)";
+
   return <div className="workspace-console">
+    <section className="workspace-command" aria-labelledby="ops-heading">
+      <div className="ops-command-head">
+        <div>
+          <p className="ops-kicker"><span className="ops-signal"/> BERGSCOPE / EVIDENCE OPERATIONS</p>
+          <h2 id="ops-heading">Lakehouse control center</h2>
+          <p>See what was observed, what needs review, and when the next scoped run is due.</p>
+        </div>
+        <div className="ops-command-actions">
+          <span className="ops-refresh-state" role="status">
+            <span className={dataReady ? "ops-state-dot" : "ops-state-dot is-loading"}/>
+            {dataReady ? `Workspace data · ${lastRefreshed?.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) ?? "updated"}` : error ? "Workspace data unavailable" : "Loading workspace data"}
+          </span>
+          <button className="button solid compact" onClick={() => setTab("runs")}><Upload size={15}/> New evidence run</button>
+        </div>
+      </div>
+      <div className="ops-metrics" aria-label="Workspace overview">
+        <article className="ops-metric"><span className="ops-metric-icon"><FileCheck2 size={17}/></span><small>Evidence runs</small><strong>{dataReady ? runs.length : "—"}</strong><span>{dataReady ? `${completedRuns} completed · ${failedRuns} failed` : "Waiting for workspace data"}</span></article>
+        <article className="ops-metric"><span className="ops-metric-icon"><Activity size={17}/></span><small>Scheduled monitors</small><strong>{dataReady ? activeMonitors : "—"}</strong><span>{dataReady ? `${monitors.length - activeMonitors} paused or outside scope` : "Waiting for workspace data"}</span></article>
+        <article className={`ops-metric ${openAlerts ? "has-attention" : ""}`}><span className="ops-metric-icon">{openAlerts ? <CircleAlert size={17}/> : <Check size={17}/>}</span><small>Needs review</small><strong>{dataReady ? openAlerts : "—"}</strong><span>{dataReady ? openAlerts ? "Unacknowledged workspace alerts" : "No open alerts in the loaded history" : "Waiting for workspace data"}</span></article>
+        <article className="ops-metric"><span className="ops-metric-icon"><Database size={17}/></span><small>Latest run</small><strong className="ops-metric-status">{dataReady ? selected && runs[0]?.id === selected ? status : runs[0]?.status ?? "No runs yet" : "—"}</strong><span>{dataReady && runs[0] ? new Date(runs[0].created_at).toLocaleString() : dataReady ? "Upload a bundle or connect a read-only scope" : "Waiting for workspace data"}</span></article>
+      </div>
+      <div className="ops-visual-grid">
+        <section className="ops-glass ops-activity" aria-labelledby="ops-activity-heading">
+          <div className="ops-panel-heading"><div><p className="ops-overline">WORKSPACE ACTIVITY</p><h3 id="ops-activity-heading">Evidence run volume</h3></div><span className="ops-range">LAST 7 DAYS</span></div>
+          {dataReady ? <>
+            <div className="ops-chart" role="img" aria-label={`Evidence runs in the last 7 days: ${recentDays.map(day => `${day.label} ${day.count}`).join(", ")}`}>
+              {recentDays.map(day => <div className="ops-chart-day" key={day.key} title={`${day.count} runs`}>
+                <span className="ops-chart-value">{day.count || ""}</span>
+                <div className="ops-chart-track"><i style={{ height: `${day.count ? Math.max(8, day.count / maxDailyRuns * 100) : 3}%` }}/></div>
+                <small>{day.label}</small>
+              </div>)}
+            </div>
+            {!runs.length && <p className="ops-empty-note">No evidence runs in the loaded history yet. Start with a sample bundle or connect a read-only scope.</p>}
+            <div className="ops-chart-foot"><span><i className="ops-legend-dot complete"/> Completed <b>{completedRuns}</b></span><span><i className="ops-legend-dot active"/> In progress <b>{activeRuns}</b></span><span><i className="ops-legend-dot failed"/> Failed <b>{failedRuns}</b></span></div>
+          </> : <p className="ops-empty-note">{error ? "We couldn’t check workspace activity. Use refresh to try again." : "Loading the recent run history…"}</p>}
+        </section>
+        <section className="ops-glass ops-workflow" aria-labelledby="ops-workflow-heading">
+          <div className="ops-panel-heading"><div><p className="ops-overline">OBSERVATION MODEL</p><h3 id="ops-workflow-heading">Evidence path</h3></div><span className="ops-range">READ ONLY</span></div>
+          <div className="ops-evidence-flow">
+            <div><span className="ops-flow-icon"><Database size={16}/></span><span><strong>Iceberg metadata</strong><small>Snapshots · manifests</small></span></div>
+            <i aria-hidden="true"/>
+            <div><span className="ops-flow-icon"><HardDrive size={16}/></span><span><strong>Object inventory</strong><small>Versions · delete markers</small></span></div>
+            <i aria-hidden="true"/>
+            <div><span className="ops-flow-icon"><ShieldCheck size={16}/></span><span><strong>Reviewable evidence</strong><small>Coverage · signed report</small></span></div>
+          </div>
+          <div className="ops-run-mix">
+            <div className="ops-donut" role="img" aria-label={dataReady ? `Run outcomes: ${completedRuns} completed, ${activeRuns} in progress, ${failedRuns} failed` : "Run outcomes are loading"} style={{ background: dataReady ? runMix : "conic-gradient(var(--ops-line) 0 100%)" }}>
+              <span><strong>{dataReady ? runTotal : "—"}</strong><small>runs</small></span>
+            </div>
+            <div><h4>Outcome mix</h4><p>{dataReady ? runTotal ? "Based on runs in the loaded workspace history." : "Outcome totals appear after the first run." : "Waiting for workspace data."}</p>
+              {dataReady && failedRuns > 0 && <button className="ops-review-link" onClick={() => setTab("runs")}>Review failed runs <ArrowRight size={14}/></button>}
+            </div>
+          </div>
+          <div className={`ops-current-run ${liveScanActive ? "is-running" : ""}`} aria-live="polite">
+            <span className="ops-current-indicator"/>
+            <span><strong>{liveScanActive ? "Analysis in progress" : "Scoped evidence workflow"}</strong><small>{liveScanActive ? "A queued or running scan is visible in run history." : "Results remain bounded by source coverage and permissions."}</small></span>
+            <button aria-label="Open catalog monitor" onClick={() => setTab("monitor")}><ArrowRight size={16}/></button>
+          </div>
+        </section>
+      </div>
+    </section>
     <aside className="workspace-rail" aria-label="Workspace navigation">
       <div className="workspace-rail-label"><Layers3 size={15}/> LAKEHOUSE CONTROL</div>
       <div className="segmented page-tabs" aria-label="Workspace view">
