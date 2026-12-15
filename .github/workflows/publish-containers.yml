@@ -80,9 +80,9 @@ jobs:
           sudo -n docker compose -f compose.hostinger.yml \
             --env-file /opt/bergscope/releases/bergscope-release-20261214/.env \
             -p bergscope-production up -d --wait --wait-timeout 150
-          curl --fail --silent --show-error --retry 10 --retry-delay 6 \
+          curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 \
             https://bergscope.com/api/health
-          curl --fail --silent --show-error --retry 10 --retry-delay 6 \
+          curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 \
             https://bergscope.com/workspace -o /tmp/bergscope-workspace.html
           if grep -Eiq 'Lakhyajit Changmai|Chiring Chapori|86388[[:space:]]*10072' /tmp/bergscope-workspace.html; then
             echo "The public workspace page includes private contact details."
