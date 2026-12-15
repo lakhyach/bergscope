@@ -353,7 +353,7 @@ test("workspace offline scan queues, streams and publishes a receipt", async ({ 
   await page.getByRole("button", { name: "Evidence runs" }).click();
   page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", { name: /Delete offline run/ }).click();
-  await expect(page.getByText(/Evidence run and stored source bundle deleted/)).toBeVisible();
+  await expect(page.getByText(/Evidence run and source bundle deleted/)).toBeVisible();
   await page.goto("/verify");
   await page.getByLabel("SHA-256 fingerprint").fill(fingerprint!);
   await page.getByRole("button", { name: "Look up receipt" }).click();
