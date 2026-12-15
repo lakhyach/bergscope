@@ -154,6 +154,50 @@ def test_dodo_checkout_uses_live_product_and_workspace_metadata(monkeypatch):
     assert request["timeout"] == 15
 
 
+def test_dodo_customer_portal_uses_server_customer_and_validates_session_url(monkeypatch):
+    request = {}
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"link": "https://customer.dodopayments.com/portal/session"}
+
+    def post(url, **kwargs):
+        request.update(url=url, **kwargs)
+        return Response()
+
+    monkeypatch.setattr(billing.httpx, "post", post)
+    monkeypatch.setenv("DODO_SANDBOX", "false")
+    monkeypatch.setenv("DODO_API_KEY", "fixture_key")
+    monkeypatch.setenv("APP_ORIGIN", "https://bergscope.com")
+
+    link = billing.dodo_customer_portal("cus_server_record")
+
+    assert link == "https://customer.dodopayments.com/portal/session"
+    assert request["url"] == (
+        "https://live.dodopayments.com/customers/cus_server_record/customer-portal/session"
+        "?return_url=https%3A%2F%2Fbergscope.com%2Fworkspace"
+    )
+    assert request["headers"] == {"Authorization": "Bearer fixture_key"}
+    assert request["timeout"] == 15
+
+
+def test_dodo_customer_portal_rejects_untrusted_session_url(monkeypatch):
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"link": "https://attacker.example/collect"}
+
+    monkeypatch.setattr(billing.httpx, "post", lambda *args, **kwargs: Response())
+    monkeypatch.setenv("DODO_API_KEY", "fixture_key")
+    with pytest.raises(LookupError, match="invalid customer portal URL"):
+        billing.dodo_customer_portal("cus_server_record")
+
+
 def test_checkout_is_blocked_until_signed_entitlement_delivery_is_configured(monkeypatch):
     monkeypatch.delenv("DODO_WEBHOOK_SECRET", raising=False)
     monkeypatch.setenv("DODO_API_KEY", "live_test_key")
