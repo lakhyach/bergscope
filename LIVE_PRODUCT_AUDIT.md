@@ -55,12 +55,12 @@ The deployed revision includes the fail-closed provider checkout guard, bounded 
 | Synthetic value path | **Pass** | Isolated browser run of the public sandbox completed in 0.13 s, showed 96 GB eligible bytes, a $2.06/month illustrative estimate, observed coverage, object findings, lineage/deletion tabs, fingerprint, and JSON/HTML/PDF exports. This is synthetic data, not customer savings. |
 | Public fixtures and exports | **Pass** | All three named scenario reports and ZIP fixtures returned 200. Public report JSON export returned 200. |
 | Pricing and plan limits | **Code + prior verification** | Public plan copy says 10/25/2, 30/100/10, and 150/500/50 (runs/tables/monitors). The backend constants enforce those limits. No live purchase was made, so paid activation is not proven. |
-| Dodo entitlement webhook | **Configuration present; signature unverified** | The user added the existing webhook secret in Hostinger and the Compose redeploy completed. A non-mutating empty JSON POST now returns 400 rather than the previous 503, consistent with reaching event validation. No valid signed event or paid entitlement was tested. |
+| Dodo entitlement webhook | **Signed lifecycle fixture passes; provider delivery and purchase unverified** | Full-stack CI sends synthetically signed Standard Webhooks payloads through the Dodo endpoint against an isolated database. It verifies activation, one-time plan application on duplicate delivery, cancellation downgrade, and rejection of a delayed stale activation. This does not verify Dodo's dashboard-generated signature, an actual purchase, or live customer entitlement. |
 | GitHub sign-in | **Available** | Live `GET /api/auth/providers` returned `{"github":true}` after deployment. No authorization or account creation was performed. |
 | Contact delivery | **Configured; delivery unverified** | The running API container has non-empty `RESEND_API_KEY` and `EMAIL_FROM` values. I checked presence only and did not display values or send a message. Provider acceptance and inbox delivery remain unverified. |
 | Browser errors | **Pass for inspected pages** | No browser console errors were reported on the pricing page. No errors appeared during the synthetic scan interaction. |
 
-An earlier 15 December snapshot found `/api/health`, `/api/auth/providers`, `/pricing`, and `/docs` returned HTTP 200, while GitHub auth was disabled and an empty JSON POST to the Dodo webhook returned HTTP 503. The current refresh above supersedes those two configuration observations: GitHub auth now reports enabled, and the unsigned webhook request reached validation. The assumed path `/api/billing/plans` returned 404; it is not a valid endpoint and provides no evidence about billing configuration. No payment or entitlement was created during either read-only check.
+An earlier 15 December snapshot found `/api/health`, `/api/auth/providers`, `/pricing`, and `/docs` returned HTTP 200, while GitHub auth was disabled and an empty JSON POST to the Dodo webhook returned HTTP 503. The current refresh above supersedes those two configuration observations: GitHub auth now reports enabled, and the unsigned webhook request reached validation. The assumed path `/api/billing/plans` returned 404; it is not a valid endpoint and provides no evidence about billing configuration. The signed Dodo lifecycle test uses only an isolated CI database and synthetic events; no live payment or production entitlement was created.
 
 On 15 December, the user added the existing `DODO_WEBHOOK_SECRET` directly in Hostinger. The environment editor showed the key with a non-empty value; the value was not copied into the repository or final response. The latest approved deployment pulled both GHCR images at revision `c623b226807b88f44f6ffe35c4b7627106a54936` through Tailscale SSH, then recreated only the `bergscope-production` services. The current API health and authentication-provider checks are recorded above. An empty JSON POST to the Dodo webhook previously returned HTTP 400, consistent with reaching request validation; this is not a valid signature or a paid-entitlement test.
 
@@ -94,12 +94,12 @@ On 15 December, the user added the existing `DODO_WEBHOOK_SECRET` directly in Ho
 
 ### P0 — Close the paid activation path
 
-1. The Dodo webhook secret is configured in Hostinger; an unsigned empty request previously reached payload validation. The new application revision is deployed, but a valid signed subscription event and its exactly-once entitlement effect still need a Dodo-supported test flow.
-2. Verify a provider-signed subscription event in a safe Dodo-supported test flow and confirm it grants the matching plan exactly once. Then verify cancellation and past-due events remove or time-bound access correctly.
+1. The Dodo webhook secret is configured in Hostinger. Full-stack CI now verifies synthetic signed activation, duplicate-delivery idempotency, cancellation downgrade, and stale-event ordering against an isolated database. These tests prove the handler and entitlement state transitions, not delivery of Dodo-originated signatures or a live purchase.
+2. Use Dodo's dashboard testing/replay flow or a Dodo test-mode endpoint to verify a provider-generated signed sample. Then verify subscription activation, cancellation-at-period-end semantics, and past-due access deadlines with a test subscription before claiming the paid activation path is live-verified.
 3. Send one contact-form and one monitor-alert test to an owner-approved recipient. Confirm provider acceptance, user-facing status, and support inbox handling without using customer addresses.
 4. Verify the full GitHub authorization and callback flow without creating duplicate customer accounts; the live API currently advertises GitHub sign-in as enabled.
 
-The fresh source images are deployed. Paid activation remains unverified until a signed provider event is accepted and the resulting entitlement is confirmed.
+The live app is deployed. The application-level Dodo lifecycle and signature checks pass in synthetic CI integration, while paid activation remains unverified until a Dodo-originated test delivery and the resulting entitlement are confirmed.
 
 ### P1 — Make recurring operations dependable
 
@@ -128,6 +128,7 @@ These belong in v3 only after the v1 paid activation, first-scan onboarding, mon
 
 - `ruff check` on the changed Python API, worker, and regression-test modules: passed after a style fix.
 - `pytest -q`: the full backend suite passed **76 tests** after alert-delivery conflict handling was added.
+- GitHub full-stack billing integration on revision `06622fb7074851922b37b0bff70e9d3c31bb0cd9`: passed signed Dodo activation, duplicate delivery, cancellation, and stale-event ordering using synthetic payloads in an isolated database. This is not a live Dodo checkout or subscription.
 - Frontend `npm run typecheck`: passed.
 - Frontend `npm run lint -- --no-warn-ignored`: passed.
 - Frontend `npm run build`: passed; Next.js generated all 39 application routes/pages.
