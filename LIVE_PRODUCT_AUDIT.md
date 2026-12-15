@@ -4,6 +4,12 @@
 **Target:** `https://bergscope.com`
 **Scope:** Public customer journey, discovery pages, synthetic analysis, pricing and plan implementation, live health, and publicly observable integration readiness. The approved Bergscope image rollout is recorded below. No account, subscription, message, or customer data was created.
 
+## Workspace cockpit refresh — 15 December 2026
+
+- Updated the authenticated workspace dashboard with a data-driven seven-day evidence activity graph, animated graph draw, subtle animated evidence-flow particles, refined glass surfaces, improved status contrast, a manual refresh action, and a 30-second refresh cadence. The graph uses actual workspace run records; the workflow visualization describes the read-only evidence sequence and does not claim a scan is active unless a real queued/running scan exists.
+- Frontend `npm run typecheck`, `npm run lint`, and `npm run build` passed locally. GitHub `Build and verify` run 87 passed, including Python and full-stack integration; the production container publish job completed successfully.
+- Automatic Hostinger update failed with Cloudflare 1010 (`browser_signature_banned`, non-retryable). Tailscale SSH from this workstation could not authenticate to the VPS, so no manual deployment was performed. Live `/api/health` still reports `ready`, but the refreshed dashboard is **not confirmed live**. Published image revision: `d5a3654a7489f9928cd8a04b8945fe03d7ce117f`.
+
 ## Roadmap accuracy refresh — 15 December 2026
 
 - Corrected the public product-page architecture and roadmap copy: monitor history, read-only preflight, governed review, and fingerprint-linked review packets are identified as Bergscope 2.0 capabilities; future cards now describe extensions instead of relabeling shipped functionality as planned for 3.0.
