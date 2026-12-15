@@ -4,6 +4,13 @@
 **Target:** `https://bergscope.com`
 **Scope:** Public customer journey, discovery pages, synthetic analysis, pricing and plan implementation, live health, and publicly observable integration readiness. The approved Bergscope image rollout is recorded below. No account, subscription, message, or customer data was created.
 
+## Roadmap accuracy refresh — 15 December 2026
+
+- Corrected the public product-page architecture and roadmap copy: monitor history, read-only preflight, governed review, and fingerprint-linked review packets are identified as Bergscope 2.0 capabilities; future cards now describe extensions instead of relabeling shipped functionality as planned for 3.0.
+- Verified locally with frontend typecheck, lint, and optimized production build; GitHub Python and full-stack CI both passed.
+- Deployed GHCR web and engine images labeled `934983ad57b8d7e7f232c05effb1538b3cafbe94` over the authorized Tailscale route after Hostinger’s deploy action returned its non-retryable Cloudflare 1010 response. Only Bergscope’s Compose project was recreated.
+- Production web and engine image labels both identify revision `934983ad57b8d7e7f232c05effb1538b3cafbe94`. `/`, `/product`, `/workspace`, `/docs`, `/pricing`, and `/api/health` returned HTTP 200; the product page contains the corrected 2.0/current and future roadmap copy. All four Bergscope services are running and healthy where a health check is configured; Zancta remains healthy.
+
 ## Alert-email rollout refresh — 15 December 2026
 
 - Merged PR #3 (`b4e829185ea2b607109f2a407689b59e1588eeec`) after its Python and full-stack CI checks passed, including Compose integration, billing/timestamp integrations, and Playwright E2E.
@@ -140,5 +147,5 @@ These belong in v3 only after the v1 paid activation, first-scan onboarding, mon
 **Live readiness:** `/api/health` reports ready and `/api/auth/providers` reports GitHub enabled. These endpoints do not prove payment activation, customer alert delivery, or a successful scheduled scan against a customer source.
 **Customer alert email:** deployed with per-member opt-in (off by default), retryable outbox, idempotency protection, cancellation on opt-out, admin delivery history, and privacy-limited message content. Migration 013 is present in production. The full backend suite, Ruff, frontend typecheck/lint/build, and required GitHub CI passed. No real alert email was sent; delivery and contact-form delivery remain unverified.
 **Paid purchase → valid signed event → entitlement:** not verified in this read-only audit.
-**Workspace operations and governance features:** dashboard redesign, monitor history, connection preflight, quota-blocked monitor events, workspace-isolated recovery, alert acknowledgement, fingerprint-linked review workflow, signed review packet, checkout-return clarity, API-key scopes/request counts, and opt-in monitor alert email are included in deployed revision `b4e829185ea2b607109f2a407689b59e1588eeec`. Review history is application-level and is not tamper-proof against privileged database changes. Authenticated acceptance behavior still requires a dedicated customer-safe test workspace.
+**Workspace operations and governance features:** dashboard redesign, monitor history, connection preflight, quota-blocked monitor events, workspace-isolated recovery, alert acknowledgement, fingerprint-linked review workflow, signed review packet, checkout-return clarity, API-key scopes/request counts, opt-in monitor alert email, and corrected 2.0/roadmap product copy are included in deployed revision `934983ad57b8d7e7f232c05effb1538b3cafbe94`. Review history is application-level and is not tamper-proof against privileged database changes. Authenticated acceptance behavior still requires a dedicated customer-safe test workspace.
 **Remaining v3 drift and stronger evidence-retention/tamper-evidence capabilities:** **roadmap only**, with concrete product definitions above.
