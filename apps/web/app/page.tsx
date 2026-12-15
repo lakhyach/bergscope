@@ -31,7 +31,7 @@ function RoadmapSection() {
   return <section id="roadmap" className="roadmap-section">
     <div className="shell">
       <div className="section-head section-head-single"><div><p className="eyebrow"><Sparkles size={14}/> WHAT WE’RE EXPLORING NEXT</p><h2>Designed to grow with your lakehouse.</h2></div></div>
-      <p className="section-note">Bergscope 2.0 already includes monitor history, read-only connection preflight, governed review, and signed review packets. These are future directions we’re validating with customers; scope and timing are not committed.</p>
+      <p className="section-note">Bergscope 2.0 already includes monitor history, read-only connection preflight, governed review, and signed review packets. Beyond those shipped workflows, we’re validating the next directions with customers; scope and timing are not committed.</p>
       <div className="roadmap-grid">
         <article><span>01</span><div><h3>More catalog backends</h3><p>Validate additional catalog connectors while preserving a clear evidence boundary.</p></div><small>CONNECTIVITY</small></article>
         <article><span>02</span><div><h3>Broader storage coverage</h3><p>Extend version-aware inspection to more object stores after provider conformance testing.</p></div><small>OBSERVABILITY</small></article>
