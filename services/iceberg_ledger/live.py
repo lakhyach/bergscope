@@ -78,7 +78,7 @@ def iam_policy(config: CaptureConfig):
         {"Effect": "Allow", "Action": ["s3:ListBucket", "s3:ListBucketVersions"], "Resource": f"arn:aws:s3:::{bucket}",
          "Condition": {"StringLike": {"s3:prefix": [prefix, f"{prefix}*"]}}},
         {"Effect": "Allow", "Action": ["s3:GetBucketVersioning"], "Resource": f"arn:aws:s3:::{bucket}"},
-        {"Effect": "Allow", "Action": ["s3:GetObject", "s3:GetObjectVersion"],
+        {"Effect": "Allow", "Action": ["s3:GetObject"],
          "Resource": [f"arn:aws:s3:::{bucket}/{prefix}{directory}/*{suffix}"
                       for directory in ("metadata", "*/metadata") for suffix in (".json", ".json.gz", ".avro")]},
     ]
@@ -86,7 +86,7 @@ def iam_policy(config: CaptureConfig):
         if not config.namespaces or any(not n.replace("_", "").replace("-", "").isalnum() for n in config.namespaces):
             raise ValueError("Glue namespaces must be literal names")
         arn = f"arn:aws:glue:{config.region}:{config.catalog}"
-        statements.append({"Effect": "Allow", "Action": ["glue:GetTable", "glue:GetTables"], "Resource": [
+        statements.append({"Effect": "Allow", "Action": ["glue:GetTables"], "Resource": [
             f"{arn}:catalog", *(f"{arn}:database/{name}" for name in config.namespaces),
             *(f"{arn}:table/{name}/*" for name in config.namespaces),
         ]})

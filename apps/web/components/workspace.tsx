@@ -549,7 +549,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
             <span><b>{check.name}</b><small>{check.detail}</small></span>
           </div>)}
         </section>}
-        {iam && <><pre>{iam}</pre><a className="button outline-button compact"
+        {iam && <><div className="docs-callout"><ShieldCheck size={17}/><p><strong>Permissions policy for your customer-owned read-only role.</strong> This JSON does not create the role trust policy or grant your caller permission to use <code>sts:AssumeRole</code>. Configure the role trust to allow your capture principal and require the workspace UUID as the external ID. The hosted scan path additionally requires Bergscope’s hosted AWS caller identity. For SSE-KMS encrypted metadata, the role may also need <code>kms:Decrypt</code> on the specific customer key; add that only after confirming the key ARN with your storage administrator.</p></div><pre>{iam}</pre><a className="button outline-button compact"
           href={"data:application/json;charset=utf-8," + encodeURIComponent(iam)} download="bergscope-readonly-policy.json">Download IAM policy</a></>}
       </form>}
       <div className="workspace-grid">
