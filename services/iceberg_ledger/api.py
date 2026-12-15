@@ -811,6 +811,33 @@ def read_scan(workspace: UUID, identity: UUID, request: Request):
     return row
 
 
+@api.delete("/workspaces/{workspace}/scans/{identity}")
+def delete_scan(workspace: UUID, identity: UUID, request: Request):
+    """Let workspace admins permanently remove a terminal run and its stored inputs."""
+    check_origin(request)
+    workspace_access(request, workspace, "admin", allow_key=False)
+    rate("scan-delete:" + str(workspace), 30)
+    with transaction(workspace) as tx:
+        run = tx.execute(
+            """SELECT status,report->>'fingerprint' AS fingerprint
+               FROM runs WHERE workspace_id=%s AND id=%s FOR UPDATE""",
+            (workspace, identity),
+        ).fetchone()
+        if not run:
+            raise HTTPException(404, "Evidence run not found")
+        if run["status"] in {"queued", "running"}:
+            raise HTTPException(409, "Wait for the evidence run to finish before deleting it")
+        receipt = False
+        if run["fingerprint"]:
+            receipt_row = tx.execute(
+                "SELECT EXISTS(SELECT 1 FROM receipts WHERE fingerprint=%s) AS registered",
+                (run["fingerprint"],),
+            ).fetchone()
+            receipt = bool(receipt_row and receipt_row["registered"])
+        tx.execute("DELETE FROM runs WHERE workspace_id=%s AND id=%s", (workspace, identity))
+    return {"deleted": True, "public_receipt_remains": receipt}
+
+
 @api.get("/workspaces/{workspace}/scans/{identity}/stream")
 async def stream_scan(workspace: UUID, identity: UUID, request: Request):
     await asyncio.to_thread(workspace_access, request, workspace, api_scope="scans:read")

@@ -39,6 +39,13 @@
 - The dashboard now offers 7-, 30-, and 90-day views. Longer windows group dates into readable intervals; chart totals are labeled separately from status cards, which summarize the latest 100 runs. The visual evidence path remains descriptive and does not claim a live scan unless one is queued or running.
 - Verification on this branch: API activity endpoint regression tests **3 passed**; Ruff, frontend typecheck, lint, and production build passed. This change is not yet merged or confirmed on the live app.
 
+### Customer data controls and dashboard polish — 15 December 2026
+
+- Fixed the 30/90-day activity graph’s time buckets so every date contributes to exactly one interval; 90-day totals no longer overlap or double-count days.
+- Added owner/admin-only deletion for completed and failed evidence runs. The API rejects queued/running runs, blocks API-key use, locks the run row during the state check, removes the uploaded bundle/report and FK-linked review/alert history, and does not restore quota. Public fingerprint receipts remain available and are disclosed before confirmation.
+- Added the delete action in workspace run history, a confirmation describing the retained public receipt/download copies and removed workspace history, API documentation, and privacy-notice language. Refined glass-card hover light while preserving reduced-motion behavior.
+- Local verification: full backend suite **87 passed**, Ruff passed, frontend typecheck/lint/optimized build passed. Compose-backed Playwright could not run locally because Docker Desktop’s Linux engine is unavailable. A matching full-stack CI run is needed before treating this flow as integration-verified; this branch is not live until merged and deployed.
+
 ## Roadmap accuracy refresh — 15 December 2026
 
 - Corrected the public product-page architecture and roadmap copy: monitor history, read-only preflight, governed review, and fingerprint-linked review packets are identified as Bergscope 2.0 capabilities; future cards now describe extensions instead of relabeling shipped functionality as planned for 3.0.

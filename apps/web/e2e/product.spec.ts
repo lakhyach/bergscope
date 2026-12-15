@@ -314,6 +314,10 @@ test("workspace offline scan queues, streams and publishes a receipt", async ({ 
   await page.getByLabel(/I agree to the/).check();
   await page.getByRole("button", { name: "Create workspace", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Browser regression" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Lakehouse control center" })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Evidence runs in the last 7 days/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Run outcomes/ })).toBeVisible();
+  await expect(page.getByText("Evidence path", { exact: true })).toBeVisible();
   const file = await request.get("/api/demo/clean/bundle");
   expect(file.ok()).toBeTruthy();
   await page.getByLabel("Metadata ZIP").setInputFiles({ name: "clean.zip", mimeType: "application/zip", buffer: await file.body() });
@@ -346,6 +350,10 @@ test("workspace offline scan queues, streams and publishes a receipt", async ({ 
     headers: { Origin: baseURL! }, data: { provider: "stripe", plan: "platform" },
   });
   expect(disabledCheckout.status()).toBe(503);
+  await page.getByRole("button", { name: "Evidence runs" }).click();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: /Delete offline run/ }).click();
+  await expect(page.getByText(/Evidence run and stored source bundle deleted/)).toBeVisible();
   await page.goto("/verify");
   await page.getByLabel("SHA-256 fingerprint").fill(fingerprint!);
   await page.getByRole("button", { name: "Look up receipt" }).click();

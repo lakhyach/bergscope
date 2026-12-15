@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Activity, ArrowRight, BookOpenCheck, Check, CircleAlert, Cloud, Database, FileCheck2, Github, HardDrive, KeyRound, Layers3, LogOut, RefreshCw, ShieldCheck, Upload } from "lucide-react";
+import { Activity, ArrowRight, BookOpenCheck, Check, CircleAlert, Cloud, Database, FileCheck2, Github, HardDrive, KeyRound, Layers3, LogOut, RefreshCw, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { api, jsonPost, Report } from "@/lib/report";
 import { trackAnalyticsEvent } from "@/lib/analytics";
 import { ReportView } from "./sandbox";
@@ -276,6 +276,23 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
 
   function selectRun(id: string) { setResult(undefined); setStatus("loading"); setSelected(id); }
 
+  function deleteRun(run: Run) {
+    const accepted = window.confirm(
+      "Permanently delete this completed or failed run, its uploaded bundle, report, linked review/alert history, and monitor snapshot entry? This does not refund the run allowance. Any published fingerprint receipt remains public, and downloaded copies cannot be recalled.",
+    );
+    if (!accepted) return;
+    void perform(async () => {
+      const result = await api<{ deleted: boolean; public_receipt_remains: boolean }>(
+        root + "scans/" + run.id, { method: "DELETE" },
+      );
+      if (selected === run.id) { setSelected(""); setResult(undefined); setStatus(""); }
+      await refresh();
+      setMessage(result.public_receipt_remains
+        ? "Evidence run and stored source bundle deleted. Its published fingerprint receipt remains public."
+        : "Evidence run and stored source bundle deleted. Run allowance was not refunded.");
+    });
+  }
+
   function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const file = new FormData(event.currentTarget).get("bundle");
@@ -342,19 +359,18 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
   const bucketCount = activityRange === 7 ? 7 : activityRange === 30 ? 10 : 13;
-  const bucketDays = activityRange / bucketCount;
+  const activityByDay = new Map(runActivity.map(item => [item.day.slice(0, 10), item.runs]));
   const recentDays = Array.from({ length: bucketCount }, (_, index) => {
-    const endOffset = bucketCount - index - 1;
+    const firstOffset = activityRange - Math.ceil((index + 1) * activityRange / bucketCount);
+    const endOffset = activityRange - Math.ceil(index * activityRange / bucketCount) - 1;
     const end = new Date(today);
-    end.setUTCDate(today.getUTCDate() - Math.floor(endOffset * bucketDays));
-    const start = new Date(end);
-    start.setUTCDate(end.getUTCDate() - Math.ceil(bucketDays) + 1);
+    end.setUTCDate(today.getUTCDate() - firstOffset);
     const key = end.toISOString().slice(0, 10);
-    const startKey = start.toISOString().slice(0, 10);
-    const count = runActivity.reduce((total, item) => {
-      const day = item.day.slice(0, 10);
-      return day >= startKey && day <= key ? total + item.runs : total;
-    }, 0);
+    const count = Array.from({ length: endOffset - firstOffset + 1 }, (_, offset) => {
+      const day = new Date(today);
+      day.setUTCDate(today.getUTCDate() - firstOffset - offset);
+      return activityByDay.get(day.toISOString().slice(0, 10)) ?? 0;
+    }).reduce((total, runs) => total + runs, 0);
     const label = activityRange === 7
       ? new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" }).format(end)
       : new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" }).format(end);
@@ -472,8 +488,11 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
           <Link href="/api/demo/polaris/bundle" download prefetch={false}>Download a sample bundle</Link>
         </form>
         <div className="surface"><h2>Run history</h2>
-          {runs.length ? <div className="dashboard-list">{runs.map(run => <button key={run.id} className="run-row" onClick={() => selectRun(run.id)}>
-            <span>{run.kind} <small>{new Date(run.created_at).toLocaleString()}</small></span><strong>{run.status}</strong></button>)}</div> :
+          {runs.length ? <div className="dashboard-list">{runs.map(run => <div key={run.id} className="run-history-row">
+            <button className="run-row run-row-open" onClick={() => selectRun(run.id)}>
+              <span>{run.kind} <small>{new Date(run.created_at).toLocaleString()}</small></span><strong>{run.status}</strong></button>
+            {admin && run.status !== "queued" && run.status !== "running" && <button type="button" className="run-delete" aria-label={`Delete ${run.kind} run from ${new Date(run.created_at).toLocaleString()}`} onClick={() => deleteRun(run)}><Trash2 size={15}/><span>Delete</span></button>}
+          </div>)}</div> :
             <p>Upload a bundle to start your first evidence run.</p>}
         </div>
       </div>

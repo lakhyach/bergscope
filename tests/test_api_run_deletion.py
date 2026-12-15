@@ -1,0 +1,78 @@
+from contextlib import contextmanager
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from iceberg_ledger import api as api_module
+
+
+@pytest.mark.parametrize("status", ["completed", "failed"])
+@pytest.mark.parametrize("has_receipt", [False, True])
+def test_admin_can_delete_terminal_run_and_is_told_if_public_receipt_remains(monkeypatch, status, has_receipt):
+    workspace, run_id = uuid4(), uuid4()
+    calls = []
+
+    class Result:
+        def __init__(self, row):
+            self.row = row
+
+        def fetchone(self):
+            return self.row
+
+    class Transaction:
+        def execute(self, query, _params):
+            calls.append(query)
+            if "SELECT status,report" in query:
+                return Result({"status": status, "fingerprint": "f" * 64})
+            if "SELECT EXISTS" in query:
+                return Result({"registered": has_receipt})
+            return Result(None)
+
+    @contextmanager
+    def transaction(*_args):
+        yield Transaction()
+
+    access = []
+    monkeypatch.setattr(api_module, "check_origin", lambda _request: None)
+    monkeypatch.setattr(api_module, "workspace_access", lambda *args, **kwargs: access.append(kwargs) or "admin")
+    monkeypatch.setattr(api_module, "rate", lambda *_args: None)
+    monkeypatch.setattr(api_module, "transaction", transaction)
+
+    with TestClient(api_module.app) as client:
+        response = client.delete(f"/api/workspaces/{workspace}/scans/{run_id}")
+
+    assert response.status_code == 200
+    assert response.json() == {"deleted": True, "public_receipt_remains": has_receipt}
+    assert access == [{"allow_key": False}]
+    assert any(query.startswith("DELETE FROM runs") for query in calls)
+
+
+@pytest.mark.parametrize("status", ["queued", "running"])
+def test_active_run_cannot_be_deleted(monkeypatch, status):
+    workspace, run_id = uuid4(), uuid4()
+    deleted = []
+
+    class Result:
+        def fetchone(self):
+            return {"status": status, "fingerprint": None}
+
+    class Transaction:
+        def execute(self, query, _params):
+            if query.startswith("DELETE FROM runs"):
+                deleted.append(True)
+            return Result()
+
+    @contextmanager
+    def transaction(*_args):
+        yield Transaction()
+
+    monkeypatch.setattr(api_module, "check_origin", lambda _request: None)
+    monkeypatch.setattr(api_module, "workspace_access", lambda *_args, **_kwargs: "admin")
+    monkeypatch.setattr(api_module, "rate", lambda *_args: None)
+    monkeypatch.setattr(api_module, "transaction", transaction)
+
+    with TestClient(api_module.app) as client:
+        response = client.delete(f"/api/workspaces/{workspace}/scans/{run_id}")
+
+    assert response.status_code == 409
+    assert not deleted
