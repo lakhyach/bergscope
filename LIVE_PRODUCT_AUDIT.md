@@ -44,7 +44,7 @@
 - Fixed the 30/90-day activity graph’s time buckets so every date contributes to exactly one interval; 90-day totals no longer overlap or double-count days.
 - Added owner/admin-only deletion for completed and failed evidence runs. The API rejects queued/running runs, blocks API-key use, locks the run row during the state check, removes the uploaded bundle/report and FK-linked review/alert history, and does not restore quota. Public fingerprint receipts remain available and are disclosed before confirmation.
 - Added the delete action in workspace run history, a confirmation describing the retained public receipt/download copies and removed workspace history, API documentation, and privacy-notice language. Refined glass-card hover light while preserving reduced-motion behavior.
-- Local verification: full backend suite **87 passed**, Ruff passed, frontend typecheck/lint/optimized build passed. Compose-backed Playwright could not run locally because Docker Desktop’s Linux engine is unavailable. A matching full-stack CI run is needed before treating this flow as integration-verified; this branch is not live until merged and deployed.
+- Local verification: full backend suite **87 passed**, Ruff passed, frontend typecheck/lint/optimized build passed. Docker Desktop’s Linux engine was unavailable locally, so Compose-backed verification ran in GitHub Actions instead; both Python and full-stack jobs passed, including Compose integrations and Playwright E2E on commit `69e3444`. This branch is not live until merged and deployed.
 
 ## Roadmap accuracy refresh — 15 December 2026
 
