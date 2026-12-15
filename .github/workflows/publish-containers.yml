@@ -78,10 +78,10 @@ jobs:
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
-          docker compose -f compose.hostinger.yml \
+          sudo -n docker compose -f compose.hostinger.yml \
             --env-file /opt/bergscope/releases/bergscope-release-20261214/.env \
             -p bergscope-production pull
-          docker compose -f compose.hostinger.yml \
+          sudo -n docker compose -f compose.hostinger.yml \
             --env-file /opt/bergscope/releases/bergscope-release-20261214/.env \
             -p bergscope-production up -d --wait --wait-timeout 150
           curl --fail --silent --show-error --retry 10 --retry-delay 6 \
