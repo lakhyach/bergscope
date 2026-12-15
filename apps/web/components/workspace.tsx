@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Activity, ArrowRight, BookOpenCheck, Check, CircleAlert, Cloud, Database, FileCheck2, Github, HardDrive, KeyRound, Layers3, LogOut, ShieldCheck, Upload } from "lucide-react";
+import { Activity, ArrowRight, BookOpenCheck, Check, CircleAlert, Cloud, Database, FileCheck2, Github, HardDrive, KeyRound, Layers3, LogOut, RefreshCw, ShieldCheck, Upload } from "lucide-react";
 import { api, jsonPost, Report } from "@/lib/report";
 import { trackAnalyticsEvent } from "@/lib/analytics";
 import { ReportView } from "./sandbox";
@@ -186,6 +186,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
   const [status, setStatus] = useState("");
   const [dataReady, setDataReady] = useState(false);
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [iam, setIam] = useState("");
@@ -213,6 +214,13 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
   }, [root, admin, owner]);
 
   useEffect(() => { void Promise.resolve().then(refresh).catch((error: Error) => setError(error.message)); }, [refresh]);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setRefreshing(true);
+      void refresh().catch((error: Error) => setError(error.message)).finally(() => setRefreshing(false));
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [refresh]);
   useEffect(() => {
     if (!owner || billingReturn !== "return") return;
     let active = true;
@@ -341,6 +349,13 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
     return { key, label: new Intl.DateTimeFormat("en", { weekday: "short" }).format(date), count };
   });
   const maxDailyRuns = Math.max(1, ...recentDays.map(day => day.count));
+  const chartPoints = recentDays.map((day, index) => ({
+    ...day,
+    x: 12 + index * (576 / Math.max(1, recentDays.length - 1)),
+    y: 92 - (day.count / maxDailyRuns) * 70,
+  }));
+  const activityLine = chartPoints.map(point => `${point.x},${point.y}`).join(" ");
+  const activityArea = `12,96 ${activityLine} 588,96`;
   const completedRuns = runs.filter(run => run.status === "completed").length;
   const activeRuns = runs.filter(run => run.status === "running" || run.status === "queued").length;
   const liveScanActive = Boolean(selected && (status === "running" || status === "queued")) || activeRuns > 0;
@@ -365,7 +380,15 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
             <span className={dataReady ? "ops-state-dot" : "ops-state-dot is-loading"}/>
             {dataReady ? `Workspace data · ${lastRefreshed?.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) ?? "updated"}` : error ? "Workspace data unavailable" : "Loading workspace data"}
           </span>
-          <button className="button solid compact" onClick={() => setTab("runs")}><Upload size={15}/> New evidence run</button>
+          <div className="ops-action-cluster">
+            <button className="button outline-button compact ops-refresh-button" onClick={() => {
+              setRefreshing(true);
+              void refresh().catch((error: Error) => setError(error.message)).finally(() => setRefreshing(false));
+            }} disabled={refreshing} aria-label={refreshing ? "Refreshing workspace data" : "Refresh workspace data"}>
+              <RefreshCw size={14} className={refreshing ? "ops-refresh-icon is-refreshing" : "ops-refresh-icon"}/><span>{refreshing ? "Updating" : "Refresh"}</span>
+            </button>
+            <button className="button solid compact" onClick={() => setTab("runs")}><Upload size={15}/> New evidence run</button>
+          </div>
         </div>
       </div>
       <div className="ops-metrics" aria-label="Workspace overview">
@@ -379,11 +402,14 @@ function WorkspaceDetail({ current, initialPlan, billingReturn }: { current: Mem
           <div className="ops-panel-heading"><div><p className="ops-overline">WORKSPACE ACTIVITY</p><h3 id="ops-activity-heading">Evidence run volume</h3></div><span className="ops-range">LAST 7 DAYS</span></div>
           {dataReady ? <>
             <div className="ops-chart" role="img" aria-label={`Evidence runs in the last 7 days: ${recentDays.map(day => `${day.label} ${day.count}`).join(", ")}`}>
-              {recentDays.map(day => <div className="ops-chart-day" key={day.key} title={`${day.count} runs`}>
-                <span className="ops-chart-value">{day.count || ""}</span>
-                <div className="ops-chart-track"><i style={{ height: `${day.count ? Math.max(8, day.count / maxDailyRuns * 100) : 3}%` }}/></div>
-                <small>{day.label}</small>
-              </div>)}
+              <svg className="ops-activity-plot" viewBox="0 0 600 112" preserveAspectRatio="none" aria-hidden="true">
+                <defs><linearGradient id="activity-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="currentColor" stopOpacity=".24"/><stop offset="1" stopColor="currentColor" stopOpacity="0"/></linearGradient></defs>
+                {[22, 57, 92].map(y => <line key={y} x1="12" x2="588" y1={y} y2={y} className="ops-plot-gridline"/>)}
+                <polygon points={activityArea} className="ops-plot-area"/>
+                <polyline points={activityLine} className="ops-plot-line"/>
+                {chartPoints.map(point => <g key={point.key} className="ops-plot-point"><circle cx={point.x} cy={point.y} r="3.5"/><title>{`${point.label}: ${point.count} ${point.count === 1 ? "run" : "runs"}`}</title></g>)}
+              </svg>
+              <div className="ops-chart-days">{chartPoints.map(day => <div key={day.key}><strong>{day.count || ""}</strong><small>{day.label}</small></div>)}</div>
             </div>
             {!runs.length && <p className="ops-empty-note">No evidence runs in the loaded history yet. Start with a sample bundle or connect a read-only scope.</p>}
             <div className="ops-chart-foot"><span><i className="ops-legend-dot complete"/> Completed <b>{completedRuns}</b></span><span><i className="ops-legend-dot active"/> In progress <b>{activeRuns}</b></span><span><i className="ops-legend-dot failed"/> Failed <b>{failedRuns}</b></span></div>
