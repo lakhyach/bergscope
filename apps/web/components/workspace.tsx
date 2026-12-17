@@ -11,7 +11,8 @@ import { ReportView } from "./sandbox";
 
 type Membership = { id: string; name: string; role: "owner" | "admin" | "member" };
 type Person = { email: string; workspaces: Membership[] };
-type Run = DashboardRun & { id: string; status: string; kind: string; created_at: string; error?: string };
+type Run = DashboardRun & { id: string; status: string; kind: string; created_at: string; error?: string;
+  retry_count?: number; retry_after?: string | null };
 type RunResult = { status: string; report: Report | null; error?: string };
 
 function recoverySteps(message?: string): string[] {
@@ -726,7 +727,10 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
           {historyError && <p role="alert" className="errors">{historyError}</p>}
           {listed.length ? <div className="dashboard-list">{listed.map(run => <div key={run.id} className="run-history-row">
             <button className="run-row run-row-open" onClick={() => {if (selected !== run.id) selectRun(run.id);}}>
-              <span>{run.kind} <small>{new Date(run.created_at).toLocaleString()}</small></span><strong>{run.status}</strong></button>
+              <span>{run.kind} <small>{new Date(run.created_at).toLocaleString()}</small>
+                {run.status === "queued" && !!run.retry_count && run.retry_after &&
+                  <small>Retry {run.retry_count} scheduled after {new Date(run.retry_after).toLocaleString()}</small>}
+              </span><strong>{run.status}</strong></button>
             {run.status === "failed" && <div className="run-recovery">
               {run.error && <small>{run.error}</small>}<RunRecovery error={run.error}/>
             </div>}

@@ -896,7 +896,7 @@ def scans(workspace: UUID, request: Request, offset: int = Query(default=0, ge=0
           status: Literal["all", "queued", "running", "completed", "failed"] = "all"):
     workspace_access(request, workspace, api_scope="scans:read")
     with transaction(workspace) as tx:
-        return tx.execute("""SELECT id,kind,status,error,created_at,changed_at,
+        return tx.execute("""SELECT id,kind,status,error,created_at,changed_at,retry_count,retry_after,
                                     report->>'fingerprint' AS fingerprint,
                                     report->'payload'->>'source' AS source,
                                     report->'payload'->>'capturedAt' AS captured_at,

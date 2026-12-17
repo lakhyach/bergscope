@@ -51,7 +51,8 @@ def run_scan(self, workspace, run_id):
         job = tx.execute(
             """UPDATE runs SET status='running', changed_at=now(), attempt_token=%s
                WHERE workspace_id=%s AND id=%s AND status='queued'
-               RETURNING kind,bundle,config,monitor_id""", (attempt, workspace, run_id),
+                 AND (retry_after IS NULL OR retry_after<=now())
+               RETURNING kind,bundle,config,monitor_id,retry_count""", (attempt, workspace, run_id),
         ).fetchone()
     if not job:
         return
@@ -100,21 +101,25 @@ def run_scan(self, workspace, run_id):
             fail_run(workspace, run_id, attempt, "CloudResourceMissing")
         elif code in {"ExpiredToken", "ExpiredTokenException", "InvalidClientTokenId"}:
             fail_run(workspace, run_id, attempt, "CloudCredentialsExpired")
-        elif self.request.retries < 2:
+        elif job["retry_count"] < 2:
+            delay = 15 * (job["retry_count"] + 1)
             with transaction(workspace) as tx:
-                tx.execute("""UPDATE runs SET status='queued', changed_at=now()
+                tx.execute("""UPDATE runs SET status='queued', changed_at=now(), retry_count=retry_count+1,
+                              retry_after=now() + (%s * interval '1 second')
                               WHERE workspace_id=%s AND id=%s AND attempt_token=%s""",
-                           (workspace, run_id, attempt))
-            raise self.retry(countdown=15 * (self.request.retries + 1)) from error
+                           (delay, workspace, run_id, attempt))
+            return  # Recovery dispatches the persisted retry when it becomes due.
         else:
             fail_run(workspace, run_id, attempt, "CloudServiceUnavailable")
-    except Exception as error:
-        if self.request.retries < 2:
+    except Exception as error:  # noqa: BLE001 - persist bounded retries for unexpected worker failures
+        if job["retry_count"] < 2:
+            delay = 15 * (job["retry_count"] + 1)
             with transaction(workspace) as tx:
-                tx.execute("""UPDATE runs SET status='queued', changed_at=now()
+                tx.execute("""UPDATE runs SET status='queued', changed_at=now(), retry_count=retry_count+1,
+                              retry_after=now() + (%s * interval '1 second')
                               WHERE workspace_id=%s AND id=%s AND attempt_token=%s""",
-                           (workspace, run_id, attempt))
-            raise self.retry(countdown=15 * (self.request.retries + 1)) from error
+                           (delay, workspace, run_id, attempt))
+            return
         fail_run(workspace, run_id, attempt, type(error).__name__)
 
 
@@ -363,6 +368,7 @@ def recover_workspace(workspace):
                       WHERE workspace_id=%s AND status='running' AND changed_at < now()-interval '8 minutes'""",
                    (workspace,))
         jobs = tx.execute("""SELECT id FROM runs WHERE workspace_id=%s AND status='queued'
+                             AND (retry_after IS NULL OR retry_after<=now())
                              ORDER BY created_at LIMIT 30""", (workspace,)).fetchall()
         usage = tx.execute("""SELECT run_id FROM meter_outbox WHERE workspace_id=%s AND status='pending'
                               ORDER BY created_at LIMIT 30""", (workspace,)).fetchall()

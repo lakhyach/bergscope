@@ -164,3 +164,41 @@ def test_live_scan_fails_fast_when_hosted_aws_identity_is_missing(monkeypatch):
     assert failed_update[1][0].startswith("Bergscope could not authenticate to AWS STS")
     assert "hosted AWS identity" in failed_update[1][0]
     assert "NoCredentialsError" not in failed_update[1][0]
+
+
+def test_transient_scan_failure_persists_backoff_and_exhausts_retries(monkeypatch):
+    workspace, run_id = uuid4(), uuid4()
+    executed = []
+    count = 0
+    config = {"scope": {"bucket": "lake", "prefix": "warehouse/"}}
+
+    class Result:
+        rowcount = 1
+
+        def fetchone(self):
+            return {"kind": "live", "bundle": None, "config": config, "monitor_id": None,
+                    "retry_count": count}
+
+    class Transaction:
+        def execute(self, query, params=()):
+            executed.append((query, params))
+            return Result()
+
+    @contextmanager
+    def transaction(*_args):
+        yield Transaction()
+
+    class Configuration:
+        options = None
+
+    monkeypatch.setattr(worker, "transaction", transaction)
+    monkeypatch.setattr(worker.CaptureConfig, "model_validate", lambda _: Configuration())
+    monkeypatch.setattr(worker, "captured", lambda *_: (_ for _ in ()).throw(Exception("temporary")))
+    worker.run_scan.run(str(workspace), str(run_id))
+    assert any("retry_after=now()" in query and params[0] == 15 for query, params in executed)
+    assert "retry_after<=now()" in executed[0][0]
+    executed.clear()
+    count = 2
+    worker.run_scan.run(str(workspace), str(run_id))
+    assert any("SET status='failed'" in query for query, _ in executed)
+    assert not any("retry_count=retry_count+1" in query for query, _ in executed)
