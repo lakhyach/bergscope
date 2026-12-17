@@ -76,6 +76,35 @@ def test_submit_requires_a_scoped_workspace_key_before_capture(monkeypatch, tmp_
     assert not called
 
 
+def test_submit_rejects_untrusted_issuer_before_saving(monkeypatch, tmp_path):
+    import base64
+
+    args = args_for(tmp_path / "report.json")
+    args.trusted_key = base64.b64encode(b"x" * 32).decode()
+    report = sign({"verdict": "Observed"}, key_from_env())
+
+    class Opener:
+        def open(self, request, timeout):
+            return Response({"id": str(uuid4())} if request.get_method() == "POST" else
+                            {"status": "completed", "report": report})
+
+    monkeypatch.setenv("BERGSCOPE_API_KEY", "test")
+    monkeypatch.setattr(cli, "from_s3", lambda _: b"bundle")
+    monkeypatch.setattr(cli.urllib.request, "build_opener", lambda *_: Opener())
+    with pytest.raises(RuntimeError, match="signature could not be verified"):
+        cli.submit_capture(args)
+    assert not Path(args.out).exists()
+
+
+def test_submit_rejects_invalid_trust_key_before_capture(monkeypatch, tmp_path):
+    args = args_for(tmp_path / "report.json")
+    args.trusted_key = "invalid!"
+    monkeypatch.setenv("BERGSCOPE_API_KEY", "test")
+    monkeypatch.setattr(cli, "from_s3", lambda _: pytest.fail("capture must not start"))
+    with pytest.raises(ValueError, match="32-byte"):
+        cli.submit_capture(args)
+
+
 @pytest.mark.parametrize("url", [
     "http://bergscope.com/api", "https://user:pass@bergscope.com/api",
     "https://bergscope.com/api?token=secret", "https://bergscope.com/api#fragment",

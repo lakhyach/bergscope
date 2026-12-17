@@ -1,4 +1,5 @@
 import argparse
+import base64
 import json
 import os
 import sys
@@ -113,6 +114,15 @@ def submit_capture(args):
     if not 1 <= args.wait_seconds <= 1800:
         raise ValueError("Wait time must be between 1 and 1800 seconds")
     base = _api_base(args.api_url)
+    trusted_keys = []
+    if getattr(args, "trusted_key", None):
+        try:
+            key = base64.b64decode(args.trusted_key, validate=True)
+            if len(key) != 32:
+                raise ValueError
+        except ValueError:
+            raise ValueError("Expected a base64-encoded 32-byte Ed25519 public key") from None
+        trusted_keys.append(key)
     output = Path(args.out)
     if output.exists() and not args.force:
         raise ValueError(f"Output already exists: {output}. Choose another path or pass --force to replace it.")
@@ -154,7 +164,8 @@ def submit_capture(args):
             last_status = status
         if status == "completed":
             report = result.get("report")
-            if not isinstance(report, dict) or not verify(report)["valid"]:
+            verification = verify(report, trusted_keys) if isinstance(report, dict) else {}
+            if not verification.get("valid") or (trusted_keys and not verification.get("trustedIssuer")):
                 raise RuntimeError(f"Run {run_id} completed, but its report signature could not be verified. The report was not saved.")
             output.parent.mkdir(parents=True, exist_ok=True)
             temporary = output.with_name(output.name + ".tmp")
@@ -221,6 +232,7 @@ def main():
     submit.add_argument("--wait-seconds", type=int, default=300, help="Maximum report wait (1–1800 seconds)")
     submit.add_argument("--out", required=True, help="Path for the verified signed JSON report")
     submit.add_argument("--force", action="store_true", help="Replace an existing output file")
+    submit.add_argument("--trusted-key", help="Require this base64 Ed25519 issuer key before saving the report")
     audit = modes.add_parser("audit", help="Inspect a captured metadata-only bundle offline")
     audit.add_argument("bundle")
     audit.add_argument("--out")
