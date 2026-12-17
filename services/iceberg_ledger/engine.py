@@ -43,8 +43,8 @@ def selected_targets(graph, selection):
     return targets, incomplete or not targets
 
 
-def analyze(bundle, options: AnalysisOptions, *, engine_version: str = "0.1.2"):
-    if engine_version not in {"0.1.0", "0.1.1", "0.1.2"}:
+def analyze(bundle, options: AnalysisOptions, *, engine_version: str = "0.1.3"):
+    if engine_version not in {"0.1.0", "0.1.1", "0.1.2", "0.1.3"}:
         raise ValueError("Unsupported evidence engine version")
     graph = walk_roots(bundle.index.roots, bundle.load)
     scope = bundle.inventory.scope
@@ -76,7 +76,7 @@ def analyze(bundle, options: AnalysisOptions, *, engine_version: str = "0.1.2"):
     observed = sum(v.bytes for versions in inventory.values() for v in versions)
     mix["other"] += observed - sum(mix.values())
     issues = list(graph.errors)
-    if engine_version == "0.1.2" and options.lifecycle_pending:
+    if engine_version in {"0.1.2", "0.1.3"} and options.lifecycle_pending:
         issues.append("Lifecycle processing is pending")
     if not bundle.index.ownership_complete:
         issues.append("Catalog ownership is incomplete for this prefix")
@@ -84,6 +84,11 @@ def analyze(bundle, options: AnalysisOptions, *, engine_version: str = "0.1.2"):
         issues.append("Catalog or inventory checkpoint is incomplete")
     if bundle.inventory.coverage != "complete" or bundle.inventory.versioning == "Unknown":
         issues.append("Object-version inventory is incomplete")
+    dangling = sorted(uri for uri in graph.links if uri.startswith(prefix) and not any(
+        version.latest for version in inventory.get(uri, [])
+    )) if bundle.inventory.coverage == "complete" else []
+    if engine_version == "0.1.3" and dangling:
+        issues.append(f"{len(dangling)} referenced objects have no current version in the captured inventory")
     targets = {canonical_uri(target) for target in bundle.index.targets}
     if bundle.index.selection:
         additional, missing = selected_targets(graph, bundle.index.selection)
@@ -152,9 +157,6 @@ def analyze(bundle, options: AnalysisOptions, *, engine_version: str = "0.1.2"):
         {"path": uri, "table": table, "snapshot": snap, "kind": kind, "via": via, "metadata": root}
         for uri, edges in sorted(graph.links.items()) for table, snap, kind, via, root in sorted(edges)
     ]
-    dangling = sorted(uri for uri in graph.links if uri.startswith(prefix) and not any(
-        version.latest for version in inventory.get(uri, [])
-    )) if bundle.inventory.coverage == "complete" else []
     if any(entry["status"] == RETAINED for entry in proof):
         verdict = RETAINED
     elif proof and all(entry["status"] == VERIFIED for entry in proof):

@@ -68,6 +68,7 @@ def html_workpaper(report):
         for item in payload["findings"]
     )
     issues = "".join(f"<li>{escape(value)}</li>" for value in payload["coverageIssues"])
+    dangling = "".join(f"<li><code>{escape(value)}</code></li>" for value in payload.get("danglingReferences", []))
     notes = "".join(f"<li>{escape(value)}</li>" for value in estimate_notes(payload))
     return f"""<!doctype html><html lang="en"><meta charset="utf-8"><title>Bergscope Workpaper</title>
 <style>body{{font:16px "Inter Tight",system-ui,sans-serif;margin:3rem auto;max-width:90rem;padding:0 2rem;color:#101a34;background:#f4f3fa}}
@@ -87,6 +88,7 @@ Estimated monthly storage charge: {escape(estimate_display(summary))}.</p>
 <p>Evidence is bounded by the supplied baseline, declared ownership, and observed object versions.
 Use the JSON envelope to verify the signature or replay the bundle.</p>
 <h3>Coverage issues</h3><ul>{issues or "<li>None reported within declared scope</li>"}</ul>
+<h3>Referenced objects without a current version</h3><ul>{dangling or "<li>None reported</li>"}</ul>
 <h3>Estimate assumptions</h3><ul>{notes}</ul>
 <h3>Deletion targets</h3><table><tr><th>Object</th><th>Verdict</th><th>Reason</th></tr>{rows}</table>
 <h3>Storage findings</h3><table><tr><th>Object</th><th>Version</th><th>Bytes</th><th>Finding</th><th>Storage class</th><th>Estimate eligibility</th><th>Monthly USD</th></tr>{findings}</table>
@@ -156,6 +158,10 @@ def pdf_workpaper(report):
                 (f"USD {f['monthlyUsd']}" if f.get("monthlyUsd") else "Rate unavailable")
                 if f["eligibleEstimate"] else "Excluded"]
                for f in payload["findings"]], [185, 65, 120, 115])
+    if payload.get("danglingReferences"):
+        story.append(Paragraph("Referenced objects without a current version", styles["Heading2"]))
+        for path in payload["danglingReferences"]:
+            story.extend([paragraph(path), Spacer(1, 5)])
 
     def footer(canvas, doc):
         canvas.setFont("Helvetica", 8)

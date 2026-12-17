@@ -57,6 +57,12 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
       <a href="/docs#coverage">Read the evidence guidance <ArrowRight size={14}/></a>
     </section>}
     {payload.summary.unpricedBytes > 0 && <p className="inline-note">{number.format(payload.summary.unpricedBytes)} eligible bytes are missing a storage-class rate.</p>}
+    {!!payload.danglingReferences?.length && <details className="inline-note">
+      <summary>Referenced objects missing from the current inventory ({number.format(payload.danglingReferences.length)})</summary>
+      <p>These metadata references have no observed current object version. Check the inventory scope and source permissions before drawing conclusions.</p>
+      <ul>{payload.danglingReferences.slice(0, 100).map(path => <li key={path} className="wrap"><code>{path}</code></li>)}</ul>
+      {payload.danglingReferences.length > 100 && <p>Showing the first 100. Download JSON for the complete list.</p>}
+    </details>}
     <div className="table-head">
       <div className="segmented" aria-label="Report view">
         {([["findings", "Findings"], ["lineage", "Lineage"], ["proof", "Deletion proof"]] as const).map(([key, label]) =>

@@ -55,6 +55,21 @@ def test_partial_inventory_cannot_prove_absence():
     assert result["verdict"] == INCONCLUSIVE
 
 
+def test_missing_referenced_object_blocks_recovery_and_absence_but_replays_previous_engine():
+    index, inventory, resources = fixture("clean")
+    missing = next(v for v in inventory.versions if v.key.endswith("part-00000.parquet"))
+    inventory = inventory.model_copy(update={"versions": [v for v in inventory.versions if v != missing]})
+    bundle = read_bundle(write_bundle(index, inventory, resources))
+    current = analyze(bundle, AnalysisOptions())
+    assert current["verdict"] == INCONCLUSIVE
+    assert current["summary"]["wastedBytes"] == 0
+    assert any("no current version" in issue for issue in current["coverageIssues"])
+    assert current["summary"]["danglingReferences"] > 0
+    previous = analyze(bundle, AnalysisOptions(), engine_version="0.1.2")
+    assert not previous["coverageIssues"]
+    assert previous["verdict"] == VERIFIED
+
+
 def test_recent_candidate_requires_safety_window():
     index, inventory, resources = fixture("versioning")
     inventory = inventory.model_copy(update={"captured_at": NOW - timedelta(days=31)})
