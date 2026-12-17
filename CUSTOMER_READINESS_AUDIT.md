@@ -1,5 +1,23 @@
 # Bergscope customer-readiness and product audit
 
+## Follow-up review, 17 December 2026
+
+- All 24 current sitemap URLs returned HTTP 200 and the health endpoint returned
+  `ready`. Browser inspection confirmed the documentation and pricing titles,
+  documentation navigation and no desktop horizontal overflow on the docs page.
+- Added read-only lifecycle schedule thresholds to connection preflight. These
+  are configured actions and do not establish which objects are eligible or
+  whether AWS has processed them.
+- Added coverage-gap, missing-path and candidate-storage details to incident
+  review so operators can navigate to the source run with more context.
+- The Python suite passed (170 tests), and web lint and type checks passed.
+  The latest production publish workflow completed successfully, including its
+  public health checks. Earlier publish attempts were rejected as superseded.
+- Remaining evidence requires a customer-approved cloud capture, scheduled
+  monitoring over time, actual provider webhook and email delivery validation,
+  and a real user’s review of the results. Public route status and automated
+  tests do not establish customer ROI or successful paid activation.
+
 **Reviewed:** 15 December 2026
 **Production:** `https://bergscope.com`
 **Live release:** `80ed385`
