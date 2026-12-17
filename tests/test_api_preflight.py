@@ -38,6 +38,17 @@ def test_lifecycle_rules_are_context_only(monkeypatch):
     assert "1 enabled" in check["detail"] and "may affect" in check["detail"]
 
 
+def test_lifecycle_scope_overlap_is_conservative():
+    overlap = live.lifecycle_scope_overlap
+    assert overlap({"Prefix": "warehouse/"}, "warehouse/db/")
+    assert overlap({"Filter": {"Prefix": "warehouse/db/"}}, "warehouse/")
+    assert not overlap({"Filter": {"Prefix": "archive/"}}, "warehouse/")
+    assert not overlap({"Filter": {"And": {"Prefix": "archive/", "Tags": []}}}, "warehouse/")
+    assert overlap({"Filter": {"Tag": {"Key": "env", "Value": "prod"}}}, "warehouse/")
+    assert overlap({"Filter": {"ObjectSizeGreaterThan": 100}}, "warehouse/")
+    assert overlap({}, "warehouse/")
+
+
 def test_preflight_uses_bounded_read_only_checks_and_returns_no_object_data(monkeypatch):
     calls = []
     config = CaptureConfig(

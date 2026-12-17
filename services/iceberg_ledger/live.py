@@ -94,6 +94,21 @@ def iam_policy(config: CaptureConfig):
     return {"Version": "2012-10-17", "Statement": statements}
 
 
+def lifecycle_scope_overlap(rule, scope_prefix):
+    """Return whether a rule could apply to any key in the scoped prefix.
+
+    Tags and object sizes are unknown during preflight, so they cannot exclude a rule.
+    """
+    filters = rule.get("Filter")
+    if filters is None:
+        prefix = rule.get("Prefix", "")
+    else:
+        prefix = filters.get("And", filters).get("Prefix", "")
+    if not isinstance(prefix, str):
+        return True
+    return scope_prefix.startswith(prefix) or prefix.startswith(scope_prefix)
+
+
 def connection_preflight(workspace, config: CaptureConfig):
     """Run bounded read-only access checks without inventorying or storing customer data."""
     checks = []
@@ -164,11 +179,14 @@ def connection_preflight(workspace, config: CaptureConfig):
 
     try:
         lifecycle = s3.get_bucket_lifecycle_configuration(Bucket=config.scope.bucket)
-        enabled = sum(rule.get("Status") == "Enabled" for rule in lifecycle.get("Rules", []))
-        if enabled:
+        enabled_rules = [rule for rule in lifecycle.get("Rules", []) if rule.get("Status") == "Enabled"]
+        overlapping = sum(lifecycle_scope_overlap(rule, config.scope.prefix) for rule in enabled_rules)
+        if overlapping:
             add("Lifecycle context", "warning",
-                f"{enabled} enabled bucket lifecycle rule(s) exist. Rules may affect this prefix; "
+                f"{overlapping} enabled lifecycle rule(s) may affect this prefix. Tags and sizes were not checked; "
                 "verify whether processing is pending before relying on cleanup estimates.")
+        elif enabled_rules:
+            add("Lifecycle context", "pass", "Enabled lifecycle rules have prefixes outside the configured scope.")
         else:
             add("Lifecycle context", "pass", "No enabled bucket lifecycle rules were returned.")
     except ClientError as error:
