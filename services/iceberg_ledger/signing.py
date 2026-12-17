@@ -61,11 +61,7 @@ def verify(report: dict, trusted_keys=()) -> dict:
 
 
 def verify_review_packet(packet: dict, trusted_keys=()) -> dict:
-    """Verify a review packet's signed report and structural fingerprint links.
-
-    Review events are application records, not cryptographic attestations. A valid
-    result must never be presented as authenticating the decisions or notes.
-    """
+    """Verify report links and, for v1.1, the exported history signature."""
     result = {
         "valid": False,
         "trustedIssuer": False,

@@ -240,6 +240,8 @@ def main():
     check = modes.add_parser("verify", help="Check a signed report or review packet offline")
     check.add_argument("report")
     check.add_argument("--trusted-key", help="Expected base64 Ed25519 issuer key")
+    check.add_argument("--require-signed-review", action="store_true",
+                       help="Require a v1.1 packet with authenticated review history")
     replay = modes.add_parser("replay", help="Verify and reproduce a report against its original capture")
     replay.add_argument("report")
     replay.add_argument("bundle")
@@ -286,11 +288,20 @@ def main():
             report = json.loads(report_path.read_bytes())
             expected_key = getattr(args, "trusted_key", None)
             keys = [base64.b64decode(expected_key, validate=True)] if expected_key else []
+            if keys and len(keys[0]) != 32:
+                raise ValueError("Expected a 32-byte Ed25519 public key")
             if args.command == "verify" and isinstance(report, dict) and "schema_version" in report:
                 result = verify_review_packet(report, keys)
             else:
                 result = verify(report, keys)
             accepted = result["valid"] and (not keys or result["trustedIssuer"])
+            if result.get("reviewPacket"):
+                if keys and report.get("schema_version") == "1.1":
+                    accepted = accepted and result.get("packetTrustedIssuer", False)
+                if args.require_signed_review:
+                    accepted = accepted and result.get("reviewHistoryAuthenticated", False)
+            elif args.command == "verify" and args.require_signed_review:
+                accepted = False
             if args.command == "replay" and accepted:
                 payload = report["payload"]
                 bundle = read_bundle(Path(args.bundle).read_bytes())

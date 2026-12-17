@@ -1,3 +1,4 @@
+import base64
 import json
 import sys
 from copy import deepcopy
@@ -103,4 +104,29 @@ def test_cli_verify_accepts_review_packet_offline(tmp_path, monkeypatch, capsys)
     result = json.loads(capsys.readouterr().out)
     assert result["valid"] is True
     assert result["reviewHistoryAuthenticated"] is False
+
+
+def test_cli_can_require_signed_history_and_pin_both_issuers(tmp_path, monkeypatch, capsys):
+    key, packet = _packet()
+    path = tmp_path / "review.json"
+    public = base64.b64encode(key.public_key().public_bytes_raw()).decode()
+    monkeypatch.setattr(sys, "argv", ["iceberg-ledger", "verify", str(path), "--require-signed-review",
+                                     "--trusted-key", public])
+    path.write_text(json.dumps(packet), encoding="utf-8")
+    assert cli.main() == 1
+    capsys.readouterr()
+    packet["schema_version"] = "1.1"
+    authentication = sign(packet, key)
+    authentication.pop("payload")
+    packet["authentication"] = authentication
+    path.write_text(json.dumps(packet), encoding="utf-8")
+    assert cli.main() == 0
+    capsys.readouterr()
+    other = Ed25519PrivateKey.from_private_bytes(bytes(reversed(range(32))))
+    unsigned = {k: v for k, v in packet.items() if k != "authentication"}
+    authentication = sign(unsigned, other)
+    authentication.pop("payload")
+    packet["authentication"] = authentication
+    path.write_text(json.dumps(packet), encoding="utf-8")
+    assert cli.main() == 1
 

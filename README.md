@@ -122,6 +122,7 @@ Analyze a fixture offline and verify a signed report:
 iceberg-ledger sample versioning --out retention.zip
 iceberg-ledger audit retention.zip --out findings.json
 iceberg-ledger verify findings.json --trusted-key BASE64_PUBLIC_KEY
+iceberg-ledger verify review.json --require-signed-review --trusted-key BASE64_PUBLIC_KEY
 iceberg-ledger replay findings.json retention.zip
 ```
 
