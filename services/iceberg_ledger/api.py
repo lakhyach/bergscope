@@ -56,6 +56,7 @@ from .billing import (
     provider_checkout_ready,
 )
 from .bundle import MAX_UPLOAD, read_bundle
+from .compare import compare_reports
 from .db import add_workspace, digest, migrate, transaction
 from .demo import DEMO_NAMES, NOW, demo_bundle
 from .engine import analyze
@@ -932,6 +933,31 @@ def read_scan(workspace: UUID, identity: UUID, request: Request):
     if not row:
         raise HTTPException(404, "Scan not found")
     return row
+
+
+@api.get("/workspaces/{workspace}/compare")
+def compare_workspace_runs(workspace: UUID, request: Request, before: UUID, after: UUID):
+    """Compare retained signed reports inside the caller's workspace."""
+    workspace_access(request, workspace, api_scope="scans:read")
+    if before == after:
+        raise HTTPException(400, "Choose two different evidence runs")
+    with transaction(workspace) as tx:
+        rows = tx.execute(
+            """SELECT id,status,report,created_at FROM runs
+               WHERE workspace_id=%s AND id IN (%s,%s)""", (workspace, before, after)
+        ).fetchall()
+    by_id = {row["id"]: row for row in rows}
+    if before not in by_id or after not in by_id:
+        raise HTTPException(404, "Evidence run not found")
+    left, right = by_id[before], by_id[after]
+    if any(row["status"] != "completed" or not row["report"] for row in (left, right)):
+        raise HTTPException(409, "Both evidence runs must be completed")
+    if left["created_at"] > right["created_at"]:
+        raise HTTPException(400, "Choose the earlier run as the baseline")
+    try:
+        return compare_reports(left["report"], right["report"], trusted_keys())
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @api.delete("/workspaces/{workspace}/scans/{identity}")

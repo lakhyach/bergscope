@@ -13,6 +13,48 @@ type Membership = { id: string; name: string; role: "owner" | "admin" | "member"
 type Person = { email: string; workspaces: Membership[] };
 type Run = DashboardRun & { id: string; status: string; kind: string; created_at: string; error?: string };
 type RunResult = { status: string; report: Report | null; error?: string };
+
+type Comparison = { before: string; after: string; delta: Record<string, number | string>; note: string };
+
+function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
+  const completed = runs.filter(run => run.status === "completed");
+  const [before, setBefore] = useState("");
+  const [after, setAfter] = useState("");
+  const [result, setResult] = useState<Comparison | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function compare(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true); setResult(null); setError("");
+    try {
+      setResult(await api<Comparison>(root + "compare?before=" + encodeURIComponent(before) + "&after=" + encodeURIComponent(after)));
+    } catch (err) { setError(err instanceof Error ? err.message : "Comparison unavailable."); }
+    finally { setBusy(false); }
+  }
+  const options = completed.map(run => <option key={run.id} value={run.id}>
+    {new Date(run.created_at).toLocaleString()} · {run.id.slice(0, 8)}
+  </option>);
+  return <section className="surface">
+    <h2>Compare signed evidence</h2>
+    <p>Compare two completed runs with matching scope, table identities and analysis settings. Changes describe observations and do not establish deletion or savings.</p>
+    {completed.length < 2 ? <p>Complete two comparable evidence runs to enable comparison.</p> :
+      <form className="form-stack" onSubmit={compare}>
+        <label>Baseline run<select required value={before} onChange={e => {setBefore(e.target.value); setResult(null);}}>
+          <option value="">Select baseline</option>{options}</select></label>
+        <label>Later run<select required value={after} onChange={e => {setAfter(e.target.value); setResult(null);}}>
+          <option value="">Select later run</option>{options}</select></label>
+        <button className="button outline-button compact" disabled={busy || !before || !after || before === after}>
+          {busy ? "Comparing…" : "Compare runs"}</button>
+      </form>}
+    {error && <p className="errors" role="alert">{error}</p>}
+    {result && <div role="status"><p>Signatures and comparison scope verified.</p>
+      <ul>{Object.entries(result.delta).map(([key, delta]) => <li key={key}>{({
+        wastedBytes: "Candidate bytes", objects: "Objects", versions: "Versions",
+        findings: "Findings", monthlyUsd: "Estimated monthly USD"
+      } as Record<string,string>)[key] ?? key} change: {delta}</li>)}</ul>
+      <p>{result.note}</p></div>}
+  </section>;
+}
 type ReviewEvent = { id: string; event_type: string; note: string; report_fingerprint: string;
   created_at: string; actor_email: string | null; assigned_to_email: string | null };
 type ReviewBundle = { case: { id: string; status: "pending" | "approved" | "rejected" | "more_evidence";
@@ -511,6 +553,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
     {tab === "settings" && account}
     <div aria-live="polite">{refreshIssues.length > 0 && <p className="inline-note" role="status">Some workspace data could not be refreshed ({refreshIssues.join(", ")}). Displayed values may be out of date. Use Refresh to try again.</p>}{error && <p className="errors" role="alert">{error}</p>}{message && <p className="inline-note">{message}</p>}</div>
     {(tab === "runs" || tab === "reports") && <>
+      {tab === "reports" && <CompareEvidence runs={runs} root={root}/>}
       {tab === "reports" && <section className="surface"><h2>Review queue</h2>
         <button className="button outline-button compact" onClick={() => { setReviewQueue(null); setQueueError(""); setQueueRevision(n => n + 1); }}>Refresh queue</button>
         <label>Show<select value={queueMine ? "mine" : "all"} onChange={event => {
