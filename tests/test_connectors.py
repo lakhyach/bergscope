@@ -38,11 +38,12 @@ def test_role_policy_is_readonly_and_scoped():
                            namespaces=["warehouse"])
     content = iam_policy(config)
     actions = {action for statement in content["Statement"] for action in statement["Action"]}
-    assert actions == {"s3:ListBucket", "s3:ListBucketVersions", "s3:GetBucketVersioning", "s3:GetObject",
+    assert actions == {"s3:ListBucket", "s3:ListBucketVersions", "s3:GetBucketVersioning",
+                       "s3:GetLifecycleConfiguration", "s3:GetObject",
                        "glue:GetTables"}
     assert content["Statement"][0]["Condition"]["StringLike"]["s3:prefix"] == ["lake/", "lake/*"]
-    assert all("/metadata/" in resource for resource in content["Statement"][2]["Resource"])
-    assert all(resource.startswith("arn:aws:s3:::audit-bucket/lake/") for resource in content["Statement"][2]["Resource"])
-    assert content["Statement"][3]["Action"] == ["glue:GetTables"]
+    assert all("/metadata/" in resource for resource in content["Statement"][3]["Resource"])
+    assert all(resource.startswith("arn:aws:s3:::audit-bucket/lake/") for resource in content["Statement"][3]["Resource"])
+    assert content["Statement"][4]["Action"] == ["glue:GetTables"]
     assert all(":database/warehouse" in resource or ":table/warehouse/" in resource
-               or resource.endswith(":catalog") for resource in content["Statement"][3]["Resource"])
+               or resource.endswith(":catalog") for resource in content["Statement"][4]["Resource"])
