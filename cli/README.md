@@ -69,10 +69,13 @@ iceberg-ledger submit \
   --bucket example-lake --prefix warehouse/events \
   --catalog 123456789012 --namespace analytics \
   --region us-east-1 --wait-seconds 300 \
+  --trusted-key BASE64_ED25519_PUBLIC_KEY \
   --out reports/iceberg-review.json
 ```
 
 The CLI captures with the local AWS credential chain, uploads one ZIP bundle, waits for the workspace run, verifies the returned report's fingerprint and Ed25519 signature, and writes the signed JSON report only after verification succeeds. `--profile` selects a local AWS profile; `--api-url` targets a self-hosted Bergscope API. Use HTTPS for remote API URLs. If the wait expires or the network drops after upload, check workspace run history before submitting again because the accepted run may still be processing. The bundle and report can contain object paths and metadata; protect them like other customer evidence. Use `--force` only when you intend to replace an existing output file.
+
+Replace `BASE64_ED25519_PUBLIC_KEY` with the issuer key obtained through a trusted channel. The optional `--trusted-key` pins the expected issuer. Without it, signature verification establishes integrity with the key embedded in the report, which alone does not establish the issuer's identity.
 
 For scheduled CI, use an expiring workspace key stored in the CI secret manager, a narrowly scoped AWS role, and a unique report path per run. Review the scope and report coverage; this workflow does not make incomplete inventory conclusive and does not change customer storage.
 
