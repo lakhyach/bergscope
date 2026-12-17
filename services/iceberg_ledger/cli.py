@@ -12,6 +12,7 @@ from uuid import UUID
 import boto3
 
 from .bundle import Root, Selection, read_bundle
+from .compare import compare_reports
 from .connectors import CLIENT_CONFIG, capture_bundle, glue_roots, s3_client
 from .engine import analyze
 from .model import AnalysisOptions, Scope
@@ -230,6 +231,10 @@ def main():
     replay = modes.add_parser("replay", help="Verify and reproduce a report against its original capture")
     replay.add_argument("report")
     replay.add_argument("bundle")
+    compare = modes.add_parser("compare", help="Compare two signed, compatible evidence reports")
+    compare.add_argument("before")
+    compare.add_argument("after")
+    compare.add_argument("--trusted-key", required=True, help="Expected base64 Ed25519 issuer key")
     sample = modes.add_parser("sample", help="Write a synthetic metadata-only bundle")
     sample.add_argument("scenario", choices=["polaris", "versioning", "clean"])
     sample.add_argument("--out", required=True)
@@ -247,6 +252,19 @@ def main():
             return 0
         if not args.command:
             parser.error("choose a command or try --demo")
+        if args.command == "compare":
+            import base64
+
+            key = base64.b64decode(args.trusted_key, validate=True)
+            if len(key) != 32:
+                raise ValueError("Expected a 32-byte Ed25519 public key")
+            reports = []
+            for path in (Path(args.before), Path(args.after)):
+                if path.stat().st_size > 16 * 1024**2:
+                    raise ValueError("Evidence JSON must be 16 MiB or smaller")
+                reports.append(json.loads(path.read_bytes()))
+            print_json(compare_reports(*reports, trusted_keys=[key]))
+            return 0
         if args.command in {"verify", "replay"}:
             import base64
 

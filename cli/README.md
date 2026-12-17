@@ -33,6 +33,14 @@ iceberg-ledger replay downloaded-signed-report.json retention.zip
 
 `sample` supports `polaris`, `versioning`, and `clean`. `audit` analyzes an uploaded metadata-only bundle offline. `verify` checks the report fingerprint and Ed25519 signature; it also accepts a downloaded review packet and checks that the case and event records reference the signed report. Pass `--trusted-key BASE64_PUBLIC_KEY` to require a specific issuer. Review decisions, notes, actors, and event times are not cryptographically signed, so packet verification does not authenticate that history. `replay` reproduces a report from its original bundle.
 
+Compare signed reports using the issuer public key obtained through a trusted channel.
+
+```console
+iceberg-ledger compare before.json after.json --trusted-key BASE64_ED25519_PUBLIC_KEY
+```
+
+Comparison requires matching scope, source, engine and settings, and complete coverage. Cost changes are omitted when either report lacks storage rates. Changes describe observations and do not establish realized savings or deletion.
+
 ## Read-only live capture
 
 Use a local AWS profile or short-lived role credentials. The minimum permissions are `s3:ListBucket`, `s3:ListBucketVersions`, `s3:GetBucketVersioning`, `s3:GetObject`, and `s3:GetObjectVersion` for the scoped bucket and metadata prefix. Add Glue read permissions only when using `--catalog` and `--namespace`.
