@@ -866,7 +866,8 @@ function ReportReview({ root, runId, report, admin, team }: {
   async function act(action: string, assignedTo?: string) {
     setBusy(true); setError(""); setMessage("");
     try {
-      await api(endpoint, jsonPost({ action, assigned_to: assignedTo || null, note: note.trim() }));
+      await api(endpoint, jsonPost({ action, assigned_to: assignedTo || null, note: note.trim(),
+        expected_updated_at: action === "open" ? null : review?.case?.updated_at }));
       await load(); setNote(""); setMessage("Review record updated.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Review update failed.");
@@ -896,6 +897,9 @@ function ReportReview({ root, runId, report, admin, team }: {
         <small>Opened by {review.case.opened_by_email || "a former member"} · updated {new Date(review.case.updated_at).toLocaleString()}</small>
       </div>
       <a className="button outline-button compact" href={"/api/" + endpoint + "/export"}>Download report and review packet</a>
+      <button className="button outline-button compact" disabled={busy} onClick={() => {
+        setError(""); void load().catch((reason: Error) => setError(reason.message));
+      }}>Refresh review history</button>
       {review.can_assign && reviewOpen && <div className="review-controls review-assignment">
         <label>Reviewer<select value={assignee} onChange={event => setAssignee(event.target.value)}>
           <option value="">Select a reviewer</option>{team.map(member => <option key={member.id} value={member.id}>{member.email} · {member.role}</option>)}

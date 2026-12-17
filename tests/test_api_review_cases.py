@@ -47,6 +47,41 @@ def test_review_queue_scopes_assignee_and_pagination(monkeypatch):
     assert "c.workspace_id=%s" in queries[0][0] and "c.assigned_to=%s" in queries[0][0]
 
 
+def test_stale_review_decision_is_rejected(monkeypatch):
+    workspace, run_id, actor = uuid4(), uuid4(), uuid4()
+    _common(monkeypatch, "admin", actor)
+    fingerprint = "a" * 64
+    updated = datetime(2026, 12, 17, 9, tzinfo=UTC)
+    queries = []
+
+    class Result:
+        def __init__(self, row):
+            self.row = row
+
+        def fetchone(self):
+            return self.row
+
+    class Transaction:
+        def execute(self, query, params):
+            queries.append(query)
+            if "SELECT status,report FROM runs" in query:
+                return Result({"status": "completed", "report": {"fingerprint": fingerprint}})
+            return Result({"id": uuid4(), "status": "pending", "report_fingerprint": fingerprint,
+                           "assigned_to": actor, "updated_at": updated})
+
+    @contextmanager
+    def transaction(scope):
+        yield Transaction()
+
+    monkeypatch.setattr(api_module, "transaction", transaction)
+    with TestClient(api_module.app) as client:
+        response = client.post(f"/api/workspaces/{workspace}/scans/{run_id}/reviews", json={
+            "action": "approve", "expected_updated_at": "2026-12-17T08:00:00Z",
+        })
+    assert response.status_code == 409
+    assert not any("UPDATE review_cases" in query or "INSERT INTO review_events" in query for query in queries)
+
+
 def test_review_case_open_is_tied_to_completed_report_fingerprint(monkeypatch):
     workspace, run_id, actor = uuid4(), uuid4(), uuid4()
     fingerprint = "a" * 64

@@ -27,7 +27,7 @@ from kombu.exceptions import OperationalError as BrokerError
 from psycopg import Error as DatabaseError
 from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
-from pydantic import Field, field_validator
+from pydantic import AwareDatetime, Field, field_validator
 
 from .access import (
     COOKIE,
@@ -1526,6 +1526,7 @@ class ReviewAction(Model):
     action: Literal["open", "assign", "approve", "reject", "request_evidence", "reopen"]
     assigned_to: UUID | None = None
     note: str = Field(default="", max_length=2000)
+    expected_updated_at: AwareDatetime | None = None
 
 
 @api.get("/workspaces/{workspace}/review-queue")
@@ -1649,7 +1650,7 @@ def update_review(workspace: UUID, identity: UUID, data: ReviewAction, request: 
         if not re.fullmatch(r"[a-f0-9]{64}", fingerprint) or not verify(report)["valid"]:
             raise HTTPException(409, "The stored report failed integrity verification")
 
-        case = tx.execute("""SELECT id,status,report_fingerprint,assigned_to FROM review_cases
+        case = tx.execute("""SELECT id,status,report_fingerprint,assigned_to,updated_at FROM review_cases
                              WHERE workspace_id=%s AND run_id=%s FOR UPDATE""",
                           (workspace, identity)).fetchone()
         if action == "open":
@@ -1668,6 +1669,8 @@ def update_review(workspace: UUID, identity: UUID, data: ReviewAction, request: 
         else:
             if not case:
                 raise HTTPException(404, "Open a review case before recording a decision")
+            if data.expected_updated_at is not None and case["updated_at"] != data.expected_updated_at:
+                raise HTTPException(409, "This review changed since you opened it. Refresh before recording a decision.")
             if case["report_fingerprint"] != fingerprint:
                 raise HTTPException(409, "The report fingerprint changed; this case cannot be updated")
             case_id = case["id"]
