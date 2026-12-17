@@ -12,7 +12,8 @@ def findings_csv(report):
     """Export observed findings for review, neutralizing spreadsheet formulas."""
     output = io.StringIO(newline="")
     writer = csv.writer(output)
-    writer.writerow(["report_fingerprint", "path", "version", "bytes", "category", "eligible_estimate", "monthly_usd"])
+    writer.writerow(["report_fingerprint", "path", "version", "bytes", "category", "eligible_estimate", "monthly_usd",
+                     "storage_class", "billable_bytes", "latest"])
 
     def cell(value):
         if isinstance(value, str) and (value.lstrip().startswith(("=", "+", "-", "@"))
@@ -22,7 +23,9 @@ def findings_csv(report):
 
     for finding in report["payload"]["findings"]:
         writer.writerow([cell(value) for value in (report["fingerprint"], finding["path"], finding["version"],
-                         finding["bytes"], finding["category"], finding["eligibleEstimate"], finding["monthlyUsd"])])
+                         finding["bytes"], finding["category"], finding["eligibleEstimate"],
+                         finding.get("monthlyUsd") if finding["eligibleEstimate"] else None,
+                         finding.get("storageClass"), finding.get("billableBytes"), finding.get("latest"))])
     return output.getvalue()
 
 
@@ -58,7 +61,10 @@ def html_workpaper(report):
     )
     findings = "".join(
         f"<tr><td>{escape(item['path'])}</td><td>{escape(item['version'])}</td>"
-        f"<td>{item['bytes']:,}</td><td>{escape(item['category'])}</td></tr>"
+        f"<td>{item['bytes']:,}</td><td>{escape(item['category'])}</td>"
+        f"<td>{escape(str(item.get('storageClass', 'Not recorded')))}</td>"
+        f"<td>{'Eligible' if item['eligibleEstimate'] else 'Excluded'}</td>"
+        f"<td>{escape(str(item.get('monthlyUsd') or 'Unavailable')) if item['eligibleEstimate'] else 'Excluded'}</td></tr>"
         for item in payload["findings"]
     )
     issues = "".join(f"<li>{escape(value)}</li>" for value in payload["coverageIssues"])
@@ -83,7 +89,7 @@ Use the JSON envelope to verify the signature or replay the bundle.</p>
 <h3>Coverage issues</h3><ul>{issues or "<li>None reported within declared scope</li>"}</ul>
 <h3>Estimate assumptions</h3><ul>{notes}</ul>
 <h3>Deletion targets</h3><table><tr><th>Object</th><th>Verdict</th><th>Reason</th></tr>{rows}</table>
-<h3>Storage findings</h3><table><tr><th>Object</th><th>Version</th><th>Bytes</th><th>Class</th></tr>{findings}</table>
+<h3>Storage findings</h3><table><tr><th>Object</th><th>Version</th><th>Bytes</th><th>Finding</th><th>Storage class</th><th>Estimate eligibility</th><th>Monthly USD</th></tr>{findings}</table>
 </html>"""
 
 
@@ -144,9 +150,12 @@ def pdf_workpaper(report):
 
     add_table("Deletion targets", ["Object", "Verdict", "Reason"],
               [[p["path"], p["status"], p["reason"]] for p in payload["proof"]], [190, 105, 190])
-    add_table("Storage findings", ["Object / version", "Bytes", "Class"],
-              [[f"{f['path']} · {f['version']}", f"{f['bytes']:,}", f["category"]]
-               for f in payload["findings"]], [265, 95, 125])
+    add_table("Storage findings", ["Object / version", "Bytes", "Finding / class", "Estimate"],
+              [[f"{f['path']} · {f['version']}", f"{f['bytes']:,}",
+                f"{f['category']} · {f.get('storageClass', 'Not recorded')}",
+                (f"USD {f['monthlyUsd']}" if f.get("monthlyUsd") else "Rate unavailable")
+                if f["eligibleEstimate"] else "Excluded"]
+               for f in payload["findings"]], [185, 65, 120, 115])
 
     def footer(canvas, doc):
         canvas.setFont("Helvetica", 8)
