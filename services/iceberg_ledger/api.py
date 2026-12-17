@@ -1562,6 +1562,10 @@ def start_checkout(workspace: UUID, data: Checkout, request: Request):
     check_origin(request)
     workspace_access(request, workspace, "owner", allow_key=False)
     rate("checkout:" + str(workspace), 10)
+    with transaction(workspace) as tx:
+        existing = tx.execute("SELECT status FROM billing_accounts WHERE workspace_id=%s", (workspace,)).fetchone()
+        if existing and existing["status"] in {"active", "trialing", "on_trial", "trial", "past_due"}:
+            raise HTTPException(409, "This workspace already has a subscription. Use the billing portal to manage it.")
     try:
         url = checkout(data.provider, data.plan, workspace, user_for(request)["email"])
     except (LookupError, httpx.HTTPError, stripe.StripeError):

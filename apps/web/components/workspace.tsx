@@ -628,7 +628,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             <button className="button outline-button compact">Save billing details</button>
           </form>
         </details>
-        {billing.providers.length ? <form className="form-stack" onSubmit={event => {
+        {billing.account && ["active", "trialing", "on_trial", "trial", "past_due"].includes(billing.account.status) ?
+          <p className="inline-note">Manage your existing subscription through the billing portal.</p> : billing.providers.length ? <form className="form-stack" onSubmit={event => {
           event.preventDefault(); const data = new FormData(event.currentTarget);
           void perform(async () => { const result = await api<{ url: string }>(root + "billing/checkout",
             jsonPost({ provider: value(data, "provider"), plan: value(data, "plan") }));
