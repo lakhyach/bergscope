@@ -22,7 +22,7 @@ export type DashboardRun = {
 type Props = {
   tab:PageId; current:{name:string;role:string;id:string}; runs:DashboardRun[];
   billing?:{account:{plan:string}|null;runLimit:number;usedRuns:number}; monitors:number;
-  runActivity:{day:string;runs:number}[]; alert?:string; alertHistory:number[]; dataReady:boolean; lastRefreshed:Date|null;
+  runActivity:{day:string;runs:number}[]; alert?:string; alertHistory:number[]; dataReady:boolean; unavailable:string[]; lastRefreshed:Date|null;
   refreshing:boolean; refresh:()=>void; go:(page:PageId)=>void; view:(id:string)=>void; children:ReactNode;
 };
 const colors = ["#a252ff","#bf94ff","#538eff","#43cfc6","#879be9"];
@@ -126,6 +126,7 @@ export function Dashboard(p:Props) {
   const latest=runs[0];
   const completed=runs.filter(r=>r.status==="completed");
   const report=completed[0], s=report?.summary;
+  const scansUnavailable=p.unavailable.includes("scans");
   const duration=latest?.changed_at && ["failed","completed"].includes(latest.status) ? Math.max(0,Math.round((Date.parse(latest.changed_at)-Date.parse(latest.created_at))/1000)):null;
   const percent=billing?.runLimit ? Math.round(billing.usedRuns*100/billing.runLimit) : null;
   const plan=billing?.account?.plan.replaceAll("_"," ");
@@ -152,7 +153,7 @@ export function Dashboard(p:Props) {
     <div className="ice-body">
       <h1 className={tab==="overview"?"ice-hidden":"ice-title"}>{pages.find(([id])=>id===tab)?.[1]}</h1>
       <header className="ice-top">
-        <button onClick={()=>go("monitor")}><i style={{background:p.monitors?"#16c78c":"#a8a3bc"}}/><span>{!p.dataReady?"Loading…":p.monitors?"Monitor Active":"No active monitors"}<small>Iceberg storage monitoring</small></span></button>
+        <button onClick={()=>go("monitor")}><i style={{background:p.monitors?"#16c78c":"#a8a3bc"}}/><span>{p.unavailable.includes("monitors")?"Monitor status unavailable":!p.dataReady?"Loading…":p.monitors?"Monitor Active":"No active monitors"}<small>Iceberg storage monitoring</small></span></button>
         <button onClick={()=>go("runs")}><span><small>Latest run</small><b className={latest?.status==="completed"?"good":""}>{latest?.status??"—"}</b></span><Spark values={activity} label="Accepted runs per day · 30 days"/></button>
         <button onClick={open}><span><small>Tables</small>{fmt(s?.tables)}</span><span><small>Duration</small>{duration===null?"—":[Math.floor(duration/3600),Math.floor(duration/60)%60,duration%60].map(v=>String(v).padStart(2,"0")).join(":")}</span></button>
         <button onClick={()=>go(current.role==="owner"?"billing":"settings")}><span className="quota" style={{background:"conic-gradient(var(--ds-violet) "+(percent??0)+"%,var(--ops-line) 0)"}}/><span><small>Run quota</small>{percent===null?"—":percent+"%"}</span><Ellipsis/></button>
@@ -161,7 +162,7 @@ export function Dashboard(p:Props) {
       {tab==="overview" && <div className="ice-layout">
         <section className="ice-center">
           <div className="ice-totals">
-            <div>Observed storage<strong>{bytes(s?.observedBytes)}</strong><small>{report?"Latest completed scan":"No completed scans"}</small></div>
+            <div>Observed storage<strong>{bytes(s?.observedBytes)}</strong><small>{scansUnavailable?"Last available data":report?"Latest completed scan":"No completed scans"}</small></div>
             <div className="halo"><BergscopeMark/></div>
             <div>Recoverable<strong>{bytes(s?.wastedBytes)}</strong><small>{s?.coverageIssues?"Check coverage":"Estimated candidates"}</small></div>
           </div>

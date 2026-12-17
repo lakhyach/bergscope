@@ -193,6 +193,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const [status, setStatus] = useState("");
   const [dataReady, setDataReady] = useState(false);
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
+  const [refreshIssues, setRefreshIssues] = useState<string[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -203,21 +204,21 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const [tab, setTab] = useState<PageId>(owner && (initialPlan || billingReturn) ? "billing" : "overview");
 
   const refresh = useCallback(async () => {
-    const [nextRuns, nextRunActivity, nextMonitors, nextAlerts, nextIncidents, nextTeam, nextNotificationPreference] = await Promise.all([
-      api<Run[]>(root + "scans"), api<RunActivity[]>(root + "scans/activity?days=90"), api<Monitor[]>(root + "monitors"), api<Notice[]>(root + "alerts"),
-      api<AlertIncident[]>(root + "alert-incidents"), api<TeamMember[]>(root + "members"), api<NotificationPreference>(root + "notification-preferences"),
+    const load = async <T,>(path: string, update: (data: T) => void) => {
+      try { update(await api<T>(root + path)); return null; }
+      catch { return path.split("?")[0]; }
+    };
+    const results = await Promise.all([
+      load("scans", setRuns), load("scans/activity?days=90", setRunActivity), load("monitors", setMonitors),
+      load("alerts", setAlerts), load("alert-incidents", setIncidents), load("members", setTeam),
+      load("notification-preferences", setNotificationPreference),
+      ...(admin ? [load("keys", setTokens), load("analytics", setAnalytics), load("alert-deliveries", setAlertDeliveries)] : []),
+      ...(owner ? [load("billing", setBilling)] : []),
     ]);
-    setRuns(nextRuns); setRunActivity(nextRunActivity); setMonitors(nextMonitors); setAlerts(nextAlerts); setIncidents(nextIncidents); setTeam(nextTeam);
-    setNotificationPreference(nextNotificationPreference);
-    if (admin) {
-      const [nextKeys, nextAnalytics, nextAlertDeliveries] = await Promise.all([
-        api<Token[]>(root + "keys"), api<Analytics>(root + "analytics"), api<AlertDelivery[]>(root + "alert-deliveries"),
-      ]);
-      setTokens(nextKeys); setAnalytics(nextAnalytics); setAlertDeliveries(nextAlertDeliveries);
-    }
-    if (owner) setBilling(await api<Billing>(root + "billing"));
-    setDataReady(true);
-    setLastRefreshed(new Date());
+    const failed = results.filter((path): path is string => path !== null);
+    setRefreshIssues(failed);
+    setDataReady(!failed.includes("scans") && !failed.includes("monitors"));
+    if (failed.length < results.length) setLastRefreshed(new Date());
   }, [root, admin, owner]);
 
   useEffect(() => { void Promise.resolve().then(refresh).catch((error: Error) => setError(error.message)); }, [refresh]);
@@ -363,6 +364,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const listed = tab === "reports" ? runs.filter(run => run.status === "completed") : runs;
   const openAlerts = incidents.filter(i => i.status !== "resolved").length;
   return <Dashboard {...{tab, current, runs, billing, runActivity, dataReady, lastRefreshed, refreshing}}
+    unavailable={refreshIssues}
     alertHistory={runActivity.slice(-30).map(day => alerts.filter(entry =>
       new Date(entry.created_at).toISOString().slice(0,10) === day.day.slice(0,10)).length)}
     alert={incidents.find(i => i.status !== "resolved")?.kind}
@@ -371,7 +373,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
     refresh={() => {setRefreshing(true); void perform(refresh).finally(() => setRefreshing(false));}}
     view={id => {if (id !== selected) selectRun(id); setTab("reports"); window.scrollTo(0,0);}}>
     {tab === "settings" && account}
-    <div aria-live="polite">{error && <p className="errors" role="alert">{error}</p>}{message && <p className="inline-note">{message}</p>}</div>
+    <div aria-live="polite">{refreshIssues.length > 0 && <p className="inline-note" role="status">Some workspace data could not be refreshed ({refreshIssues.join(", ")}). Displayed values may be out of date. Use Refresh to try again.</p>}{error && <p className="errors" role="alert">{error}</p>}{message && <p className="inline-note">{message}</p>}</div>
     {(tab === "runs" || tab === "reports") && <>
       <div className="workspace-grid">
         {tab === "runs" && <form className="surface form-stack" onSubmit={upload}>
