@@ -78,6 +78,7 @@ def iam_policy(config: CaptureConfig):
         {"Effect": "Allow", "Action": ["s3:ListBucket", "s3:ListBucketVersions"], "Resource": f"arn:aws:s3:::{bucket}",
          "Condition": {"StringLike": {"s3:prefix": [prefix, f"{prefix}*"]}}},
         {"Effect": "Allow", "Action": ["s3:GetBucketVersioning"], "Resource": f"arn:aws:s3:::{bucket}"},
+        {"Effect": "Allow", "Action": ["s3:GetLifecycleConfiguration"], "Resource": f"arn:aws:s3:::{bucket}"},
         {"Effect": "Allow", "Action": ["s3:GetObject"],
          "Resource": [f"arn:aws:s3:::{bucket}/{prefix}{directory}/*{suffix}"
                       for directory in ("metadata", "*/metadata") for suffix in (".json", ".json.gz", ".avro")]},
@@ -160,6 +161,24 @@ def connection_preflight(workspace, config: CaptureConfig):
                 "Versioning is not enabled; historical object versions may not be available to inspect.")
     except (ClientError, BotoCoreError, OSError) as error:
         add("Bucket versioning", "fail", detail_for(error, "GetBucketVersioning"))
+
+    try:
+        lifecycle = s3.get_bucket_lifecycle_configuration(Bucket=config.scope.bucket)
+        enabled = sum(rule.get("Status") == "Enabled" for rule in lifecycle.get("Rules", []))
+        if enabled:
+            add("Lifecycle context", "warning",
+                f"{enabled} enabled bucket lifecycle rule(s) exist. Rules may affect this prefix; "
+                "verify whether processing is pending before relying on cleanup estimates.")
+        else:
+            add("Lifecycle context", "pass", "No enabled bucket lifecycle rules were returned.")
+    except ClientError as error:
+        if error.response.get("Error", {}).get("Code") == "NoSuchLifecycleConfiguration":
+            add("Lifecycle context", "pass", "The bucket has no lifecycle configuration.")
+        else:
+            add("Lifecycle context", "warning",
+                "Lifecycle configuration could not be read. Check s3:GetLifecycleConfiguration or verify rules separately.")
+    except (BotoCoreError, OSError):
+        add("Lifecycle context", "warning", "Lifecycle configuration could not be read. Verify rules separately.")
 
     try:
         s3.list_object_versions(Bucket=config.scope.bucket, Prefix=config.scope.prefix, MaxKeys=1)

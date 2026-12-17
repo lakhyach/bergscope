@@ -10,6 +10,34 @@ from iceberg_ledger.billing import PlanScopeExceeded
 from iceberg_ledger.live import CaptureConfig
 
 
+def test_lifecycle_rules_are_context_only(monkeypatch):
+    config = CaptureConfig(scope={"bucket": "customer-lake", "prefix": "warehouse"},
+                           connection="minio", metadata=["s3://customer-lake/warehouse/metadata/v1.json"])
+
+    class S3:
+        def get_bucket_versioning(self, **kwargs):
+            return {"Status": "Enabled"}
+
+        def get_bucket_lifecycle_configuration(self, **kwargs):
+            return {"Rules": [{"Status": "Enabled"}, {"Status": "Disabled"}]}
+
+        def list_object_versions(self, **kwargs):
+            return {}
+
+        def get_object(self, **kwargs):
+            return {"Body": BytesIO(b"{")}
+
+    monkeypatch.setenv("CUSTOMER_MINIO_ENDPOINT", "https://example.invalid")
+    monkeypatch.setenv("CUSTOMER_MINIO_ACCESS_KEY", "test")
+    monkeypatch.setenv("CUSTOMER_MINIO_SECRET_KEY", "test")
+    monkeypatch.setattr(live.boto3, "Session", lambda **kwargs: object())
+    monkeypatch.setattr(live, "s3_client", lambda **kwargs: S3())
+    result = live.connection_preflight(uuid4(), config)
+    check = next(item for item in result["checks"] if item["name"] == "Lifecycle context")
+    assert result["ok"] and check["status"] == "warning"
+    assert "1 enabled" in check["detail"] and "may affect" in check["detail"]
+
+
 def test_preflight_uses_bounded_read_only_checks_and_returns_no_object_data(monkeypatch):
     calls = []
     config = CaptureConfig(
@@ -30,6 +58,10 @@ def test_preflight_uses_bounded_read_only_checks_and_returns_no_object_data(monk
             return STS()
 
     class S3:
+        def get_bucket_lifecycle_configuration(self, **kwargs):
+            calls.append(("get_bucket_lifecycle_configuration", kwargs))
+            return {"Rules": []}
+
         def get_bucket_versioning(self, **kwargs):
             calls.append(("get_bucket_versioning", kwargs))
             return {"Status": "Enabled"}
@@ -50,7 +82,8 @@ def test_preflight_uses_bounded_read_only_checks_and_returns_no_object_data(monk
     assert result["ok"] is True
     assert result["readOnly"] is True
     assert all(item["status"] == "pass" for item in result["checks"])
-    assert [call[0] for call in calls] == ["assume_role", "get_bucket_versioning", "list_object_versions", "get_object"]
+    assert [call[0] for call in calls] == ["assume_role", "get_bucket_versioning", "get_bucket_lifecycle_configuration",
+                                          "list_object_versions", "get_object"]
     assert calls[-1][1]["Range"] == "bytes=0-0"
     inventory_call = next(args for name, args in calls if name == "list_object_versions")
     assert inventory_call == {"Bucket": "customer-lake", "Prefix": "warehouse/", "MaxKeys": 1}
@@ -74,6 +107,9 @@ def test_preflight_reports_unversioned_bucket_as_warning_and_no_metadata_as_inco
             return STS()
 
     class S3:
+        def get_bucket_lifecycle_configuration(self, **kwargs):
+            return {"Rules": []}
+
         def get_bucket_versioning(self, **kwargs):
             return {}
 
@@ -118,6 +154,9 @@ def test_preflight_rejects_metadata_read_denied(monkeypatch):
                            connection="minio", metadata=["s3://customer-lake/warehouse/metadata/v1.json"])
 
     class S3:
+        def get_bucket_lifecycle_configuration(self, **kwargs):
+            return {"Rules": []}
+
         def get_bucket_versioning(self, **kwargs):
             return {"Status": "Enabled"}
 
