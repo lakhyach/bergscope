@@ -7,6 +7,19 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
 
+def estimate_notes(payload):
+    options = payload.get("options") or {}
+    summary = payload["summary"]
+    notes = ["Storage estimates exclude request, retrieval, transition, and early-deletion charges."]
+    if "minimum_age_hours" in options:
+        notes.append(f"Candidate objects must meet the configured {options['minimum_age_hours']}-hour age window.")
+    if options.get("lifecycle_pending"):
+        notes.append("Lifecycle processing was marked pending at capture. Review the engine version before using estimates.")
+    if summary.get("unpricedBytes", 0):
+        notes.append(f"{summary['unpricedBytes']:,} candidate bytes have no configured storage rate and are excluded from cost.")
+    return notes
+
+
 def html_workpaper(report):
     payload = report["payload"]
     summary = payload["summary"]
@@ -20,6 +33,7 @@ def html_workpaper(report):
         for item in payload["findings"]
     )
     issues = "".join(f"<li>{escape(value)}</li>" for value in payload["coverageIssues"])
+    notes = "".join(f"<li>{escape(value)}</li>" for value in estimate_notes(payload))
     return f"""<!doctype html><html lang="en"><meta charset="utf-8"><title>Bergscope Workpaper</title>
 <style>body{{font:16px system-ui;margin:3rem auto;max-width:90rem;padding:0 2rem;color:#142425}}
 th,td{{text-align:left;padding:.5rem;border-bottom:1px solid #abc;overflow-wrap:anywhere}}
@@ -34,6 +48,7 @@ Estimated monthly storage charge: USD {escape(summary["monthlyUsd"])}.</p>
 <p>Evidence is bounded by the supplied baseline, declared ownership, and observed object versions.
 Use the JSON envelope to verify the signature or replay the bundle.</p>
 <h3>Coverage issues</h3><ul>{issues or "<li>None reported within declared scope</li>"}</ul>
+<h3>Estimate assumptions</h3><ul>{notes}</ul>
 <h3>Deletion targets</h3><table><tr><th>Object</th><th>Verdict</th><th>Reason</th></tr>{rows}</table>
 <h3>Storage findings</h3><table><tr><th>Object</th><th>Version</th><th>Bytes</th><th>Class</th></tr>{findings}</table>
 </html>"""
@@ -62,5 +77,6 @@ def pdf_workpaper(report):
         f"Storage findings: {summary['findings']:,} | Deletion targets: {summary['proofTargets']:,}",
         f"SHA-256: {report['fingerprint']}",
         "Coverage: " + ("; ".join(payload["coverageIssues"]) or "Declared scope observed"),
+        *estimate_notes(payload),
         "Use the signed JSON and original metadata bundle for file-level evidence and repeatable analysis.",
     ])

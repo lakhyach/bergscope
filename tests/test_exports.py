@@ -1,0 +1,17 @@
+from iceberg_ledger.exports import estimate_notes, html_workpaper, pdf_workpaper
+
+
+def test_workpapers_explain_unpriced_storage_and_pending_lifecycle():
+    payload = {"summary": {"wastedBytes": 0, "monthlyUsd": "0.00", "unpricedBytes": 42,
+                           "findings": 0, "proofTargets": 0},
+               "options": {"minimum_age_hours": 48, "lifecycle_pending": True},
+               "scope": {"bucket": "lake", "prefix": "prod/"}, "selector": "workspace",
+               "source": "Live AWS", "capturedAt": "today", "verdict": "Inconclusive",
+               "coverageIssues": ["Permission gap"], "proof": [], "findings": []}
+    report = {"payload": payload, "issuedAt": "today", "fingerprint": "abc"}
+    notes = estimate_notes(payload)
+    assert any("42 candidate bytes" in note for note in notes)
+    assert any("48-hour" in note for note in notes)
+    assert any("pending" in note for note in notes)
+    assert "Estimate assumptions" in html_workpaper(report)
+    assert pdf_workpaper(report).startswith(b"%PDF")
