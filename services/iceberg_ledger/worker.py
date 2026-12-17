@@ -134,7 +134,7 @@ def record_monitor(tx, workspace, run_id, monitor_id, payload):
     policy = payload["policy"]
     alerts = []
     coverage_issues = list(payload["coverageIssues"])
-    if payload.get("options", {}).get("lifecycle_pending", False):
+    if payload.get("options", {}).get("lifecycle_pending", False) and "Lifecycle processing is pending" not in coverage_issues:
         coverage_issues.append("Lifecycle processing is pending")
     if coverage_issues:
         alerts.append(("coverage", {"issues": coverage_issues}))

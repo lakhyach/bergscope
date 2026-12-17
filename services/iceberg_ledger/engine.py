@@ -43,8 +43,8 @@ def selected_targets(graph, selection):
     return targets, incomplete or not targets
 
 
-def analyze(bundle, options: AnalysisOptions, *, engine_version: str = "0.1.1"):
-    if engine_version not in {"0.1.0", "0.1.1"}:
+def analyze(bundle, options: AnalysisOptions, *, engine_version: str = "0.1.2"):
+    if engine_version not in {"0.1.0", "0.1.1", "0.1.2"}:
         raise ValueError("Unsupported evidence engine version")
     graph = walk_roots(bundle.index.roots, bundle.load)
     scope = bundle.inventory.scope
@@ -76,6 +76,8 @@ def analyze(bundle, options: AnalysisOptions, *, engine_version: str = "0.1.1"):
     observed = sum(v.bytes for versions in inventory.values() for v in versions)
     mix["other"] += observed - sum(mix.values())
     issues = list(graph.errors)
+    if engine_version == "0.1.2" and options.lifecycle_pending:
+        issues.append("Lifecycle processing is pending")
     if not bundle.index.ownership_complete:
         issues.append("Catalog ownership is incomplete for this prefix")
     if not bundle.index.observations_stable:

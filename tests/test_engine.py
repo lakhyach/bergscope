@@ -59,9 +59,13 @@ def test_pending_lifecycle_excludes_recovery_and_preserves_legacy_replay():
     options = AnalysisOptions(lifecycle_pending=True)
     current = analyze(bundle, options)
     assert current["summary"]["wastedBytes"] == 0
+    assert "Lifecycle processing is pending" in current["coverageIssues"]
     assert current["findings"][0]["eligibleEstimate"] is False
     legacy = analyze(bundle, options, engine_version="0.1.0")
     assert legacy["summary"]["wastedBytes"] == 64_000_000_000
+    previous = analyze(bundle, options, engine_version="0.1.1")
+    assert previous["summary"]["wastedBytes"] == 0
+    assert "Lifecycle processing is pending" not in previous["coverageIssues"]
 
 
 def test_partition_selection_replays_baseline():
