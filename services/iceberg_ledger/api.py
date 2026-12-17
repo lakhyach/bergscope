@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import hashlib
 import ipaddress
 import json
 import logging
@@ -771,9 +772,32 @@ def preflight(workspace: UUID, config: CaptureConfig, request: Request):
     return connection_preflight(workspace, config)
 
 
-def enqueue(workspace, kind, raw, config, scope):
+def scan_request_key(request):
+    value = request.headers.get("idempotency-key")
+    if value is None:
+        return None
+    try:
+        return UUID(value)
+    except ValueError:
+        raise HTTPException(400, "Idempotency-Key must be a UUID") from None
+
+
+def enqueue(workspace, kind, raw, config, scope, request_key=None):
     identity = uuid4()
+    request_hash = hashlib.sha256(
+        kind.encode() + b"\0" + (raw or b"") + b"\0" + json.dumps(config, sort_keys=True).encode()
+    ).hexdigest()
     with transaction(workspace) as tx:
+        if request_key:
+            tx.execute("SELECT id FROM workspaces WHERE id=%s FOR UPDATE", (workspace,))
+            previous = tx.execute(
+                "SELECT request_hash,run_id FROM scan_requests WHERE workspace_id=%s AND request_key=%s",
+                (workspace, request_key),
+            ).fetchone()
+            if previous:
+                if previous["request_hash"] != request_hash:
+                    raise HTTPException(409, "This request key was already used for different scan inputs")
+                return {"id": previous["run_id"], "status": "accepted"}
         if not charge_run(tx, workspace):
             raise HTTPException(402, "Monthly scan allowance reached. Review billing.")
         try:
@@ -782,6 +806,9 @@ def enqueue(workspace, kind, raw, config, scope):
             raise HTTPException(402, str(error)) from None
         tx.execute("""INSERT INTO runs(workspace_id,id,kind,status,bundle,config)
                       VALUES (%s,%s,%s,'queued',%s,%s)""", (workspace, identity, kind, raw, Jsonb(config)))
+        if request_key:
+            tx.execute("""INSERT INTO scan_requests(workspace_id,request_key,request_hash,run_id)
+                          VALUES (%s,%s,%s,%s)""", (workspace, request_key, request_hash, identity))
     try:
         run_scan.apply_async(args=[str(workspace), str(identity)], retry=False)
     except (BrokerError, redis.RedisError, OSError):
@@ -807,7 +834,7 @@ async def upload(workspace: UUID, request: Request):
         check_table_limit(bundle, table_limit)
     except ValueError:
         raise HTTPException(402, f"This plan supports up to {table_limit} Iceberg tables per capture") from None
-    return await asyncio.to_thread(enqueue, workspace, "offline", raw, {}, bundle.inventory.scope)
+    return await asyncio.to_thread(enqueue, workspace, "offline", raw, {}, bundle.inventory.scope, scan_request_key(request))
 
 
 def check_live_config(workspace, config):
@@ -848,7 +875,7 @@ def live_scan(workspace: UUID, config: CaptureConfig, request: Request):
     check_live_config(workspace, config)
     rate("runs:" + str(workspace), 20)
     require_live_connection(workspace, config)
-    return enqueue(workspace, "live", None, config.model_dump(mode="json"), config.scope)
+    return enqueue(workspace, "live", None, config.model_dump(mode="json"), config.scope, scan_request_key(request))
 
 
 def get_run(workspace, identity, column="status"):
@@ -961,12 +988,12 @@ def retry_scan(workspace: UUID, identity: UUID, request: Request):
             raise HTTPException(409, "The original bundle is unavailable. Upload it again.")
         raw = bytes(row["bundle"])
         scope = read_bundle(raw).inventory.scope
-        return enqueue(workspace, "offline", raw, row["config"] or {}, scope)
+        return enqueue(workspace, "offline", raw, row["config"] or {}, scope, scan_request_key(request))
     config = CaptureConfig.model_validate(row["config"])
     check_live_config(workspace, config)
     require_live_connection(workspace, config)
     # A manual retry is a new run, including when the source was a scheduled monitor.
-    return enqueue(workspace, "live", None, config.model_dump(mode="json"), config.scope)
+    return enqueue(workspace, "live", None, config.model_dump(mode="json"), config.scope, scan_request_key(request))
 
 
 @api.get("/workspaces/{workspace}/compare")

@@ -28,7 +28,7 @@ def test_failed_offline_retry_preserves_input_and_creates_new_run(monkeypatch):
         assert scope == workspace
         yield Transaction()
 
-    def enqueue(scope, kind, data, config, bucket_scope):
+    def enqueue(scope, kind, data, config, bucket_scope, request_key=None):
         calls.append((scope, kind, data, config, bucket_scope))
         return {"id": str(uuid4()), "status": "queued"}
 

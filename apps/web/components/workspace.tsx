@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Dashboard, type DashboardRun, type DashboardSummary, type PageId } from "./dashboard";
 import Link from "next/link";
@@ -347,6 +347,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const [runActivity, setRunActivity] = useState<RunActivity[]>([]);
   const [dashboardSummary, setDashboardSummary] = useState<DashboardSummary>();
   const [monitors, setMonitors] = useState<Monitor[]>([]);
+  const submissionKeys = useRef(new Map<string, string>());
   const [historySearch, setHistorySearch] = useState("");
   const [historyStatus, setHistoryStatus] = useState("all");
   const [historyOffset, setHistoryOffset] = useState(0);
@@ -476,10 +477,20 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
 
   function selectRun(id: string) { setResult(undefined); setStatus("loading"); setSelected(id); }
 
+  function submissionKey(input: string) {
+    let key = submissionKeys.current.get(input);
+    if (!key) { key = crypto.randomUUID(); submissionKeys.current.set(input, key); }
+    return key;
+  }
+
   function retryRun(run: Run) {
     if (!window.confirm("Queue a new run using the retained inputs? An accepted retry uses one monthly run and preserves the original failure.")) return;
     void perform(async () => {
-      const next = await api<{ id: string }>(root + "scans/" + run.id + "/retry", jsonPost({}));
+      const input = "retry:" + run.id;
+      const next = await api<{ id: string }>(root + "scans/" + run.id + "/retry", {
+        ...jsonPost({}), headers: { "content-type": "application/json", "idempotency-key": submissionKey(input) },
+      });
+      submissionKeys.current.delete(input);
       selectRun(next.id);
       setTab("runs");
       await refresh();
@@ -514,9 +525,11 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
     if (!(file instanceof File) || !file.size) return;
     void perform(async () => {
       setStatus("uploading");
+      const input = "file:" + JSON.stringify([file.name, file.size, file.lastModified]);
       const data = await api<{ id: string }>(root + "scans/bundle", {
-        method: "POST", headers: { "content-type": "application/zip" }, body: file,
+        method: "POST", headers: { "content-type": "application/zip", "idempotency-key": submissionKey(input) }, body: file,
       });
+      submissionKeys.current.delete(input);
       selectRun(data.id); await refresh();
     });
   }
@@ -566,7 +579,11 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
           schedule_hours: Number(value(input, "hours")), config }));
         setMessage("Monitor scheduled."); await refresh(); return;
       }
-      const data = await api<{ id: string }>(root + "scans/live", jsonPost(config));
+      const inputKey = "live:" + JSON.stringify(config);
+      const data = await api<{ id: string }>(root + "scans/live", {
+        ...jsonPost(config), headers: { "content-type": "application/json", "idempotency-key": submissionKey(inputKey) },
+      });
+      submissionKeys.current.delete(inputKey);
       setTab("runs"); selectRun(data.id); await refresh();
     });
   }
