@@ -872,6 +872,14 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
               </details>}
               {incident.kind === "deletion_retained" && typeof incident.detail?.targets === "number" &&
                 <small>{incident.detail.targets} requested targets in the source run. Review each verdict before taking action.</small>}
+              {incident.kind === "storage_leak" && incident.detail && <details>
+                <summary>Review storage estimate</summary>
+                {typeof incident.detail.wastedBytes === "number" &&
+                  <small>{incident.detail.wastedBytes.toLocaleString()} candidate bytes observed</small>}
+                {typeof incident.detail.unpricedBytes === "number" && incident.detail.unpricedBytes > 0 &&
+                  <small>{incident.detail.unpricedBytes.toLocaleString()} candidate bytes have no configured rate.</small>}
+                <small>Open the source run to inspect object versions and estimate assumptions before considering cleanup.</small>
+              </details>}
               {incident.kind === "policy_drift" && incident.detail && <details>
                 <summary>Review observed policy changes</summary>
                 {policyChangeDetails(incident.detail).map((change, index) => <small key={index}>
