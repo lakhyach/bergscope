@@ -1,0 +1,50 @@
+from contextlib import contextmanager
+from uuid import uuid4
+
+import pytest
+from fastapi import HTTPException
+from iceberg_ledger import api
+
+
+def test_resume_rechecks_limit_and_schedules_without_charging(monkeypatch):
+    workspace, identity = uuid4(), uuid4()
+    statements = []
+    config = {"scope": {"bucket": "customer-lake", "prefix": "warehouse"},
+              "role_arn": "arn:aws:iam::123456789012:role/ReadOnly"}
+
+    class Result:
+        def __init__(self, row):
+            self.row = row
+
+        def fetchone(self):
+            return self.row
+
+    class Transaction:
+        def execute(self, query, params=()):
+            statements.append(query)
+            if "SELECT config,enabled" in query:
+                return Result({"config": config, "enabled": False})
+            if "SELECT enabled" in query:
+                return Result({"enabled": False})
+            if "count(*)" in query:
+                return Result({"n": 1})
+            return Result(None)
+
+    @contextmanager
+    def transaction(_workspace):
+        yield Transaction()
+
+    monkeypatch.setattr(api, "transaction", transaction)
+    monkeypatch.setattr(api, "check_origin", lambda _: None)
+    monkeypatch.setattr(api, "workspace_access", lambda *args, **kwargs: "admin")
+    monkeypatch.setattr(api, "require_live_connection", lambda *_: None)
+    monkeypatch.setattr(api, "enforce_design_partner_scope", lambda *args, **kwargs: None)
+    monkeypatch.setattr(api, "monitor_limit", lambda *_: 2)
+    assert api.resume_monitor(workspace, identity, None) == {"enabled": True}
+    assert any("UPDATE monitors SET enabled=true" in query for query in statements)
+    statements.clear()
+    monkeypatch.setattr(api, "monitor_limit", lambda *_: 1)
+    with pytest.raises(HTTPException) as error:
+        api.resume_monitor(workspace, identity, None)
+    assert error.value.status_code == 402
+    assert not any("UPDATE monitors" in query for query in statements)

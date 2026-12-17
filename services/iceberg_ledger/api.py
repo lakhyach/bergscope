@@ -1046,6 +1046,41 @@ def disable_monitor(workspace: UUID, identity: UUID, request: Request):
     return {"disabled": True}
 
 
+@api.post("/workspaces/{workspace}/monitors/{identity}/resume")
+def resume_monitor(workspace: UUID, identity: UUID, request: Request):
+    check_origin(request)
+    workspace_access(request, workspace, "admin", allow_key=False)
+    with transaction(workspace) as tx:
+        row = tx.execute("SELECT config,enabled FROM monitors WHERE workspace_id=%s AND id=%s",
+                         (workspace, identity)).fetchone()
+    if not row:
+        raise HTTPException(404, "Monitor not found")
+    if row["enabled"]:
+        return {"enabled": True}
+    config = CaptureConfig.model_validate(row["config"])
+    check_live_config(workspace, config)
+    require_live_connection(workspace, config)
+    with transaction(workspace) as tx:
+        tx.execute("SELECT id FROM workspaces WHERE id=%s FOR UPDATE", (workspace,))
+        current = tx.execute("SELECT enabled FROM monitors WHERE workspace_id=%s AND id=%s FOR UPDATE",
+                             (workspace, identity)).fetchone()
+        if not current:
+            raise HTTPException(404, "Monitor not found")
+        if current["enabled"]:
+            return {"enabled": True}
+        try:
+            enforce_design_partner_scope(tx, workspace, config.scope, bind_if_unset=False)
+        except PlanScopeExceeded as error:
+            raise HTTPException(402, str(error)) from None
+        count = tx.execute("SELECT count(*) AS n FROM monitors WHERE workspace_id=%s AND enabled",
+                           (workspace,)).fetchone()["n"]
+        if count >= monitor_limit(tx, workspace):
+            raise HTTPException(402, "Monitor limit reached")
+        tx.execute("UPDATE monitors SET enabled=true,next_run=now() WHERE workspace_id=%s AND id=%s",
+                   (workspace, identity))
+    return {"enabled": True}
+
+
 @api.get("/workspaces/{workspace}/monitors/{identity}/history")
 def monitor_history(workspace: UUID, identity: UUID, request: Request):
     """Return bounded, tenant-scoped snapshots for a scheduled monitor."""

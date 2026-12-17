@@ -477,6 +477,10 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             })}>History</button>
             {monitor.enabled && admin && <button className="button outline-button compact" onClick={() => void perform(async () => {
               await api(root + "monitors/" + monitor.id, { method: "DELETE" }); await refresh(); })}>Disable</button>}
+            {!monitor.enabled && admin && <button className="button outline-button compact" onClick={() => void perform(async () => {
+              await api(root + "monitors/" + monitor.id + "/resume", jsonPost({}));
+              setMessage("Monitor resumed. Its next attempt is scheduled immediately."); await refresh();
+            })}>Resume</button>}
           </div>) : <p>No monitors scheduled.</p>}
           {monitorHistory && <section className="monitor-history" aria-live="polite">
             <div className="report-header"><h3>Recent evidence snapshots</h3>
