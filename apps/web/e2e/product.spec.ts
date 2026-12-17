@@ -7,6 +7,11 @@ test("sandbox findings, lineage, export and signature verify", async ({ page }) 
   await page.locator(".closing-cta").getByRole("link", { name: "Run the sandbox" }).click();
   await expect(page.getByText("Retained / Leaked", { exact: true })).toBeVisible();
   await expect(page.getByText("96 GB", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /\.parquet/ }).first().click();
+  await expect(page.getByLabel("Finding details")).toContainText("Version ID");
+  await expect(page.getByLabel("Finding details")).toContainText("Recovery estimate");
+  await page.getByRole("button", { name: "Close details" }).click();
+  await expect(page.getByLabel("Finding details")).toHaveCount(0);
   await page.getByRole("button", { name: "Lineage", exact: true }).click();
   await expect(page.getByText("demo.warehouse.events / 2").first()).toBeVisible();
   await page.getByRole("button", { name: /part-00000.parquet/ }).click();

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Box, ChevronDown, Download, FileCode2, GitBranch, Play, ShieldCheck } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { api, Edge, leaf, number, Report, Scenario, scenarios, usd } from "@/lib/report";
+import { api, Edge, Finding, leaf, number, Report, Scenario, scenarios, usd } from "@/lib/report";
 import { trackAnalyticsEvent } from "@/lib/analytics";
 
 function Metric({ label, value, note }: { label: string; value: string; note: string }) {
@@ -21,6 +21,8 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
   const [visible, setVisible] = useState(20);
   const [filter, setFilter] = useState("");
   const [selectedEdge, selectEdge] = useState<Edge>();
+  const [finding, selectFinding] = useState<Finding>();
+  const findingEdges = finding ? payload.lineage.filter(edge => edge.path === finding.path) : [];
   const rows = payload[tab].filter((row) => row.path.toLowerCase().includes(filter.toLowerCase()));
   const chain: Edge[] = [];
   if (selectedEdge) {
@@ -58,7 +60,7 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
     <div className="table-head">
       <div className="segmented" aria-label="Report view">
         {([["findings", "Findings"], ["lineage", "Lineage"], ["proof", "Deletion proof"]] as const).map(([key, label]) =>
-          <button type="button" key={key} aria-pressed={tab === key} onClick={() => { setTab(key); setVisible(20); }}>
+          <button type="button" key={key} aria-pressed={tab === key} onClick={() => { setTab(key); setVisible(20); selectFinding(undefined); selectEdge(undefined); }}>
             {tab === key && <motion.span className="segment-indicator" layoutId="report-tab-indicator" transition={{ duration: reduceMotion ? 0 : .2, ease: [.2, .75, .25, 1] }} aria-hidden="true"/>}
             <span>{label}</span>
           </button>)}
@@ -66,6 +68,20 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
       <input type="search" aria-label="Filter by object path" placeholder="Filter by object path" value={filter} onChange={(event) => { setFilter(event.target.value); setVisible(20); }}/>
     </div>
     <motion.div key={tab} className="report-content" initial={{ opacity: 0, y: reduceMotion ? 0 : 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? .06 : .16, ease: "easeOut" }}>
+    {tab === "findings" && finding && <section className="finding-detail" aria-label="Finding details">
+      <div className="table-head"><strong>Object finding</strong><button type="button" className="button plain compact" onClick={() => selectFinding(undefined)}>Close details</button></div>
+      <p className="wrap"><code>{finding.path}</code></p>
+      <dl>
+        <div><dt>Version ID</dt><dd className="wrap">{finding.version}</dd></div>
+        <div><dt>Storage class</dt><dd>{finding.storageClass ?? "Not recorded"}</dd></div>
+        <div><dt>Observed size</dt><dd>{number.format(finding.bytes)} bytes</dd></div>
+        <div><dt>Billable size</dt><dd>{finding.billableBytes === undefined ? "Not recorded" : number.format(finding.billableBytes) + " bytes"}</dd></div>
+        <div><dt>Recovery estimate</dt><dd>{finding.eligibleEstimate ? "Eligible within captured scope" : "Excluded"}</dd></div>
+        <div><dt>Monthly estimate</dt><dd>{!finding.eligibleEstimate ? "Excluded" : finding.monthlyUsd === null ? "Rate unavailable" : usd.format(Number(finding.monthlyUsd))}</dd></div>
+      </dl>
+      <p>{findingEdges.length ? "This path has references in the captured metadata. Retained versions may be needed for recovery." : "No references to this path were found in the captured metadata. Eligibility depends on coverage and age requirements."} Estimates do not authorize deletion.</p>
+      {!!findingEdges.length && <button type="button" className="button plain compact" onClick={() => { selectEdge(findingEdges[0]); setFilter(finding.path); setTab("lineage"); setVisible(20); }}>Inspect linked lineage <ArrowRight size={14}/></button>}
+    </section>}
     {tab === "lineage" && !!chain.length && <div className="lineage-chain" aria-label="Selected object lineage">
       {chain.map((node, index) => <div key={node.path + index}>
         {index > 0 && <ArrowRight size={14} aria-hidden="true"/>}
@@ -79,7 +95,7 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
         </button>)}</div> : <table>
         <thead>{tab === "findings" ? <tr><th>Object</th><th>Version</th><th>Finding</th><th>Storage</th></tr> : <tr><th>Target</th><th>Status</th><th>Observation</th></tr>}</thead>
         <tbody>{tab === "findings" ? payload.findings.filter((item) => item.path.toLowerCase().includes(filter.toLowerCase())).slice(0, visible).map((item) =>
-          <tr key={item.path + item.version}><td title={item.path}>{leaf(item.path)}</td><td title={item.version}>{item.latest ? "Current" : "Noncurrent"}</td>
+          <tr key={item.path + item.version}><td title={item.path}><button type="button" className="finding-link" aria-pressed={finding === item} onClick={() => selectFinding(item)}>{leaf(item.path)}</button></td><td title={item.version}>{item.latest ? "Current" : "Noncurrent"}</td>
             <td>{item.category.replaceAll("-", " ")}</td><td>{item.bytes < 1e6 ? number.format(item.bytes) + " B" : number.format(item.bytes / 1e9) + " GB"}</td></tr>) :
           payload.proof.filter((item) => item.path.toLowerCase().includes(filter.toLowerCase())).slice(0, visible).map((item) =>
             <tr key={item.path}><td title={item.path}>{leaf(item.path)}</td><td>{item.status}</td><td>{item.reason}</td></tr>)}</tbody>
