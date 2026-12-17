@@ -36,7 +36,17 @@ def estimate_notes(payload):
         notes.append("Lifecycle processing was marked pending at capture. Review the engine version before using estimates.")
     if summary.get("unpricedBytes", 0):
         notes.append(f"{summary['unpricedBytes']:,} candidate bytes have no configured storage rate and are excluded from cost.")
+        if summary["unpricedBytes"] >= summary.get("wastedBytes", 0):
+            notes.append("No candidate storage classes have a configured rate. The displayed USD total is unavailable as a savings estimate.")
+        else:
+            notes.append("The displayed USD total is a partial estimate covering priced candidates only.")
     return notes
+
+
+def estimate_display(summary):
+    if summary.get("unpricedBytes", 0) and summary["unpricedBytes"] >= summary.get("wastedBytes", 0):
+        return "Unavailable (candidate storage rates missing)"
+    return f"USD {summary['monthlyUsd']}" + (" (partial)" if summary.get("unpricedBytes") else "")
 
 
 def html_workpaper(report):
@@ -62,7 +72,7 @@ code{{overflow-wrap:anywhere}}h1{{font-size:2.6rem}}</style>
 <p>Selector: {escape(payload["selector"])} · Provenance: {escape(payload["source"])}</p>
 <p>Captured: {escape(payload["capturedAt"])} · Signed: {escape(report["issuedAt"])}</p>
 <p>Estimated recoverable storage: {summary["wastedBytes"]:,} bytes.
-Estimated monthly storage charge: USD {escape(summary["monthlyUsd"])}.</p>
+Estimated monthly storage charge: {escape(estimate_display(summary))}.</p>
 <p>Fingerprint: <code>{escape(report["fingerprint"])}</code></p>
 <p>Evidence is bounded by the supplied baseline, declared ownership, and observed object versions.
 Use the JSON envelope to verify the signature or replay the bundle.</p>
@@ -92,7 +102,7 @@ def pdf_workpaper(report):
         payload["verdict"], f"Scope: {scope['bucket']}/{scope['prefix']}", f"Selector: {payload['selector']}",
         f"Provenance: {payload['source']}", f"Captured: {payload['capturedAt']}", f"Signed: {report['issuedAt']}",
         f"Estimated recoverable bytes: {summary['wastedBytes']:,}",
-        f"Estimated monthly storage charge: USD {summary['monthlyUsd']}",
+        f"Estimated monthly storage charge: {estimate_display(summary)}",
         f"Storage findings: {summary['findings']:,} | Deletion targets: {summary['proofTargets']:,}",
         f"SHA-256: {report['fingerprint']}",
         "Coverage: " + ("; ".join(payload["coverageIssues"]) or "Declared scope observed"),

@@ -39,7 +39,7 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
   return <div className="report-view">
     <div className="metric-row">
       <Metric label="Recoverable storage" value={number.format(Number(payload.summary.wastedGb)) + " GB"} note={number.format(payload.summary.wastedBytes) + " eligible bytes"}/>
-      <Metric label="Monthly storage cost" value={usd.format(Number(payload.summary.monthlyUsd))} note={payload.summary.unpricedBytes ? "Partial estimate · some rates missing" : "Based on configured storage rates"}/>
+      <Metric label="Monthly storage cost" value={payload.summary.unpricedBytes > 0 && payload.summary.unpricedBytes >= payload.summary.wastedBytes ? "Unavailable" : usd.format(Number(payload.summary.monthlyUsd))} note={payload.summary.unpricedBytes ? "Candidate storage rates missing" : "Based on configured storage rates"}/>
       <Metric label="Evidence coverage" value={payload.coverageIssues.length ? "Partial" : "Observed"} note={number.format(payload.summary.versions) + " object versions inspected"}/>
     </div>
     <div className="report-header">

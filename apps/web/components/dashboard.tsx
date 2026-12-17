@@ -30,6 +30,7 @@ type Props = {
   refreshing:boolean; refresh:()=>void; go:(page:PageId)=>void; view:(id:string)=>void; children:ReactNode;
 };
 const colors = ["#a252ff","#bf94ff","#538eff","#43cfc6","#879be9"];
+const priceAvailable = (s?: Summary | null) => !!s && !(s.unpricedBytes > 0 && s.unpricedBytes >= s.wastedBytes);
 const fmt = (n?:number) => n?.toLocaleString("en-US") ?? "—";
 function bytes(n?:number) {
   if(n == null) return "—";
@@ -193,7 +194,7 @@ export function Dashboard(p:Props) {
           <Spark values={history.flatMap(h=>h.versions??[])} label="Object versions by completed run"/>
           <div className="ice-tabs">{["Overview","Scope","Findings","Exports"].map(t=><button key={t} aria-pressed={panel===t} onClick={()=>setPanel(t)}>{t}</button>)}</div>
           {panel==="Overview"?<>
-            <div className="pane">Storage estimate<strong>{s?"$"+Number(s.monthlyUsd).toFixed(2):"—"} / month</strong><small>Estimated recoverable cost{s?.unpricedBytes?" · partial":""}</small><Spark label="Monthly estimate by run" values={history.flatMap(h=>h.monthlyUsd!=null?[Number(h.monthlyUsd)]:[])}/></div>
+            <div className="pane">Storage estimate<strong>{priceAvailable(s)?"$"+Number(s?.monthlyUsd).toFixed(2):"—"} / month</strong><small>{s && !priceAvailable(s) ? "Candidate storage rates missing" : "Estimated recoverable cost"}{priceAvailable(s) && s?.unpricedBytes?" · partial":""}</small><Spark label="Monthly estimate by run" values={history.flatMap(h=>priceAvailable(h) && h.monthlyUsd!=null?[Number(h.monthlyUsd)]:[])}/></div>
             <div className="pane">Run status<strong className={latest?.status==="completed"?"good":""}>{latest?.status==="completed" && <CheckCircle size={16}/>} {latest?.status??"—"}</strong><small>{latest?new Date(latest.created_at).toLocaleString():"No runs yet"}</small></div>
             {billing && <div className="pane">Monthly runs<strong>{billing.usedRuns} / {billing.runLimit}</strong><progress value={billing.usedRuns} max={billing.runLimit||1}/></div>}
             <div className="pane">Signed report<small>SHA-256</small>{report?.fingerprint?<button title={report.fingerprint} onClick={async()=>{

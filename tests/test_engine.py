@@ -30,6 +30,15 @@ def test_versioning_storage_cost_is_exact():
     assert report["findings"][0]["latest"] is False
 
 
+def test_unpriced_candidates_are_excluded_from_estimated_cost():
+    from iceberg_ledger.exports import estimate_notes
+
+    report = analyze(read_bundle(demo_bundle("versioning")), AnalysisOptions(rates={}))
+    assert report["summary"]["unpricedBytes"] == report["summary"]["wastedBytes"] == 64_000_000_000
+    assert report["findings"][0]["monthlyUsd"] is None
+    assert any("unavailable as a savings estimate" in note for note in estimate_notes(report))
+
+
 def test_missing_manifest_blocks_verified_and_recovery():
     index, inventory, resources = fixture()
     resources.pop(next(uri for uri in resources if uri.endswith("snap-2-data.avro")))
