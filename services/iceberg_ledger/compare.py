@@ -26,6 +26,7 @@ def finding_changes(left, right, limit=100):
 
     before, after = index(left), index(right)
     changes = []
+    counts = {"new finding": 0, "no longer reported": 0, "changed finding": 0}
     fields = ("category", "eligibleEstimate", "bytes", "storageClass", "monthlyUsd")
     for identity in sorted(before.keys() | after.keys()):
         old, new = before.get(identity), after.get(identity)
@@ -37,10 +38,20 @@ def finding_changes(left, right, limit=100):
             kind = "changed finding"
         else:
             continue
+        counts[kind] += 1
         changes.append({"path": identity[0], "version": identity[1], "change": kind,
                         "before": {field: old.get(field) for field in fields} if old else None,
                         "after": {field: new.get(field) for field in fields} if new else None})
-    return {"total": len(changes), "rows": changes[:limit]}
+    def impact(change):
+        # Prioritize changes in candidate bytes for review, with deterministic ties.
+        def candidate(state):
+            size = state.get("bytes") if state else None
+            return size if state and state.get("eligibleEstimate") is True and type(size) is int else 0
+        return (-abs(candidate(change["after"]) - candidate(change["before"])), change["path"], change["version"])
+
+    changes.sort(key=impact)
+    return {"total": len(changes), "counts": counts, "rows": changes[:max(0, limit)],
+            "ordering": "largest absolute change in candidate bytes first"}
 
 
 def compare_reports(before, after, trusted_keys=()):

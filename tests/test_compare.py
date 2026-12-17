@@ -41,6 +41,18 @@ def test_finding_changes_preserve_versions_and_do_not_claim_deletion():
     assert changed["rows"][0]["change"] == "changed finding"
 
 
+def test_finding_changes_prioritizes_candidate_byte_impact_and_counts_all():
+    before = [{"path": "s3://lake/a", "version": "1", "bytes": 2, "eligibleEstimate": True}]
+    after = [
+        {"path": "s3://lake/b", "version": "1", "bytes": 100, "eligibleEstimate": True},
+        {"path": "s3://lake/c", "version": "1", "bytes": 500, "eligibleEstimate": False},
+    ]
+    result = finding_changes({"findings": before}, {"findings": after}, limit=1)
+    assert result["rows"][0]["path"] == "s3://lake/b"
+    assert result["counts"] == {"new finding": 2, "no longer reported": 1, "changed finding": 0}
+    assert result["total"] == 3
+
+
 def test_comparison_requires_newer_capture_when_timestamps_available():
     key = key_from_env()
     payload = {"engine": "0.1.3", "capturedAt": "2026-12-17T10:00:00+00:00", "coverageIssues": [],

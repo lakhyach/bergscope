@@ -16,7 +16,8 @@ type RunResult = { status: string; report: Report | null; error?: string };
 
 type FindingState = { category?: string; eligibleEstimate?: boolean; bytes?: number; storageClass?: string; monthlyUsd?: string | null };
 type Comparison = { before: string; after: string; delta: Record<string, number | string>; note: string;
-  findingChanges?: { total: number; rows: { path: string; version: string; change: string; before: FindingState | null; after: FindingState | null }[] } };
+  findingChanges?: { total: number; counts?: Record<string, number>; ordering?: string;
+    rows: { path: string; version: string; change: string; before: FindingState | null; after: FindingState | null }[] } };
 
 function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
   const completed = runs.filter(run => run.status === "completed");
@@ -67,6 +68,9 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
       <p>{result.note}</p>
       {result.findingChanges && <details>
         <summary>Object-level changes ({result.findingChanges.total.toLocaleString()})</summary>
+        {result.findingChanges.counts && <p>{Object.entries(result.findingChanges.counts)
+          .map(([label, count]) => `${label}: ${count.toLocaleString()}`).join(" · ")}</p>}
+        {result.findingChanges.ordering && <small>{result.findingChanges.ordering}. No longer reported does not establish deletion.</small>}
         <p>Changes reflect finding membership and attributes. A finding no longer reported does not establish deletion.</p>
         {result.findingChanges.rows.map(row => <article className="run-row" key={row.path + row.version}>
           <span className="wrap"><strong>{row.change}</strong><small>{row.path} · {row.version}</small>
