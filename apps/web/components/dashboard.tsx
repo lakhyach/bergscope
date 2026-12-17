@@ -17,6 +17,7 @@ type Summary = {
 };
 export type DashboardRun = {
   id:string; created_at:string; changed_at?:string; status:string; summary?:Summary|null;
+  source?:string|null; captured_at?:string|null; kind?:string;
   scope?:{bucket:string;prefix:string}; fingerprint?:string;
 };
 export type DashboardSummary = {
@@ -48,7 +49,7 @@ function Spark({values:rawValues,label}:{values:number[];label:string}) {
     const [px,py]=points[i-1], dx=(x-px)*.38;
     return "C"+[px+dx,py,x-dx,y,x,y].join(" ");
   }).join(" ");
-  const title=label+" · "+(values.length?values.join(", "):"No measurements");
+  const title=label+" · "+(values.length===1?"One measurement: "+values[0]:values.join(", "));
   return <svg className="spark" role="img" aria-label={title} viewBox="0 0 120 24" preserveAspectRatio="none">
     <title>{title}</title>
     <path d={path} fill="none" stroke="currentColor" strokeWidth="1.05" vectorEffect="non-scaling-stroke"/>
@@ -134,6 +135,7 @@ export function Dashboard(p:Props) {
   const latest=runs[0];
   const completed=runs.filter(r=>r.status==="completed");
   const report=completed[0], s=report?.summary;
+  const synthetic=report?.source === "Synthetic sandbox";
   const scansUnavailable=p.unavailable.includes("scans");
   const summaryUnavailable=p.unavailable.includes("dashboard/summary");
   const activityUnavailable=p.unavailable.includes("scans/activity");
@@ -173,12 +175,12 @@ export function Dashboard(p:Props) {
       {tab==="overview" && <div className="ice-layout">
         <section className="ice-center">
           <div className="ice-totals">
-            <div>Observed storage<strong>{bytes(s?.observedBytes)}</strong><small>{scansUnavailable?"Last available data":report?"Latest completed scan":"No completed scans"}</small></div>
+            <div>Observed storage<strong>{bytes(s?.observedBytes)}</strong><small>{scansUnavailable?"Last available data":synthetic?"Synthetic sample":report?"Latest completed scan":"No completed scans"}</small></div>
             <div className="halo"><BergscopeMark/></div>
             <div>Recoverable<strong>{bytes(s?.wastedBytes)}</strong><small>{s?.coverageIssues?"Check coverage":"Estimated candidates"}</small></div>
           </div>
           <section className="ice-map pane">
-            <div><h2>Storage map (Apache Iceberg)</h2><small>{report?"Reference schematic · select a category for its observed count":"Upload a bundle to see storage counts"}</small></div>
+            <div><h2>Storage map (Apache Iceberg)</h2><small>{synthetic?"Synthetic sample · reference schematic":report?"Reference schematic · select a category for its observed count":"Upload a bundle to see storage counts"}</small></div>
             {report && <button onClick={()=>dialog.current?.showModal()}>Expand view <Maximize size={14}/></button>}
             {report ? <MapArt {...{items,focus,setFocus}}/> : <div className="map-empty" role="status">
               {scansUnavailable ? "Scan data unavailable. Refresh to try again." : p.dataReady ? "Complete an evidence run to populate the storage map." : "Loading evidence runs…"}
@@ -186,7 +188,7 @@ export function Dashboard(p:Props) {
           </section>
           <dialog ref={dialog} aria-label="Storage map"><button onClick={()=>dialog.current?.close()} aria-label="Close map"><X/></button><MapArt {...{items,focus,setFocus}} ink="expandedInk"/></dialog>
           <div className="ice-cards">
-            <section className="pane"><h2>Monitor overview</h2>
+            <section className="pane"><h2>Evidence overview</h2>
               {["Storage","Snapshots","Manifests","Data files"].map((label,i)=><div key={label} className="ice-row">{[Database,Layers,Sheet,File].map((Icon,j)=>i===j?<Icon key={j} size={14}/>:null)}{label}<Spark label={label+" by run"} values={history.flatMap(h=>[h.observedBytes,h.snapshots,h.referenceCounts?.manifests,h.referenceCounts?.data][i]??[])}/><b>{i?fmt(items[i][1]):bytes(s?.observedBytes)}</b></div>)}
             </section>
             <section className="pane"><h2>Storage mix</h2><Waves mix={s?.storageMix}/><div className="ice-mix">
@@ -200,10 +202,11 @@ export function Dashboard(p:Props) {
         <aside className="ice-summary pane">
           <h2>Evidence summary</h2><div className="halo"><BergscopeMark/></div>
           <Spark values={history.flatMap(h=>h.versions??[])} label="Object versions by completed run"/>
+          {synthetic && <small className="sample-notice">Synthetic sample evidence. Connect a read-only scope for customer data.</small>}
           <div className="ice-tabs">{["Overview","Scope","Findings","Exports"].map(t=><button key={t} aria-pressed={panel===t} onClick={()=>setPanel(t)}>{t}</button>)}</div>
           {panel==="Overview"?<>
             <div className="pane">Storage estimate<strong>{priceAvailable(s)?"$"+Number(s?.monthlyUsd).toFixed(2):"—"} / month</strong><small>{s && !priceAvailable(s) ? "Candidate storage rates missing" : "Estimated recoverable cost"}{priceAvailable(s) && s?.unpricedBytes?" · partial":""}</small><Spark label="Monthly estimate by run" values={history.flatMap(h=>priceAvailable(h) && h.monthlyUsd!=null?[Number(h.monthlyUsd)]:[])}/></div>
-            <div className="pane">Run status<strong className={latest?.status==="completed"?"good":""}>{latest?.status==="completed" && <CheckCircle size={16}/>} {latest?.status??"—"}</strong><small>{latest?new Date(latest.created_at).toLocaleString():"No runs yet"}</small></div>
+            <div className="pane">Run status<strong className={latest?.status==="completed"?"good":""}>{latest?.status==="completed" && <CheckCircle size={16}/>} {latest?.status??"—"}</strong><small>{latest?"Started "+new Date(latest.created_at).toLocaleString():"No runs yet"}</small></div>
             {billing && <div className="pane">Monthly runs<strong>{billing.usedRuns} / {billing.runLimit}</strong><progress value={billing.usedRuns} max={billing.runLimit||1}/></div>}
             <div className="pane">Signed report<small>SHA-256</small>{report?.fingerprint?<button title={report.fingerprint} onClick={async()=>{
               try {await navigator.clipboard.writeText(report.fingerprint!); setCopy(report.fingerprint!);} catch {setCopy("failed");}
@@ -217,7 +220,7 @@ export function Dashboard(p:Props) {
           <div><h2>Quick actions</h2><div>
             <button disabled={p.refreshing} title={p.lastRefreshed?.toLocaleString()} onClick={p.refresh}><RefreshCw/>{p.refreshing?"Updating":"Refresh"}</button>
             <button onClick={()=>go("runs")}><Upload/>Upload bundle</button>
-            <button className="ice-primary" onClick={()=>go(current.role==="member"?"runs":"monitor")}><Play/>New run</button>
+            <button className="ice-primary" onClick={()=>go("runs")}><Play/>New run</button>
           </div></div>
         </section>
       </div>}

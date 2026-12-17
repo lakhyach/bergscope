@@ -868,6 +868,8 @@ def scans(workspace: UUID, request: Request):
     with transaction(workspace) as tx:
         return tx.execute("""SELECT id,kind,status,error,created_at,changed_at,
                                     report->>'fingerprint' AS fingerprint,
+                                    report->'payload'->>'source' AS source,
+                                    report->'payload'->>'capturedAt' AS captured_at,
                                     report->'payload'->'scope' AS scope,
                                     report->'payload'->'summary' AS summary
                              FROM runs WHERE workspace_id=%s ORDER BY created_at DESC LIMIT 100""",
