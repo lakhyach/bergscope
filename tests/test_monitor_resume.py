@@ -78,3 +78,28 @@ def test_schedule_update_is_scoped_and_preserves_history(monkeypatch):
     with pytest.raises(HTTPException) as error:
         api.update_monitor_schedule(workspace, identity, data, None)
     assert error.value.status_code == 404
+
+
+def test_source_update_rejects_scope_change_before_cloud_access(monkeypatch):
+    workspace, identity = uuid4(), uuid4()
+    config = api.CaptureConfig(scope={"bucket": "customer-lake", "prefix": "warehouse"})
+
+    class Result:
+        def fetchone(self):
+            return {"config": {"scope": {"bucket": "customer-lake", "prefix": "other/"}}}
+
+    class Transaction:
+        def execute(self, *_args):
+            return Result()
+
+    @contextmanager
+    def transaction(_scope):
+        yield Transaction()
+
+    monkeypatch.setattr(api, "transaction", transaction)
+    monkeypatch.setattr(api, "check_origin", lambda _: None)
+    monkeypatch.setattr(api, "workspace_access", lambda *args, **kwargs: "admin")
+    monkeypatch.setattr(api, "require_live_connection", lambda *_: pytest.fail("unexpected cloud access"))
+    with pytest.raises(HTTPException) as error:
+        api.update_monitor_config(workspace, identity, config, None)
+    assert error.value.status_code == 409

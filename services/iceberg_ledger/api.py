@@ -908,6 +908,47 @@ class MonitorSchedule(Model):
     schedule_hours: int = Field(ge=1, le=168)
 
 
+@api.get("/workspaces/{workspace}/monitors/{identity}/config")
+def monitor_config(workspace: UUID, identity: UUID, request: Request):
+    workspace_access(request, workspace, "admin", allow_key=False)
+    with transaction(workspace) as tx:
+        row = tx.execute("SELECT config FROM monitors WHERE workspace_id=%s AND id=%s",
+                         (workspace, identity)).fetchone()
+    if not row:
+        raise HTTPException(404, "Monitor not found")
+    return row["config"]
+
+
+@api.put("/workspaces/{workspace}/monitors/{identity}/config")
+def update_monitor_config(workspace: UUID, identity: UUID, data: CaptureConfig, request: Request):
+    check_origin(request)
+    workspace_access(request, workspace, "admin", allow_key=False)
+    with transaction(workspace) as tx:
+        row = tx.execute("SELECT config FROM monitors WHERE workspace_id=%s AND id=%s",
+                         (workspace, identity)).fetchone()
+    if not row:
+        raise HTTPException(404, "Monitor not found")
+    if row["config"]["scope"] != data.scope.model_dump():
+        raise HTTPException(409, "Create a new monitor for a different scope to preserve evidence history")
+    check_live_config(workspace, data)
+    require_live_connection(workspace, data)
+    with transaction(workspace) as tx:
+        locked = tx.execute("SELECT id FROM monitors WHERE workspace_id=%s AND id=%s FOR UPDATE",
+                            (workspace, identity)).fetchone()
+        if not locked:
+            raise HTTPException(404, "Monitor not found")
+        active = tx.execute("""SELECT 1 FROM runs WHERE workspace_id=%s AND monitor_id=%s
+                               AND status IN ('queued','running') LIMIT 1""", (workspace, identity)).fetchone()
+        if active:
+            raise HTTPException(409, "Wait for the active monitor run to finish before changing its configuration")
+        updated = tx.execute("""UPDATE monitors SET config=%s, last_policy=NULL
+                                WHERE workspace_id=%s AND id=%s AND config=%s RETURNING id""",
+                             (Jsonb(data.model_dump(mode="json")), workspace, identity, Jsonb(row["config"]))).fetchone()
+        if not updated:
+            raise HTTPException(409, "Monitor configuration changed. Reload and try again.")
+    return {"updated": True}
+
+
 class AlertNotificationPreference(Model):
     email_alerts: bool
 

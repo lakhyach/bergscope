@@ -467,7 +467,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
           {monitors.length ? monitors.map(monitor => <div className="run-row monitor-record" key={monitor.id}>
              <span>{monitor.name}<small>{monitor.scope_state === "needs_confirmation" ? "Paused · confirm the plan scope first" : monitor.scope_state === "outside_scope" ? "Paused · outside the active plan scope" : monitor.enabled ? "Every " + monitor.schedule_hours + " h" : "Disabled"}</small>
                <small>Next scheduled attempt: {new Date(monitor.next_run).toLocaleString()} · Last attempt: {monitor.last_run_error?.startsWith("Monitor was not run because the monthly scan allowance is exhausted") ? "not run · plan limit" : monitor.last_run_status ?? "none yet"}{monitor.last_run_at ? ` · ${new Date(monitor.last_run_at).toLocaleString()}` : ""}</small>
-               {monitor.last_run_error?.startsWith("Monitor was not run because the monthly scan allowance is exhausted") && <small>{monitor.last_run_error}</small>}
+               {monitor.last_run_error && <small className="history-warning">{monitor.last_run_error}</small>}
                <small>Last successful scan: {monitor.last_success_at ? new Date(monitor.last_success_at).toLocaleString() : "none yet"}{monitor.last_failure_at ? ` · Last failure: ${new Date(monitor.last_failure_at).toLocaleString()}` : ""}</small>
              </span>
             <button className="button outline-button compact" onClick={() => void perform(async () => {
@@ -487,6 +487,29 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             }}><label>Monitor name<input name="name" defaultValue={monitor.name} minLength={2} maxLength={100} required/></label>
               <label>Interval (hours)<input name="hours" type="number" defaultValue={monitor.schedule_hours} min={1} max={168} required/></label>
               <button className="button outline-button compact">Save schedule</button></form></details>}
+            {admin && <details><summary>Edit source configuration</summary><form className="form-stack" onSubmit={event => {
+              event.preventDefault(); const form = new FormData(event.currentTarget);
+              let config: unknown;
+              try { config = JSON.parse(String(form.get("config"))); }
+              catch { setError("Enter valid configuration JSON."); return; }
+              void perform(async () => {
+                await api(root + "monitors/" + monitor.id + "/config", {
+                  method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(config),
+                });
+                setMessage("Source configuration updated. Monitor history is preserved."); await refresh();
+              });
+            }}><p>Keep the existing bucket and prefix. Saving checks read access and resets the policy comparison baseline.</p>
+              <button type="button" className="button outline-button compact" onClick={event => {
+                const form = event.currentTarget.form;
+                void perform(async () => {
+                  const config = await api<unknown>(root + "monitors/" + monitor.id + "/config");
+                  const field = form?.elements.namedItem("config");
+                  if (field instanceof HTMLTextAreaElement) field.value = JSON.stringify(config, null, 2);
+                });
+              }}>Load current configuration</button>
+              <label>Configuration JSON<textarea name="config" rows={10} required/></label>
+              <button className="button outline-button compact">Validate and save</button>
+            </form></details>}
             {monitor.enabled && admin && <button className="button outline-button compact" onClick={() => void perform(async () => {
               await api(root + "monitors/" + monitor.id, { method: "DELETE" }); await refresh(); })}>Disable</button>}
             {!monitor.enabled && admin && <button className="button outline-button compact" onClick={() => void perform(async () => {
