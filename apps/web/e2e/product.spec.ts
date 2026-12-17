@@ -333,8 +333,7 @@ test("workspace offline scan queues, streams and publishes a receipt", async ({ 
   if (await page.getByRole("button", {name:"Navigation", exact:true}).isVisible()) await page.getByRole("button", {name:"Navigation", exact:true}).click();
   await expect(page.getByRole("button", {name:/Browser regression/})).toBeVisible();
   await expect(page.getByRole("heading", { name: "Evidence summary" })).toBeVisible();
-  await page.getByRole("button", { name: "Expand view" }).click();
-  await page.getByRole("button", { name: "Close map" }).click();
+  await expect(page.getByText("Complete an evidence run to populate the storage map.")).toBeVisible();
   await page.getByRole("button", { name: "Upload bundle" }).click();
   const file = await request.get("/api/demo/clean/bundle");
   expect(file.ok()).toBeTruthy();
