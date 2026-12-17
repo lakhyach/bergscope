@@ -133,7 +133,8 @@ type MonitorSnapshot = { id: string; status: string; created_at: string; changed
   coverage_issues: string[]; verdict: string;
   comparison: { status: "baseline" | "not_comparable" } | { status: "comparable"; delta: MonitorDelta } };
 type PreflightResult = { ok: boolean; readOnly: boolean; checks: { name: string; status: "pass" | "warning" | "fail"; detail: string }[];
-  lifecycleProjection?: { overlappingRules: number; possibleActions: Record<string, number>; limitations: string } | null };
+  lifecycleProjection?: { overlappingRules: number; possibleActions: Record<string, number>; limitations: string;
+    schedules?: { action: string; schedule: Record<string, string | number | boolean> }[]; scheduleCount?: number } | null };
 type TeamMember = { id: string; email: string; role: string };
 type Token = { id: string; label: string; created_at: string; expires_at: string | null; last_used_at: string | null; request_count: number; scopes: string[] };
 type Billing = { account: { plan: string; status: string; provider: string; past_due_ends_at: string | null } | null; runLimit: number; usedRuns: number;
@@ -727,6 +728,15 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             <p>{preflight.lifecycleProjection.overlappingRules} overlapping rules · {Object.entries(preflight.lifecycleProjection.possibleActions)
               .filter(([, count]) => count > 0).map(([action, count]) => `${action.replaceAll("_", " ")}: ${count}`).join(" · ") || "No recognized actions"}</p>
             <small>{preflight.lifecycleProjection.limitations} Counts describe configured actions, not affected objects or completed deletions.</small></div>}
+          {!!preflight.lifecycleProjection?.schedules?.length && <details className="inline-note">
+            <summary>Review lifecycle schedules</summary>
+            <p>These configured thresholds may apply within the prefix. Verify object age and filters in your storage console.</p>
+            {preflight.lifecycleProjection.schedules.map((item, index) => <p key={index}>
+              <strong>{item.action.replaceAll("_", " ")}</strong>{" · "}
+              {Object.entries(item.schedule).map(([key, value]) => `${key}: ${String(value)}`).join(" · ") || "No threshold returned"}
+            </p>)}
+            {(preflight.lifecycleProjection.scheduleCount ?? 0) > 100 && <small>Showing the first 100 schedules.</small>}
+          </details>}
           <button type="button" className="button outline-button compact" onClick={() => {
             const diagnostic = { generatedAt: new Date().toISOString(), readOnly: preflight.readOnly,
               checks: preflight.checks.map(({ name, status }) => ({ name, status })) };

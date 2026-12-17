@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from io import BytesIO
 from uuid import uuid4
 
@@ -62,6 +63,27 @@ def test_lifecycle_projection_counts_only_enabled_overlapping_actions():
     assert projection["possibleActions"] == {"current_expiration": 1, "noncurrent_expiration": 1,
                                             "transition": 2, "noncurrent_transition": 0, "multipart_cleanup": 1}
     assert "not evaluated" in projection["limitations"]
+
+
+def test_lifecycle_schedule_is_serializable_and_does_not_expose_filter_tags():
+    projection = live.lifecycle_projection([{
+        "Status": "Enabled", "Filter": {"Tag": {"Key": "customer", "Value": "private"}},
+        "Expiration": {"Date": datetime(2027, 1, 1, tzinfo=UTC), "private": "secret"},
+        "NoncurrentVersionExpiration": {"NoncurrentDays": 30, "NewerNoncurrentVersions": 2},
+    }], "warehouse/")
+    assert projection["scheduleCount"] == 2
+    assert projection["schedules"] == [
+        {"action": "current_expiration", "schedule": {"Date": "2027-01-01T00:00:00+00:00"}},
+        {"action": "noncurrent_expiration", "schedule": {"NoncurrentDays": 30, "NewerNoncurrentVersions": 2}},
+    ]
+
+
+def test_lifecycle_schedule_output_is_bounded():
+    projection = live.lifecycle_projection([
+        {"Status": "Enabled", "Transitions": [{"Days": 30}] * 105}
+    ], "warehouse/")
+    assert projection["scheduleCount"] == 105
+    assert len(projection["schedules"]) == 100
 
 
 def test_preflight_uses_bounded_read_only_checks_and_returns_no_object_data(monkeypatch):

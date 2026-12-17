@@ -1,4 +1,5 @@
 import os
+from datetime import date
 from typing import Literal
 
 import boto3
@@ -117,6 +118,7 @@ def lifecycle_projection(rules, scope_prefix):
               "Transitions": "transition", "NoncurrentVersionTransitions": "noncurrent_transition",
               "AbortIncompleteMultipartUpload": "multipart_cleanup"}
     overlapping = 0
+    schedules = []
     for rule in rules:
         if rule.get("Status") != "Enabled" or not lifecycle_scope_overlap(rule, scope_prefix):
             continue
@@ -125,7 +127,17 @@ def lifecycle_projection(rules, scope_prefix):
             value = rule.get(field)
             if value:
                 actions[action] += len(value) if isinstance(value, list) else 1
+                for entry in value if isinstance(value, list) else [value]:
+                    if not isinstance(entry, dict):
+                        continue
+                    # Return only schedule fields, never tag values or arbitrary provider data.
+                    schedule = {key: entry[key].isoformat() if isinstance(entry[key], date) else entry[key] for key in (
+                        "Days", "Date", "NoncurrentDays", "NewerNoncurrentVersions",
+                        "StorageClass", "DaysAfterInitiation", "ExpiredObjectDeleteMarker"
+                    ) if key in entry}
+                    schedules.append({"action": action, "schedule": schedule})
     return {"overlappingRules": overlapping, "possibleActions": actions,
+            "schedules": schedules[:100], "scheduleCount": len(schedules),
             "limitations": "Prefix overlap only. Tags, sizes, object ages and provider processing state are not evaluated."}
 
 
