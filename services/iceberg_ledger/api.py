@@ -624,6 +624,14 @@ class Membership(Model):
     email: str = Field(min_length=3, max_length=254)
     role: Literal["admin", "member"]
 
+    @field_validator("email")
+    @classmethod
+    def clean_email(cls, value):
+        value = value.strip().lower()
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
+            raise ValueError("Enter a valid email")
+        return value
+
 
 @api.post("/workspaces", status_code=201)
 def create_workspace(data: Label, request: Request):

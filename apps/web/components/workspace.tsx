@@ -195,7 +195,13 @@ export function Workspace({ initialSignup = false, initialPlan, billingReturn }:
   const [user, setUser] = useState<Person | null | undefined>(undefined);
   const [resetLink, setResetLink] = useState(false);
   useEffect(() => {
-    void Promise.resolve().then(() => setResetLink(new URLSearchParams(window.location.hash.slice(1)).has("reset")));
+    const hash = new URLSearchParams(window.location.hash.slice(1));
+    const invitation = hash.get("invite");
+    if (invitation && /^[A-Za-z0-9_-]{40,100}$/.test(invitation)) {
+      sessionStorage.setItem("bergscope-invite", invitation);
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+    void Promise.resolve().then(() => setResetLink(hash.has("reset")));
   }, []);
   const reload = useCallback(async () => {
     try { setUser(await api<Person>("auth/me")); }
@@ -219,6 +225,15 @@ export function Workspace({ initialSignup = false, initialPlan, billingReturn }:
 function Account({ user, reload, initialPlan, billingReturn }: { user: Person; reload: () => Promise<void>; initialPlan?: PlanId; billingReturn?: BillingReturn }) {
   const [workspace, setWorkspace] = useState(user.workspaces[0]?.id ?? "");
   const [inviteError, setInviteError] = useState("");
+  const [inviteToken, setInviteToken] = useState("");
+  useEffect(() => {
+    const token = new URLSearchParams(window.location.hash.slice(1)).get("invite") || sessionStorage.getItem("bergscope-invite") || "";
+    if (/^[A-Za-z0-9_-]{40,100}$/.test(token)) {
+      sessionStorage.setItem("bergscope-invite", token);
+      void Promise.resolve().then(() => setInviteToken(token));
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+  }, []);
   const current = user.workspaces.find(item => item.id === workspace) ?? user.workspaces[0];
   const account = <div className="workspace-account">
     <div className="workspace-top">
@@ -236,9 +251,9 @@ function Account({ user, reload, initialPlan, billingReturn }: { user: Person; r
         event.preventDefault(); const data = new FormData(event.currentTarget);
         setInviteError("");
         void api<{ workspace: string }>("invitations/accept", jsonPost({ token: value(data, "token") }))
-          .then(async accepted => { await reload(); setWorkspace(accepted.workspace); })
+          .then(async accepted => { sessionStorage.removeItem("bergscope-invite"); setInviteToken(""); await reload(); setWorkspace(accepted.workspace); })
           .catch((error: Error) => setInviteError(error.message));
-      }}><label>Invitation token<input name="token" required minLength={30}/></label>
+      }}><label>Invitation token<input name="token" required minLength={30} value={inviteToken} onChange={event => setInviteToken(event.target.value)}/></label>
         <button className="button outline-button compact">Accept invitation</button>
         {inviteError && <p role="alert" className="errors">{inviteError}</p>}
       </form>
@@ -698,7 +713,10 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
         }}><label>Teammate email<input name="email" type="email" required/></label>
           <label>Role<select name="role"><option value="member">Member</option><option value="admin">Admin</option></select></label>
           <button className="button outline-button compact">Create invitation</button></form>}
-        {invitation && <p>Share this single-use token privately with the intended teammate. <code className="wrap">{invitation}</code></p>}
+        {invitation && <div><p>Share this private, single-use link with the intended teammate. They must sign in with the invited email.</p>
+          <button className="button outline-button compact" type="button" onClick={() => void perform(async () => {
+            await navigator.clipboard.writeText(`${window.location.origin}/workspace#invite=${encodeURIComponent(invitation)}`);
+          })}>Copy invitation link</button><p className="wrap"><code>{invitation}</code></p></div>}
       </div>
     </>}
       {tab === "keys" && admin && <div className="surface"><h2>API keys</h2>
