@@ -58,7 +58,7 @@ def test_pending_checkout_is_reused_and_conflicting_plan_is_rejected(monkeypatch
     monkeypatch.setattr(api_module, "workspace_access", lambda *a, **kw: None)
     monkeypatch.setattr(api_module, "rate", lambda *a: None)
     monkeypatch.setattr(api_module, "user_for", lambda _: {"email": "buyer@example.test"})
-    monkeypatch.setattr(api_module, "checkout", lambda *args: calls.append(args) or "https://checkout.example")
+    monkeypatch.setattr(api_module, "checkout", lambda *args, **kwargs: calls.append((args, kwargs)) or "https://checkout.example")
     selection = SimpleNamespace(provider="dodo", plan="platform")
     first = api_module.start_checkout(workspace, selection, None)
     assert api_module.start_checkout(workspace, selection, None) == first
@@ -66,6 +66,7 @@ def test_pending_checkout_is_reused_and_conflicting_plan_is_rejected(monkeypatch
         api_module.start_checkout(workspace, SimpleNamespace(provider="dodo", plan="enterprise"), None)
     assert error.value.status_code == 409
     assert len(calls) == 1
+    assert calls[0][1]["idempotency_key"] == reservations["id"]
 
 
 def test_monthly_run_quota_uses_separate_meter_that_survives_evidence_deletion(monkeypatch):
@@ -232,11 +233,12 @@ def test_dodo_checkout_uses_live_product_and_workspace_metadata(monkeypatch):
     monkeypatch.setenv("DODO_PRICE_PLATFORM", "pdt_platform")
     monkeypatch.setenv("APP_ORIGIN", "https://bergscope.com")
 
-    result = billing.checkout("dodo", "platform", workspace, "buyer@example.test")
+    operation = uuid4()
+    result = billing.checkout("dodo", "platform", workspace, "buyer@example.test", idempotency_key=operation)
 
     assert result == "https://checkout.dodopayments.com/session"
     assert request["url"] == "https://live.dodopayments.com/checkouts"
-    assert request["headers"] == {"Authorization": "Bearer live_test_key"}
+    assert request["headers"] == {"Authorization": "Bearer live_test_key", "Idempotency-Key": str(operation)}
     assert request["json"] == {
         "product_cart": [{"product_id": "pdt_platform", "quantity": 1}],
         "metadata": {"workspace": str(workspace)},

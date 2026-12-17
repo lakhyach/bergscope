@@ -262,7 +262,7 @@ def persist_event(provider, event: BillingEvent):
     return True
 
 
-def checkout(provider, plan, workspace, email):
+def checkout(provider, plan, workspace, email, *, idempotency_key=None):
     if not provider_checkout_ready(provider, plan):
         raise LookupError("Billing checkout and signed entitlement delivery are not fully configured")
     price = os.environ.get(f"{provider.upper()}_PRICE_{plan.upper()}")
@@ -276,7 +276,7 @@ def checkout(provider, plan, workspace, email):
             "line_items": [{"price": price, "quantity": 1}], "success_url": f"{origin}/workspace?billing=return",
             "cancel_url": f"{origin}/workspace?billing=cancel",
             "subscription_data": {"metadata": {"workspace": str(workspace)}, "trial_period_days": 14},
-        })
+        }, options={"idempotency_key": str(idempotency_key)} if idempotency_key else None)
         return result.url
     if provider == "paddle":
         base = "https://sandbox-api.paddle.com" if os.environ.get("PADDLE_SANDBOX", "true") == "true" else "https://api.paddle.com"
@@ -287,7 +287,10 @@ def checkout(provider, plan, workspace, email):
         return response.json()["data"]["checkout"]["url"]
     if provider == "dodo":
         base = "https://test.dodopayments.com" if os.environ.get("DODO_SANDBOX", "true") == "true" else "https://live.dodopayments.com"
-        response = httpx.post(base + "/checkouts", headers={"Authorization": "Bearer " + os.environ["DODO_API_KEY"]},
+        headers = {"Authorization": "Bearer " + os.environ["DODO_API_KEY"]}
+        if idempotency_key:
+            headers["Idempotency-Key"] = str(idempotency_key)
+        response = httpx.post(base + "/checkouts", headers=headers,
                               json={"product_cart": [{"product_id": price, "quantity": 1}],
                                     "metadata": {"workspace": str(workspace)}, "return_url": origin + "/workspace?billing=return",
                                     "customer": {"email": email}}, timeout=15)

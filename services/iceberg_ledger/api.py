@@ -1984,15 +1984,20 @@ def start_checkout(workspace: UUID, data: Checkout, request: Request):
         if reservation:
             if reservation["provider"] == data.provider and reservation["plan"] == data.plan and reservation["checkout_url"]:
                 return {"url": reservation["checkout_url"]}
-            raise HTTPException(409, "A checkout is already in progress. Finish it or try again after it expires.")
-        reservation_id = uuid4()
-        tx.execute("""INSERT INTO checkout_reservations(workspace_id,id,provider,plan,expires_at)
-                      VALUES (%s,%s,%s,%s,now()+interval '2 minutes')
+            if reservation["provider"] != data.provider or reservation["plan"] != data.plan:
+                raise HTTPException(409, "A checkout is already in progress. Finish it or try again after it expires.")
+            if data.provider not in {"dodo", "stripe"}:
+                raise HTTPException(409, "Checkout is being prepared. Try again after the reservation expires.")
+            reservation_id = reservation["id"]
+        else:
+            reservation_id = uuid4()
+            tx.execute("""INSERT INTO checkout_reservations(workspace_id,id,provider,plan,expires_at)
+                      VALUES (%s,%s,%s,%s,now()+interval '15 minutes')
                       ON CONFLICT(workspace_id) DO UPDATE SET id=excluded.id,provider=excluded.provider,
                       plan=excluded.plan,checkout_url=NULL,expires_at=excluded.expires_at,created_at=now()""",
-                   (workspace, reservation_id, data.provider, data.plan))
+                       (workspace, reservation_id, data.provider, data.plan))
     try:
-        url = checkout(data.provider, data.plan, workspace, user_for(request)["email"])
+        url = checkout(data.provider, data.plan, workspace, user_for(request)["email"], idempotency_key=reservation_id)
     except (LookupError, httpx.HTTPError, stripe.StripeError):
         # A provider may have accepted a request before a network timeout. Keep
         # the short reservation until expiry to avoid immediate duplicate sessions.
