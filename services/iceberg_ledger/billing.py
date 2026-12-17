@@ -225,9 +225,16 @@ def persist_event(provider, event: BillingEvent):
                    ON CONFLICT(workspace_id) DO UPDATE SET provider=excluded.provider,
                    subscription=excluded.subscription,customer=excluded.customer,status=excluded.status,
                    plan=excluded.plan,event_time=excluded.event_time,past_due_ends_at=excluded.past_due_ends_at
-                   WHERE billing_accounts.event_time < excluded.event_time
+                   WHERE (billing_accounts.event_time < excluded.event_time
+                     OR (billing_accounts.event_time = excluded.event_time
+                         AND billing_accounts.subscription = excluded.subscription
+                         AND billing_accounts.status IN ('active','trialing','on_trial','trial')
+                         AND excluded.status IN ('cancelled','canceled','expired','failed','past_due','unpaid')))
                    AND (billing_accounts.provider=excluded.provider OR billing_accounts.status NOT IN
-                        ('active','trialing','on_trial','trial','past_due'))""",
+                        ('active','trialing','on_trial','trial','past_due'))
+                   AND (billing_accounts.subscription=excluded.subscription
+                        OR (billing_accounts.status NOT IN ('active','trialing','on_trial','trial','past_due')
+                            AND excluded.status IN ('active','trialing','on_trial','trial')))""",
                 (event.workspace, provider, values["subscription"], values["customer"], values["status"],
                  values["plan"], event.at, values.get("past_due_ends_at")),
             )

@@ -100,6 +100,19 @@ def main():
         assert billing_state["runLimit"] == 3
         print("Signed Dodo activation/cancellation, duplicate delivery, stale-event ordering, and plan limits passed.")
 
+        tied = client.post("/api/auth/signup", headers=ORIGIN, json={
+            "email": "tied-" + uuid4().hex + "@example.test", "password": "strong-test-passphrase-only",
+            "workspace": "Tied events fixture", "legal_acceptance": True,
+        })
+        assert tied.status_code == 201
+        tied_workspace = tied.json()["workspace"]
+        assert dodo_event(client, "evt_tied_active", "subscription.active", tied_workspace, "active", now).status_code == 200
+        assert dodo_event(client, "evt_tied_cancel", "subscription.cancelled", tied_workspace, "cancelled", now).status_code == 200
+        tied_state = client.get("/api/workspaces/" + tied_workspace + "/billing").json()
+        assert tied_state["account"]["status"] == "cancelled"
+        assert tied_state["runLimit"] == 3
+        print("Same-second cancellation removes paid access.")
+
 
 if __name__ == "__main__":
     main()
