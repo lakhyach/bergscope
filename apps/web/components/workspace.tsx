@@ -629,6 +629,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
           <button className="button outline-button compact" value="policy">Generate IAM policy</button></div>
         {preflight && <section className="preflight-results" aria-live="polite">
           <div className="report-header"><h3>Connection checks</h3><span>{preflight.readOnly ? "Read only" : ""}</span></div>
+          <p>{preflight.ok ? "No blocking checks were found. Review warnings before starting a scan." :
+            "Resolve the failed checks and run the connection check again."}</p>
           {preflight.checks.map(check => <div className={`preflight-check ${check.status}`} key={check.name}>
             <strong>{check.status === "pass" ? "Passed" : check.status === "warning" ? "Review" : "Action needed"}</strong>
             <span><b>{check.name}</b><small>{check.detail}</small></span>
@@ -637,6 +639,15 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             <p>{preflight.lifecycleProjection.overlappingRules} overlapping rules · {Object.entries(preflight.lifecycleProjection.possibleActions)
               .filter(([, count]) => count > 0).map(([action, count]) => `${action.replaceAll("_", " ")}: ${count}`).join(" · ") || "No recognized actions"}</p>
             <small>{preflight.lifecycleProjection.limitations} Counts describe configured actions, not affected objects or completed deletions.</small></div>}
+          <button type="button" className="button outline-button compact" onClick={() => {
+            const diagnostic = { generatedAt: new Date().toISOString(), readOnly: preflight.readOnly,
+              checks: preflight.checks.map(({ name, status }) => ({ name, status })) };
+            const url = URL.createObjectURL(new Blob([JSON.stringify(diagnostic, null, 2)], { type: "application/json" }));
+            const link = document.createElement("a");
+            link.href = url; link.download = "bergscope-connection-diagnostics.json"; link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          }}>Download support diagnostics</button>
+          <small>Includes check names and statuses only. Review the file before sharing it with support.</small>
         </section>}
         {iam && <><div className="docs-callout"><ShieldCheck size={17}/><p><strong>Permissions policy for your customer-owned read-only role.</strong> This JSON does not create the role trust policy or grant your caller permission to use <code>sts:AssumeRole</code>. Configure the role trust to allow your capture principal and require the workspace UUID as the external ID. The hosted scan path additionally requires Bergscope’s hosted AWS caller identity. For SSE-KMS encrypted metadata, the role may also need <code>kms:Decrypt</code> on the specific customer key; add that only after confirming the key ARN with your storage administrator.</p></div><pre>{iam}</pre><a className="button outline-button compact"
           href={"data:application/json;charset=utf-8," + encodeURIComponent(iam)} download="bergscope-readonly-policy.json">Download IAM policy</a></>}
