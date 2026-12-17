@@ -175,6 +175,48 @@ def test_preflight_sanitizes_assume_role_access_denied(monkeypatch):
     assert "trust policy" in result["checks"][0]["detail"]
 
 
+def test_preflight_selects_glue_metadata_inside_scope_across_pages(monkeypatch):
+    config = CaptureConfig(scope={"bucket": "customer-lake", "prefix": "warehouse"},
+                           role_arn="arn:aws:iam::123456789012:role/ReadOnly",
+                           catalog="123456789012", namespaces=["db"])
+    reads = []
+
+    class STS:
+        def assume_role(self, **kwargs):
+            return {"Credentials": {"AccessKeyId": "a", "SecretAccessKey": "b", "SessionToken": "c"}}
+
+    class Glue:
+        def get_tables(self, **kwargs):
+            if "NextToken" not in kwargs:
+                return {"TableList": [{"Parameters": {"metadata_location": "s3://customer-lake/archive/v1.json"}}],
+                        "NextToken": "next"}
+            return {"TableList": [{"Parameters": {"metadata_location": "s3://customer-lake/warehouse/v2.json"}}]}
+
+    class Session:
+        def client(self, service, **kwargs):
+            return STS() if service == "sts" else Glue()
+
+    class S3:
+        def get_bucket_versioning(self, **kwargs):
+            return {"Status": "Enabled"}
+
+        def get_bucket_lifecycle_configuration(self, **kwargs):
+            return {"Rules": []}
+
+        def list_object_versions(self, **kwargs):
+            return {}
+
+        def get_object(self, **kwargs):
+            reads.append(kwargs["Key"])
+            return {"Body": BytesIO(b"{")}
+
+    monkeypatch.setattr(live.boto3, "Session", lambda **kwargs: Session())
+    monkeypatch.setattr(live, "s3_client", lambda **kwargs: S3())
+    result = live.connection_preflight(uuid4(), config)
+    assert result["ok"]
+    assert reads == ["warehouse/v2.json"]
+
+
 def test_preflight_rejects_metadata_read_denied(monkeypatch):
     config = CaptureConfig(scope={"bucket": "customer-lake", "prefix": "warehouse"},
                            connection="minio", metadata=["s3://customer-lake/warehouse/metadata/v1.json"])

@@ -234,14 +234,29 @@ def connection_preflight(workspace, config: CaptureConfig):
                 raise ValueError("Select at least one Glue namespace")
             glue = session.client("glue", config=CLIENT_CONFIG)
             for namespace in config.namespaces:
-                response = glue.get_tables(CatalogId=config.catalog, DatabaseName=namespace, MaxResults=10)
-                for table in response.get("TableList", []):
-                    uri = table.get("Parameters", {}).get("metadata_location")
-                    if uri:
-                        glue_results.append(uri)
+                token = None
+                for _ in range(10):
+                    args = {"CatalogId": config.catalog, "DatabaseName": namespace, "MaxResults": 100}
+                    if token:
+                        args["NextToken"] = token
+                    response = glue.get_tables(**args)
+                    for table in response.get("TableList", []):
+                        uri = table.get("Parameters", {}).get("metadata_location")
+                        if not uri:
+                            continue
+                        try:
+                            bucket, key = location(uri)
+                        except ValueError:
+                            continue
+                        if bucket == config.scope.bucket and key.startswith(config.scope.prefix):
+                            glue_results.append(uri)
+                    token = response.get("NextToken")
+                    if not token or glue_results:
+                        break
             if metadata_uri is None:
                 metadata_uri = next(iter(glue_results), None)
-            add("Glue catalog", "pass", "The role can read the selected Glue namespace list.")
+            add("Glue catalog", "pass", "The role can read the selected Glue namespaces. "
+                "Only metadata inside the configured prefix is eligible for the object read check.")
         except ValueError as error:
             add("Glue catalog", "fail", str(error))
         except (ClientError, BotoCoreError, OSError) as error:
@@ -249,7 +264,8 @@ def connection_preflight(workspace, config: CaptureConfig):
 
     if metadata_uri is None:
         add("Iceberg metadata", "warning",
-            "No metadata object was supplied or found in the first page of selected Glue namespaces; add a current metadata URI to verify object reads.")
+            "No in-scope metadata object was supplied or found in the bounded Glue search; "
+            "add a current metadata URI to verify object reads.")
     else:
         try:
             bucket, key = location(metadata_uri)
