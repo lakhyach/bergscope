@@ -476,6 +476,17 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
 
   function selectRun(id: string) { setResult(undefined); setStatus("loading"); setSelected(id); }
 
+  function retryRun(run: Run) {
+    if (!window.confirm("Queue a new run using the retained inputs? An accepted retry uses one monthly run and preserves the original failure.")) return;
+    void perform(async () => {
+      const next = await api<{ id: string }>(root + "scans/" + run.id + "/retry", jsonPost({}));
+      selectRun(next.id);
+      setTab("runs");
+      await refresh();
+      setMessage("Retry queued as a new evidence run.");
+    });
+  }
+
   function deleteRun(run: Run) {
     void perform(async () => {
       const impact = await api<{ deletable: boolean; public_receipt: boolean; review: boolean; alerts: number; monitor_run: boolean }>(
@@ -631,6 +642,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
           {listed.length ? <div className="dashboard-list">{listed.map(run => <div key={run.id} className="run-history-row">
             <button className="run-row run-row-open" onClick={() => {if (selected !== run.id) selectRun(run.id);}}>
               <span>{run.kind} <small>{new Date(run.created_at).toLocaleString()}</small></span><strong>{run.status}</strong></button>
+            {admin && run.status === "failed" && <button type="button" className="button outline-button compact" onClick={() => retryRun(run)}>Retry</button>}
             {admin && run.status !== "queued" && run.status !== "running" && <button type="button" className="run-delete" aria-label={`Delete ${run.kind} run from ${new Date(run.created_at).toLocaleString()}`} onClick={() => deleteRun(run)}><Trash2 size={15}/><span>Delete</span></button>}
           </div>)}</div> :
             <p>{historySearch || historyStatus !== "all" ? "No runs match these filters." : "No evidence runs in this view yet."}</p>}

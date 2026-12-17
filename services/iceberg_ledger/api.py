@@ -942,6 +942,33 @@ def read_scan(workspace: UUID, identity: UUID, request: Request):
     return row
 
 
+@api.post("/workspaces/{workspace}/scans/{identity}/retry", status_code=202)
+def retry_scan(workspace: UUID, identity: UUID, request: Request):
+    """Create a new manual run from a failed run's retained inputs."""
+    check_origin(request)
+    workspace_access(request, workspace, "admin", allow_key=False)
+    rate("runs:" + str(workspace), 20)
+    with transaction(workspace) as tx:
+        row = tx.execute(
+            "SELECT kind,status,bundle,config FROM runs WHERE workspace_id=%s AND id=%s", (workspace, identity),
+        ).fetchone()
+    if not row:
+        raise HTTPException(404, "Scan not found")
+    if row["status"] != "failed":
+        raise HTTPException(409, "Only failed runs can be retried")
+    if row["kind"] == "offline":
+        if not row["bundle"]:
+            raise HTTPException(409, "The original bundle is unavailable. Upload it again.")
+        raw = bytes(row["bundle"])
+        scope = read_bundle(raw).inventory.scope
+        return enqueue(workspace, "offline", raw, row["config"] or {}, scope)
+    config = CaptureConfig.model_validate(row["config"])
+    check_live_config(workspace, config)
+    require_live_connection(workspace, config)
+    # A manual retry is a new run, including when the source was a scheduled monitor.
+    return enqueue(workspace, "live", None, config.model_dump(mode="json"), config.scope)
+
+
 @api.get("/workspaces/{workspace}/compare")
 def compare_workspace_runs(workspace: UUID, request: Request, before: UUID, after: UUID):
     """Compare retained signed reports inside the caller's workspace."""
