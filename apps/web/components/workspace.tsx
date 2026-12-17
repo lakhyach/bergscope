@@ -77,11 +77,65 @@ const signedMoney = (value: string) => {
 type PlanId = "design_partner" | "platform" | "enterprise";
 const planNames: Record<PlanId, string> = { design_partner: "Design Partner", platform: "Platform", enterprise: "Enterprise" };
 
+function PasswordReset({ onClose }: { onClose: () => void }) {
+  const [token, setToken] = useState("");
+  const [ready, setReady] = useState(false);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const value = new URLSearchParams(window.location.hash.slice(1)).get("reset");
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      if (value && /^[A-Za-z0-9_-]{40,100}$/.test(value)) {
+        setToken(value);
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+      setReady(true);
+    });
+    return () => { active = false; };
+  }, []);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    setBusy(true); setMessage("");
+    try {
+      if (token) {
+        if (data.get("password") !== data.get("confirm")) throw new Error("Passwords do not match.");
+        await api("auth/password-reset/complete", jsonPost({token, password:String(data.get("password"))}));
+        setToken("");
+        setMessage("Password updated. Return to sign in.");
+      } else {
+        await api("auth/password-reset/request", jsonPost({email:value(data,"email")}));
+        setMessage("If a password account exists for this email, a reset link will be sent.");
+      }
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to reset password."); }
+    finally { setBusy(false); }
+  }
+  if (!ready) return <p role="status">Loading…</p>;
+  return <form className="surface form-stack" onSubmit={submit}>
+    <h2>{token ? "Choose a new password" : "Reset your password"}</h2>
+    {token ? <><p>Resetting your password signs out existing sessions.</p>
+      <label>New password<input name="password" type="password" minLength={12} maxLength={128} autoComplete="new-password" required/></label>
+      <label>Confirm password<input name="confirm" type="password" minLength={12} maxLength={128} autoComplete="new-password" required/></label>
+    </> : <label>Email<input name="email" type="email" autoComplete="email" required/></label>}
+    <button className="button solid" disabled={busy}>{token ? "Update password" : "Send reset link"}</button>
+    <button className="button plain compact" type="button" onClick={onClose}>Back to sign in</button>
+    {message && <p className="inline-note" role="status">{message}</p>}
+  </form>;
+}
+
 function Login({ reload, initialSignup = false, initialPlan }: { reload: () => Promise<void>; initialSignup?: boolean; initialPlan?: PlanId }) {
   const [signup, setSignup] = useState(initialSignup);
   const [github, setGithub] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [reset, setReset] = useState(false);
+  useEffect(() => {
+    void Promise.resolve().then(() => {
+      if (new URLSearchParams(window.location.hash.slice(1)).has("reset")) setReset(true);
+    });
+  }, []);
   useEffect(() => { void api<{ github: boolean }>("auth/providers").then(result => setGithub(result.github)).catch(() => {}); }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -102,7 +156,7 @@ function Login({ reload, initialSignup = false, initialPlan }: { reload: () => P
   return <div className="entry-grid">
     <div className="entry-visual"><div className="entry-visual-content"><p className="eyebrow"><span className="status-dot"/> PRIVATE WORKSPACE</p><h1>{signup ? "Bring your Iceberg evidence into focus." : "Review the lake."}</h1>
       <p className="page-intro">Upload a metadata-only bundle, connect read-only monitoring, and keep your evidence in one place.</p><div className="entry-visual-diagram"><span>ICEBERG METADATA</span><i/><span>OBSERVED OBJECTS</span><i/><span>SIGNED WORKPAPER</span></div><small><ShieldCheck size={14}/> Scoped inspection · replayable results</small></div></div>
-    <form className="surface form-stack" onSubmit={submit}>
+    {reset ? <PasswordReset onClose={() => {setReset(false); void reload();}}/> : <form className="surface form-stack" onSubmit={submit}>
       <h2>{signup ? "Create an account" : "Sign in"}</h2>
       {signup && initialPlan && <p className="inline-note">Selected plan: <strong>{planNames[initialPlan]}</strong>. You can review the plan and checkout total before confirming payment.</p>}
       {signup && <label>Workspace name<input name="workspace" minLength={2} maxLength={100} required/></label>}
@@ -128,8 +182,9 @@ function Login({ reload, initialSignup = false, initialPlan }: { reload: () => P
       {github === false && <p className="inline-note" role="status">GitHub sign-in is currently unavailable. Use your email and password, or contact us if you need help accessing your workspace.</p>}
       <button className="button plain compact" type="button" onClick={() => { setSignup(!signup); setError(""); }}>
         {signup ? "Already have an account? Sign in" : "Create a workspace"}</button>
+      {!signup && <button className="button plain compact" type="button" onClick={() => setReset(true)}>Forgot password?</button>}
       {error && <p className="errors" role="alert">{error}</p>}
-    </form>
+    </form>}
   </div>;
 }
 
@@ -138,6 +193,10 @@ type BillingReturn = "return" | "cancel";
 export function Workspace({ initialSignup = false, initialPlan, billingReturn }: { initialSignup?: boolean; initialPlan?: PlanId; billingReturn?: BillingReturn }) {
   const router = useRouter();
   const [user, setUser] = useState<Person | null | undefined>(undefined);
+  const [resetLink, setResetLink] = useState(false);
+  useEffect(() => {
+    void Promise.resolve().then(() => setResetLink(new URLSearchParams(window.location.hash.slice(1)).has("reset")));
+  }, []);
   const reload = useCallback(async () => {
     try { setUser(await api<Person>("auth/me")); }
     catch { setUser(null); }
@@ -153,7 +212,7 @@ export function Workspace({ initialSignup = false, initialPlan, billingReturn }:
     }
   }, [user, initialSignup, router]);
   if (user === undefined) return <p role="status">Loading workspace…</p>;
-  if (!user) return <Login reload={reload} initialSignup={initialSignup} initialPlan={initialPlan}/>;
+  if (!user || resetLink) return <Login reload={async () => {setResetLink(false); await reload();}} initialSignup={initialSignup} initialPlan={initialPlan}/>;
   return <Account user={user} reload={reload} initialPlan={initialPlan} billingReturn={billingReturn}/>;
 }
 

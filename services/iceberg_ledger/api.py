@@ -20,7 +20,7 @@ from uuid import UUID, uuid4
 import httpx
 import redis
 import stripe
-from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 from kombu.exceptions import OperationalError as BrokerError
@@ -394,6 +394,74 @@ class Signup(Credentials):
     workspace: str = Field(min_length=2, max_length=100)
     website: str = Field(default="", max_length=200)
     legal_acceptance: Literal[True] = Field(description="Acceptance of the current Terms and acknowledgment of the Privacy notice")
+
+
+class ResetRequest(Model):
+    email: str = Field(max_length=254)
+
+    @field_validator("email")
+    @classmethod
+    def clean_email(cls, value):
+        value = value.strip().lower()
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
+            raise ValueError("Enter a valid email")
+        return value
+
+
+class ResetComplete(Model):
+    token: str = Field(min_length=40, max_length=100, pattern=r"^[A-Za-z0-9_-]+$")
+    password: str = Field(min_length=12, max_length=128)
+
+
+def deliver_password_reset(email):
+    """Send a short-lived reset link only to existing password accounts."""
+    token = secrets.token_urlsafe(32)
+    try:
+        with transaction() as tx:
+            user = tx.execute("SELECT id FROM users WHERE email=%s AND password_hash IS NOT NULL FOR UPDATE",
+                              (email,)).fetchone()
+            if not user:
+                return
+            tx.execute("DELETE FROM password_resets WHERE user_id=%s OR expires_at<=now()", (user["id"],))
+            tx.execute("INSERT INTO password_resets(digest,user_id,expires_at) VALUES (%s,%s,now()+interval '30 minutes')",
+                       (digest(token), user["id"]))
+        origin = os.environ.get("APP_ORIGIN", "http://localhost:3000")
+        response = httpx.post("https://api.resend.com/emails", headers={
+            "Authorization": "Bearer " + os.environ["RESEND_API_KEY"], "Content-Type": "application/json",
+        }, json={"from": os.environ["EMAIL_FROM"], "to": [email], "subject": "Reset your Bergscope password",
+                 "text": f"Reset your password within 30 minutes: {origin}/workspace#reset={token}\n"
+                         "If you did not request this, ignore this email."}, timeout=10)
+        response.raise_for_status()
+    except (DatabaseError, httpx.HTTPError, KeyError):
+        log.warning("Password reset delivery failed")
+
+
+@api.post("/auth/password-reset/request", status_code=202)
+def request_password_reset(request: Request, data: ResetRequest, tasks: BackgroundTasks):
+    check_origin(request)
+    rate("account:reset-ip", 10, 3600, request=request)
+    rate("account:reset-email:" + digest(data.email), 3, 3600)
+    if not (os.environ.get("RESEND_API_KEY") and os.environ.get("EMAIL_FROM")):
+        raise HTTPException(503, "Password reset email is unavailable. Contact hello@bergscope.com.")
+    tasks.add_task(deliver_password_reset, data.email)
+    return {"accepted": True}
+
+
+@api.post("/auth/password-reset/complete")
+def complete_password_reset(request: Request, data: ResetComplete):
+    check_origin(request)
+    rate("account:reset-complete", 20, 600, request=request)
+    with transaction() as tx:
+        row = tx.execute(
+            "DELETE FROM password_resets WHERE digest=%s AND expires_at>now() RETURNING user_id",
+            (digest(data.token),),
+        ).fetchone()
+        if not row:
+            raise HTTPException(400, "This reset link is invalid or expired. Request a new one.")
+        tx.execute("UPDATE users SET password_hash=%s WHERE id=%s", (PASSWORDS.hash(data.password), row["user_id"]))
+        tx.execute("DELETE FROM sessions WHERE user_id=%s", (row["user_id"],))
+        tx.execute("DELETE FROM password_resets WHERE user_id=%s", (row["user_id"],))
+    return {"reset": True}
 
 
 TERMS_VERSION = "2026-12-12"
