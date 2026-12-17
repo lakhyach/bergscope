@@ -35,6 +35,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -e '.[server,dev]'
       - run: python tests/live_integration.py && python tests/billing_integration.py
+      - run: python tests/password_reset_integration.py
       - run: docker compose exec -T api python - < tests/timestamp_integration.py
       - run: npx playwright install --with-deps chromium
         working-directory: apps/web

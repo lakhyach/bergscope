@@ -47,11 +47,12 @@ def test_reset_consumes_token_and_revokes_sessions(monkeypatch):
         response = client.post("/api/auth/password-reset/complete", headers={"Origin": "https://bergscope.com"},
                                json={"token": token, "password": "a long password"})
     assert response.status_code == 200
-    assert "expires_at>now()" in queries[0][0]
+    assert "FOR UPDATE OF u" in queries[0][0]
     assert queries[0][1] == (api_module.digest(token),)
-    assert "UPDATE users" in queries[1][0]
-    assert "DELETE FROM sessions" in queries[2][0]
-    assert "DELETE FROM password_resets" in queries[3][0]
+    assert "expires_at>now()" in queries[1][0]
+    assert "UPDATE users" in queries[2][0]
+    assert "DELETE FROM sessions" in queries[3][0]
+    assert "DELETE FROM password_resets" in queries[4][0]
 
 
 def test_expired_reset_is_rejected(monkeypatch):

@@ -452,6 +452,14 @@ def complete_password_reset(request: Request, data: ResetComplete):
     check_origin(request)
     rate("account:reset-complete", 20, 600, request=request)
     with transaction() as tx:
+        # Match the user-first lock order used when issuing reset links.
+        user = tx.execute(
+            """SELECT u.id FROM users u JOIN password_resets r ON r.user_id=u.id
+               WHERE r.digest=%s AND r.expires_at>now() FOR UPDATE OF u""",
+            (digest(data.token),),
+        ).fetchone()
+        if not user:
+            raise HTTPException(400, "This reset link is invalid or expired. Request a new one.")
         row = tx.execute(
             "DELETE FROM password_resets WHERE digest=%s AND expires_at>now() RETURNING user_id",
             (digest(data.token),),
