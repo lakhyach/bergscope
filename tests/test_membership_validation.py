@@ -1,7 +1,6 @@
 import pytest
-from pydantic import ValidationError
-
 from iceberg_ledger.api import Membership
+from pydantic import ValidationError
 
 
 def test_invitation_email_normalized():
