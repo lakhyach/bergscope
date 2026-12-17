@@ -43,7 +43,9 @@ def selected_targets(graph, selection):
     return targets, incomplete or not targets
 
 
-def analyze(bundle, options: AnalysisOptions):
+def analyze(bundle, options: AnalysisOptions, *, engine_version: str = "0.1.1"):
+    if engine_version not in {"0.1.0", "0.1.1"}:
+        raise ValueError("Unsupported evidence engine version")
     graph = walk_roots(bundle.index.roots, bundle.load)
     scope = bundle.inventory.scope
     prefix = f"s3://{scope.bucket}/{scope.prefix}"
@@ -119,7 +121,8 @@ def analyze(bundle, options: AnalysisOptions):
                 continue
             # A reachable path hidden by a delete marker may indicate data loss. Its older
             # versions remain recovery material and are never counted as recoverable cost.
-            recoverable = complete and not references and age_hours >= options.minimum_age_hours
+            recoverable = (complete and (engine_version == "0.1.0" or not options.lifecycle_pending) and not references
+                           and age_hours >= options.minimum_age_hours)
             category = (
                 "retained-version" if not version.latest else
                 "delete-manifest-remnant" if "delete-manifest" in graph.baseline_kinds.get(uri, ()) else
@@ -158,7 +161,7 @@ def analyze(bundle, options: AnalysisOptions):
         verdict = INCONCLUSIVE
     return {
         "schema": "iceberg-ledger/report-v1",
-        "engine": "0.1.0",
+        "engine": engine_version,
         "scope": scope.model_dump(),
         "source": bundle.index.source,
         "selector": bundle.index.selector,

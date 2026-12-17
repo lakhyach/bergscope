@@ -54,6 +54,16 @@ def test_recent_candidate_requires_safety_window():
     assert result["findings"][0]["eligibleEstimate"] is False
 
 
+def test_pending_lifecycle_excludes_recovery_and_preserves_legacy_replay():
+    bundle = read_bundle(demo_bundle("versioning"))
+    options = AnalysisOptions(lifecycle_pending=True)
+    current = analyze(bundle, options)
+    assert current["summary"]["wastedBytes"] == 0
+    assert current["findings"][0]["eligibleEstimate"] is False
+    legacy = analyze(bundle, options, engine_version="0.1.0")
+    assert legacy["summary"]["wastedBytes"] == 64_000_000_000
+
+
 def test_partition_selection_replays_baseline():
     index, inventory, resources = fixture("clean")
     narrowed = index.model_copy(update={"targets": [], "selection": Selection(partition={"day": "2026-10-01"})})

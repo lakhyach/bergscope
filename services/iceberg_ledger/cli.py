@@ -264,7 +264,8 @@ def main():
             if args.command == "replay" and accepted:
                 payload = report["payload"]
                 bundle = read_bundle(Path(args.bundle).read_bytes())
-                replayed = analyze(bundle, AnalysisOptions.model_validate(payload["options"]))
+                replayed = analyze(bundle, AnalysisOptions.model_validate(payload["options"]),
+                                   engine_version=payload["engine"])
                 accepted = result["reproduced"] = replayed == payload
             print_json(result)
             return 0 if accepted else 1
