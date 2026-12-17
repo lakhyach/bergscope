@@ -25,6 +25,15 @@ type AlertIncident = { id: string; monitor_id: string; kind: string; status: "op
   first_seen_at: string; last_seen_at: string; resolved_at: string | null; occurrence_count: number;
   latest_run_id: string; acknowledged_at: string | null; acknowledged_by_email: string | null;
   detail: Record<string, unknown> | null };
+const incidentGuidance: Record<string, string> = {
+  scan_failed: "Open the source run for its error. Check the connection and permissions before resuming the monitor.",
+  coverage: "Review the coverage gaps in the source report. Resolve missing access or wait for lifecycle processing before relying on estimates.",
+  policy_drift: "Compare the recorded table policy changes with your intended retention settings.",
+  storage_leak: "Review candidate object versions and their lineage before considering cleanup outside Bergscope.",
+  missing_referenced_object: "Check the referenced paths and version inventory with your storage owner before changing objects.",
+  deletion_retained: "Review the retained snapshot references and object versions for the requested deletion targets.",
+  plan_limit: "Review the workspace’s monthly run allowance and next scheduled attempt before changing the plan.",
+};
 type NotificationPreference = { email_alerts: boolean; email_configured: boolean };
 type AlertDelivery = { id: string; kind: string; status: "pending" | "sending" | "sent" | "failed" | "cancelled";
   attempt_count: number; next_attempt_at: string; sent_at: string | null; last_error: string | null; created_at: string };
@@ -568,6 +577,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
           {incidents.length ? incidents.map(incident => <article className={`run-row incident-record incident-${incident.status}`} key={incident.id}>
             <div className="incident-copy"><span className="incident-status">{incident.status.replaceAll("_", " ")}</span>
               <strong>{incident.kind.replaceAll("_", " ")}</strong>
+              {incident.status !== "resolved" && incidentGuidance[incident.kind] && <small>{incidentGuidance[incident.kind]}</small>}
               <small>Seen {incident.occurrence_count} {incident.occurrence_count === 1 ? "time" : "times"} · First {new Date(incident.first_seen_at).toLocaleString()} · Last {new Date(incident.last_seen_at).toLocaleString()}</small>
               {incident.status === "acknowledged" && <small>Acknowledged by {incident.acknowledged_by_email || "a former member"} · {incident.acknowledged_at ? new Date(incident.acknowledged_at).toLocaleString() : ""}</small>}
               {incident.resolved_at && <small>Resolved {new Date(incident.resolved_at).toLocaleString()}</small>}
