@@ -1187,10 +1187,11 @@ def monitor_history(workspace: UUID, identity: UUID, request: Request):
             and not isinstance(previous_summary.get(key), bool)
         }
         try:
-            delta["monthlyUsd"] = format(
-                Decimal(str(current_summary["monthlyUsd"])) - Decimal(str(previous_summary["monthlyUsd"])),
-                ".8f",
-            )
+            if not current_summary.get("unpricedBytes") and not previous_summary.get("unpricedBytes"):
+                delta["monthlyUsd"] = format(
+                    Decimal(str(current_summary["monthlyUsd"])) - Decimal(str(previous_summary["monthlyUsd"])),
+                    ".8f",
+                )
         except (KeyError, InvalidOperation, TypeError, ValueError):
             pass
         if index == 0 and len(rows) > 1:

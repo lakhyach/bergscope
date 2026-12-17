@@ -42,7 +42,7 @@ type MonitorFindingChanges = { status: "detail_limit" } | { status: "unavailable
 type MonitorDelta = { wastedBytes?: number; monthlyUsd?: string; findings?: number;
   objects?: number; versions?: number; reachable?: number; findingChanges?: MonitorFindingChanges };
 type MonitorSnapshot = { id: string; status: string; created_at: string; changed_at: string; fingerprint: string;
-  summary: { wastedBytes: number; monthlyUsd: string; findings: number; reachable: number; objects: number; versions: number };
+  summary: { wastedBytes: number; monthlyUsd: string; unpricedBytes?: number; findings: number; reachable: number; objects: number; versions: number };
   coverage_issues: string[]; verdict: string;
   comparison: { status: "baseline" | "not_comparable" } | { status: "comparable"; delta: MonitorDelta } };
 type PreflightResult = { ok: boolean; readOnly: boolean; checks: { name: string; status: "pass" | "warning" | "fail"; detail: string }[] };
@@ -509,7 +509,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             <p>Showing up to 50 completed runs for this monitor. Compare estimates only when scope and coverage match; a coverage gap is inconclusive.</p>
             {monitorHistory.rows.length ? <div className="dashboard-list">{monitorHistory.rows.map(snapshot => <article className="run-row monitor-snapshot" key={snapshot.id}>
               <span><strong>{snapshot.verdict || "Evidence recorded"}</strong><small>{new Date(snapshot.changed_at).toLocaleString()} · {snapshot.summary?.findings ?? 0} findings · {snapshot.summary?.objects ?? 0} objects / {snapshot.summary?.versions ?? 0} versions</small>
-                <small>{snapshot.summary?.wastedBytes != null ? `${(snapshot.summary.wastedBytes / 1_000_000_000).toFixed(2)} GB observed as potentially recoverable` : "Storage estimate unavailable"} · {snapshot.summary?.monthlyUsd != null ? `$${snapshot.summary.monthlyUsd}/month estimated` : "No price estimate"}</small>
+                <small>{snapshot.summary?.wastedBytes != null ? `${(snapshot.summary.wastedBytes / 1_000_000_000).toFixed(2)} GB observed as potentially recoverable` : "Storage estimate unavailable"} · {snapshot.summary?.monthlyUsd != null ? `$${snapshot.summary.monthlyUsd}/month estimated` : "No price estimate"}{!!snapshot.summary?.unpricedBytes && " · Partial pricing"}</small>
                 {snapshot.comparison.status === "comparable" && <small>Change from the previous comparable run: {typeof snapshot.comparison.delta.wastedBytes === "number" ? `${snapshot.comparison.delta.wastedBytes > 0 ? "+" : snapshot.comparison.delta.wastedBytes < 0 ? "−" : ""}${(Math.abs(snapshot.comparison.delta.wastedBytes) / 1_000_000_000).toFixed(2)} GB candidate bytes` : "candidate-byte change unavailable"} · {typeof snapshot.comparison.delta.monthlyUsd === "string" ? signedMoney(snapshot.comparison.delta.monthlyUsd) : "cost change unavailable"} · {typeof snapshot.comparison.delta.findings === "number" ? `${snapshot.comparison.delta.findings > 0 ? "+" : snapshot.comparison.delta.findings < 0 ? "−" : ""}${Math.abs(snapshot.comparison.delta.findings)} findings` : "finding change unavailable"}</small>}
                 {snapshot.comparison.status === "comparable" && snapshot.comparison.delta.findingChanges && <div className="monitor-drift-details">
                   <strong>Object-level change since previous comparable run</strong>

@@ -176,6 +176,33 @@ def test_monitor_history_suppresses_cross_engine_comparisons(monkeypatch):
     assert "_engine" not in response.json()[0]
 
 
+def test_monitor_history_suppresses_cost_delta_with_unpriced_bytes(monkeypatch):
+    rows = [{"id": uuid4(), "_engine": "0.1.2", "coverage_issues": [],
+             "summary": {"monthlyUsd": "2.00", "unpricedBytes": count}} for count in (100, 0)]
+
+    class Result:
+        def fetchall(self):
+            return rows
+
+    class Transaction:
+        def execute(self, query, *_args):
+            if "AS findings" in query:
+                return type("Details", (), {"fetchall": lambda self: []})()
+            return Result()
+
+    @contextmanager
+    def transaction(_scope):
+        yield Transaction()
+
+    monkeypatch.setattr(api_module, "transaction", transaction)
+    monkeypatch.setattr(api_module, "workspace_access", lambda *_args, **_kwargs: "member")
+    with TestClient(api_module.app) as client:
+        response = client.get(f"/api/workspaces/{uuid4()}/monitors/{uuid4()}/history")
+    assert response.status_code == 200
+    assert response.json()[0]["comparison"]["status"] == "comparable"
+    assert "monthlyUsd" not in response.json()[0]["comparison"]["delta"]
+
+
 def test_monitor_history_suppresses_deltas_even_when_same_coverage_gap_repeats(monkeypatch):
     workspace, monitor = uuid4(), uuid4()
     common = {"_scope": {"bucket": "lake", "prefix": "prod/"}, "_selection": None,
