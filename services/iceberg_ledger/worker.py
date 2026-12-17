@@ -6,7 +6,13 @@ from uuid import UUID, uuid4
 
 import httpx
 import redis
-from botocore.exceptions import ClientError, NoCredentialsError, PartialCredentialsError
+from botocore.exceptions import (
+    ClientError,
+    HTTPClientError,
+    NoCredentialsError,
+    PartialCredentialsError,
+)
+from botocore.exceptions import ConnectionError as CloudConnectionError
 from celery import Celery
 from psycopg.types.json import Jsonb
 
@@ -86,6 +92,9 @@ def run_scan(self, workspace, run_id):
     # Missing hosted credentials cannot recover by retrying the same task.
     # Fail immediately so the workspace shows the actionable identity error
     # instead of waiting through transient-error backoff.
+    except (CloudConnectionError, HTTPClientError, TimeoutError, ConnectionError):
+        if not schedule_retry(workspace, run_id, attempt, job["retry_count"]):
+            fail_run(workspace, run_id, attempt, "CloudServiceUnavailable")
     except (
         NoCredentialsError, PartialCredentialsError, ValueError, KeyError,
         OSError, RuntimeError, TypeError, EOFError,
@@ -101,26 +110,24 @@ def run_scan(self, workspace, run_id):
             fail_run(workspace, run_id, attempt, "CloudResourceMissing")
         elif code in {"ExpiredToken", "ExpiredTokenException", "InvalidClientTokenId"}:
             fail_run(workspace, run_id, attempt, "CloudCredentialsExpired")
-        elif job["retry_count"] < 2:
-            delay = 15 * (job["retry_count"] + 1)
-            with transaction(workspace) as tx:
-                tx.execute("""UPDATE runs SET status='queued', changed_at=now(), retry_count=retry_count+1,
-                              retry_after=now() + (%s * interval '1 second')
-                              WHERE workspace_id=%s AND id=%s AND attempt_token=%s""",
-                           (delay, workspace, run_id, attempt))
-            return  # Recovery dispatches the persisted retry when it becomes due.
-        else:
+        elif not schedule_retry(workspace, run_id, attempt, job["retry_count"]):
             fail_run(workspace, run_id, attempt, "CloudServiceUnavailable")
     except Exception as error:  # noqa: BLE001 - persist bounded retries for unexpected worker failures
-        if job["retry_count"] < 2:
-            delay = 15 * (job["retry_count"] + 1)
-            with transaction(workspace) as tx:
-                tx.execute("""UPDATE runs SET status='queued', changed_at=now(), retry_count=retry_count+1,
-                              retry_after=now() + (%s * interval '1 second')
-                              WHERE workspace_id=%s AND id=%s AND attempt_token=%s""",
-                           (delay, workspace, run_id, attempt))
-            return
-        fail_run(workspace, run_id, attempt, type(error).__name__)
+        if not schedule_retry(workspace, run_id, attempt, job["retry_count"]):
+            fail_run(workspace, run_id, attempt, type(error).__name__)
+
+
+def schedule_retry(workspace, run_id, attempt, retry_count):
+    """Persist a bounded retry for recovery to dispatch when due."""
+    if retry_count >= 2:
+        return False
+    delay = 15 * (retry_count + 1)
+    with transaction(workspace) as tx:
+        tx.execute("""UPDATE runs SET status='queued', changed_at=now(), retry_count=retry_count+1,
+                      retry_after=now() + (%s * interval '1 second')
+                      WHERE workspace_id=%s AND id=%s AND attempt_token=%s""",
+                   (delay, workspace, run_id, attempt))
+    return True
 
 
 def fail_run(workspace, run_id, attempt, category):

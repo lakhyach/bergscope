@@ -2,7 +2,8 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from botocore.exceptions import NoCredentialsError
+import pytest
+from botocore.exceptions import EndpointConnectionError, NoCredentialsError, ReadTimeoutError
 from iceberg_ledger import worker
 
 
@@ -166,7 +167,10 @@ def test_live_scan_fails_fast_when_hosted_aws_identity_is_missing(monkeypatch):
     assert "NoCredentialsError" not in failed_update[1][0]
 
 
-def test_transient_scan_failure_persists_backoff_and_exhausts_retries(monkeypatch):
+@pytest.mark.parametrize("failure", [Exception("temporary"), TimeoutError(),
+                                    EndpointConnectionError(endpoint_url="https://example.test"),
+                                    ReadTimeoutError(endpoint_url="https://example.test")])
+def test_transient_scan_failure_persists_backoff_and_exhausts_retries(monkeypatch, failure):
     workspace, run_id = uuid4(), uuid4()
     executed = []
     count = 0
@@ -193,7 +197,7 @@ def test_transient_scan_failure_persists_backoff_and_exhausts_retries(monkeypatc
 
     monkeypatch.setattr(worker, "transaction", transaction)
     monkeypatch.setattr(worker.CaptureConfig, "model_validate", lambda _: Configuration())
-    monkeypatch.setattr(worker, "captured", lambda *_: (_ for _ in ()).throw(Exception("temporary")))
+    monkeypatch.setattr(worker, "captured", lambda *_: (_ for _ in ()).throw(failure))
     worker.run_scan.run(str(workspace), str(run_id))
     assert any("retry_after=now()" in query and params[0] == 15 for query, params in executed)
     assert "retry_after<=now()" in executed[0][0]
