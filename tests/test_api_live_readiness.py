@@ -91,3 +91,38 @@ def test_scan_activity_is_workspace_scoped_and_accepts_supported_ranges(monkeypa
     assert response.status_code == 200
     assert response.json() == [{"day": "2026-12-15", "runs": 3}]
     assert requested == [(30, workspace, 30)]
+
+
+def test_dashboard_summary_uses_workspace_aggregates(monkeypatch):
+    workspace = uuid4()
+    access = []
+    queries = []
+
+    class Result:
+        def fetchone(self):
+            return {"retained": 140, "completed": 130, "failed": 10}
+
+        def fetchall(self):
+            return [{"day": "2026-12-15", "alerts": 125}]
+
+    class Transaction:
+        def execute(self, query, params):
+            queries.append((query, params))
+            return Result()
+
+    @contextmanager
+    def transaction(identity):
+        assert identity == workspace
+        yield Transaction()
+
+    monkeypatch.setattr(api_module, "workspace_access",
+                        lambda _request, identity, **kwargs: access.append((identity, kwargs["api_scope"])))
+    monkeypatch.setattr(api_module, "transaction", transaction)
+    with TestClient(api_module.app) as client:
+        response = client.get(f"/api/workspaces/{workspace}/dashboard/summary")
+    assert response.status_code == 200
+    assert response.json()["runs"]["retained"] == 140
+    assert response.json()["alertActivity"][0]["alerts"] == 125
+    assert access == [(workspace, "scans:read"), (workspace, "alerts:read")]
+    assert all(params == (workspace,) for _, params in queries)
+    assert all("LIMIT" not in query for query, _ in queries)

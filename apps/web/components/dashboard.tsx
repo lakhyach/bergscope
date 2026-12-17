@@ -19,10 +19,14 @@ export type DashboardRun = {
   id:string; created_at:string; changed_at?:string; status:string; summary?:Summary|null;
   scope?:{bucket:string;prefix:string}; fingerprint?:string;
 };
+export type DashboardSummary = {
+  runs: { retained:number; completed:number; failed:number };
+  alertActivity: { day:string; alerts:number }[];
+};
 type Props = {
   tab:PageId; current:{name:string;role:string;id:string}; runs:DashboardRun[];
   billing?:{account:{plan:string}|null;runLimit:number;usedRuns:number}; monitors:number;
-  runActivity:{day:string;runs:number}[]; alert?:string; alertHistory:number[]; dataReady:boolean; unavailable:string[]; lastRefreshed:Date|null;
+  runActivity:{day:string;runs:number}[]; alert?:string; aggregate?:DashboardSummary; dataReady:boolean; unavailable:string[]; lastRefreshed:Date|null;
   refreshing:boolean; refresh:()=>void; go:(page:PageId)=>void; view:(id:string)=>void; children:ReactNode;
 };
 const colors = ["#a252ff","#bf94ff","#538eff","#43cfc6","#879be9"];
@@ -136,7 +140,7 @@ export function Dashboard(p:Props) {
   const navigate=(id:PageId)=>{setMenu(false);go(id);};
   const open=()=>report?p.view(report.id):go("runs");
   const [focus,setFocus]=useState(0);
-  const summary=[["Retained runs",runs.length],["Successful runs",completed.length],["Failed runs",runs.filter(r=>r.status==="failed").length],["Scanned storage",bytes(s?.observedBytes)],["Recoverable",bytes(s?.wastedBytes)]];
+  const summary=[["Retained runs",fmt(p.aggregate?.runs.retained)],["Successful runs",fmt(p.aggregate?.runs.completed)],["Failed runs",fmt(p.aggregate?.runs.failed)],["Scanned storage",bytes(s?.observedBytes)],["Recoverable",bytes(s?.wastedBytes)]];
   return <div className="workspace-account ice">
     <aside className="ice-side">
       <Link href="/" className="ice-brand"><BergscopeMark/><span>Bergscope<small>Iceberg Analytics</small></span></Link>
@@ -180,7 +184,7 @@ export function Dashboard(p:Props) {
               {["data","manifests","metadata","other"].map((k,i)=><span key={k} title={bytes(s?.storageMix?.[k])}><i style={{background:["#19bf94","#5995ff","#b055ff","#ffb136"][i]}}/>{["Data files","Manifests","Metadata","Other"][i]} {s?.storageMix && s.observedBytes? (100*(s.storageMix[k]??0)/s.observedBytes).toFixed(1)+"%":"—"}</span>)}</div>
             </section>
             <button className="pane" onClick={open}><h2>Tables</h2><Layers className="stack"/><strong>{fmt(s?.tables)}</strong><small>Iceberg tables</small></button>
-            <button className="pane" onClick={()=>go("alerts")}><h2>Latest alert</h2><span>{p.alert?.replaceAll("_"," ")??(p.dataReady?"No active alerts":"Loading…")}</span><small>{s?fmt(s.findings)+" findings in last report":"Monitor incidents"}</small><Spark values={p.alertHistory} label="Loaded alerts per day · 30 days"/></button>
+            <button className="pane" onClick={()=>go("alerts")}><h2>Latest alert</h2><span>{p.alert?.replaceAll("_"," ")??(p.unavailable.includes("alert-incidents")?"Status unavailable":p.dataReady?"No active alerts":"Loading…")}</span><small>{s?fmt(s.findings)+" findings in last report":"Monitor incidents"}</small><Spark values={p.aggregate?.alertActivity.map(day=>day.alerts)??[]} label="Alert events per day · 30 days"/></button>
           </div>
         </section>
 
@@ -200,7 +204,7 @@ export function Dashboard(p:Props) {
           <button className="ice-primary" onClick={open}>{report?"View report":"Start first run"}<ArrowRight size={18}/></button>
         </aside>
         <section className="ice-bottom pane">
-          <div><h2 title="Latest 100 retained runs">Workspace summary</h2><div>{summary.map(([k,v])=><span key={k}><small>{k}</small>{p.dataReady?v:"—"}</span>)}</div></div>
+          <div><h2 title="All retained runs; storage estimates from latest completed run">Workspace summary</h2><div>{summary.map(([k,v])=><span key={k}><small>{k}</small>{p.dataReady?v:"—"}</span>)}</div></div>
           <div><h2>Quick actions</h2><div>
             <button disabled={p.refreshing} title={p.lastRefreshed?.toLocaleString()} onClick={p.refresh}><RefreshCw/>{p.refreshing?"Updating":"Refresh"}</button>
             <button onClick={()=>go("runs")}><Upload/>Upload bundle</button>

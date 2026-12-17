@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Dashboard, type DashboardRun, type PageId } from "./dashboard";
+import { Dashboard, type DashboardRun, type DashboardSummary, type PageId } from "./dashboard";
 import Link from "next/link";
 import { ArrowRight, Cloud, Download, Github, LogOut, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { api, jsonPost, Report } from "@/lib/report";
@@ -193,6 +193,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const owner = current.role === "owner";
   const [runs, setRuns] = useState<Run[]>([]);
   const [runActivity, setRunActivity] = useState<RunActivity[]>([]);
+  const [dashboardSummary, setDashboardSummary] = useState<DashboardSummary>();
   const [monitors, setMonitors] = useState<Monitor[]>([]);
   const [monitorHistory, setMonitorHistory] = useState<{ id: string; rows: MonitorSnapshot[] } | null>(null);
   const [alerts, setAlerts] = useState<Notice[]>([]);
@@ -225,7 +226,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
       catch { return path.split("?")[0]; }
     };
     const results = await Promise.all([
-      load("scans", setRuns), load("scans/activity?days=90", setRunActivity), load("monitors", setMonitors),
+      load("scans", setRuns), load("scans/activity?days=90", setRunActivity),
+      load("dashboard/summary", setDashboardSummary), load("monitors", setMonitors),
       load("alerts", setAlerts), load("alert-incidents", setIncidents), load("members", setTeam),
       load("notification-preferences", setNotificationPreference),
       ...(admin ? [load("keys", setTokens), load("analytics", setAnalytics), load("alert-deliveries", setAlertDeliveries)] : []),
@@ -393,8 +395,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const openAlerts = incidents.filter(i => i.status !== "resolved").length;
   return <Dashboard {...{tab, current, runs, billing, runActivity, dataReady, lastRefreshed, refreshing}}
     unavailable={refreshIssues}
-    alertHistory={runActivity.slice(-30).map(day => alerts.filter(entry =>
-      new Date(entry.created_at).toISOString().slice(0,10) === day.day.slice(0,10)).length)}
+    aggregate={dashboardSummary}
     alert={incidents.find(i => i.status !== "resolved")?.kind}
     monitors={monitors.filter(m => m.enabled && m.scope_state === "allowed").length}
     go={next => {setTab(next); window.scrollTo(0,0);}}

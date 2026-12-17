@@ -790,6 +790,30 @@ def scans(workspace: UUID, request: Request):
                           (workspace,)).fetchall()
 
 
+@api.get("/workspaces/{workspace}/dashboard/summary")
+def dashboard_summary(workspace: UUID, request: Request):
+    """Aggregate retained runs and alert events independently of paginated lists."""
+    workspace_access(request, workspace, api_scope="scans:read")
+    workspace_access(request, workspace, api_scope="alerts:read")
+    with transaction(workspace) as tx:
+        counts = tx.execute(
+            """SELECT count(*) AS retained, count(*) FILTER (WHERE status='completed') AS completed,
+                      count(*) FILTER (WHERE status='failed') AS failed
+               FROM runs WHERE workspace_id=%s""", (workspace,)
+        ).fetchone()
+        activity = tx.execute(
+            """WITH calendar AS (
+                   SELECT generate_series(current_date - 29, current_date, interval '1 day')::date AS day
+               ), daily AS (
+                   SELECT created_at::date AS day, count(*) AS alerts FROM alerts
+                   WHERE workspace_id=%s AND created_at >= current_date - 29 GROUP BY created_at::date
+               )
+               SELECT calendar.day, coalesce(daily.alerts, 0) AS alerts
+               FROM calendar LEFT JOIN daily USING (day) ORDER BY calendar.day""", (workspace,)
+        ).fetchall()
+        return {"runs": counts, "alertActivity": activity}
+
+
 @api.get("/workspaces/{workspace}/scans/activity")
 def scan_activity(workspace: UUID, request: Request, days: int = Query(default=90, ge=7, le=90)):
     """Return a bounded daily run count for the workspace dashboard chart."""
