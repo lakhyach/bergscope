@@ -4,8 +4,8 @@ from html import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 
 def findings_csv(report):
@@ -64,9 +64,13 @@ def html_workpaper(report):
     issues = "".join(f"<li>{escape(value)}</li>" for value in payload["coverageIssues"])
     notes = "".join(f"<li>{escape(value)}</li>" for value in estimate_notes(payload))
     return f"""<!doctype html><html lang="en"><meta charset="utf-8"><title>Bergscope Workpaper</title>
-<style>body{{font:16px system-ui;margin:3rem auto;max-width:90rem;padding:0 2rem;color:#142425}}
-th,td{{text-align:left;padding:.5rem;border-bottom:1px solid #abc;overflow-wrap:anywhere}}
-code{{overflow-wrap:anywhere}}h1{{font-size:2.6rem}}</style>
+<style>body{{font:16px "Inter Tight",system-ui,sans-serif;margin:3rem auto;max-width:90rem;padding:0 2rem;color:#101a34;background:#f4f3fa}}
+h1,h2,h3{{font-family:"Space Grotesk",system-ui,sans-serif;letter-spacing:-.035em;color:#21164a}}
+h1{{font-size:2.6rem}}h2{{color:#5836c6}}h3{{margin-top:2rem}}
+table{{width:100%;border-collapse:collapse;background:white}}
+th,td{{text-align:left;padding:.65rem;border-bottom:1px solid #dcd8ee;overflow-wrap:anywhere}}
+th{{background:#eae5ff;color:#382184}}code{{overflow-wrap:anywhere}}
+@media print{{body{{background:white;margin:0;padding:0}}thead{{display:table-header-group}}tr{{break-inside:avoid}}}}</style>
 <h1>Retention &amp; storage workpaper</h1><h2>{escape(payload["verdict"])}</h2>
 <p>Scope: {escape(payload["scope"]["bucket"] + "/" + payload["scope"]["prefix"])}</p>
 <p>Selector: {escape(payload["selector"])} · Provenance: {escape(payload["source"])}</p>
@@ -86,7 +90,8 @@ Use the JSON envelope to verify the signature or replay the bundle.</p>
 def pdf_page(title, lines):
     output = io.BytesIO()
     styles = getSampleStyleSheet()
-    styles["Title"].textColor = colors.HexColor("#183c36")
+    styles["Title"].textColor = colors.HexColor("#5836c6")
+    styles["BodyText"].textColor = colors.HexColor("#18213c")
     story = [Paragraph(escape(title), styles["Title"]), Spacer(1, 14)]
     for line in lines:
         story.extend([Paragraph(escape(str(line)), styles["BodyText"]), Spacer(1, 8)])
@@ -98,7 +103,17 @@ def pdf_workpaper(report):
     payload = report["payload"]
     scope = payload["scope"]
     summary = payload["summary"]
-    return pdf_page("Bergscope / Executive workpaper", [
+    output = io.BytesIO()
+    styles = getSampleStyleSheet()
+    styles["Title"].textColor = colors.HexColor("#5836c6")
+    styles["Heading2"].textColor = colors.HexColor("#382184")
+    body = ParagraphStyle("EvidenceBody", parent=styles["BodyText"], fontSize=9, leading=12,
+                          textColor=colors.HexColor("#18213c"), splitLongWords=True)
+    def paragraph(value):
+        return Paragraph(escape(str(value)), body)
+
+    story = [Paragraph("Bergscope · Retention &amp; storage workpaper", styles["Title"])]
+    lines = [
         payload["verdict"], f"Scope: {scope['bucket']}/{scope['prefix']}", f"Selector: {payload['selector']}",
         f"Provenance: {payload['source']}", f"Captured: {payload['capturedAt']}", f"Signed: {report['issuedAt']}",
         f"Estimated recoverable bytes: {summary['wastedBytes']:,}",
@@ -108,4 +123,37 @@ def pdf_workpaper(report):
         "Coverage: " + ("; ".join(payload["coverageIssues"]) or "Declared scope observed"),
         *estimate_notes(payload),
         "Use the signed JSON and original metadata bundle for file-level evidence and repeatable analysis.",
-    ])
+    ]
+    for line in lines:
+        story.extend([paragraph(line), Spacer(1, 6)])
+
+    def add_table(title, headers, rows, widths):
+        story.append(Paragraph(title, styles["Heading2"]))
+        if not rows:
+            story.append(paragraph("No entries reported."))
+            return
+        table = Table([[paragraph(v) for v in row] for row in [headers, *rows]],
+                      colWidths=widths, repeatRows=1, splitInRow=1, hAlign="LEFT")
+        table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eae5ff")),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f5f3fc")]),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LINEBELOW", (0, 0), (-1, 0), 1, colors.HexColor("#b7a7ed")),
+        ]))
+        story.append(table)
+
+    add_table("Deletion targets", ["Object", "Verdict", "Reason"],
+              [[p["path"], p["status"], p["reason"]] for p in payload["proof"]], [190, 105, 190])
+    add_table("Storage findings", ["Object / version", "Bytes", "Class"],
+              [[f"{f['path']} · {f['version']}", f"{f['bytes']:,}", f["category"]]
+               for f in payload["findings"]], [265, 95, 125])
+
+    def footer(canvas, doc):
+        canvas.setFont("Helvetica", 8)
+        canvas.setFillColor(colors.HexColor("#5836c6"))
+        canvas.drawString(40, 24, "Bergscope | Signed evidence workpaper")
+        canvas.drawRightString(A4[0] - 40, 24, str(doc.page))
+
+    SimpleDocTemplate(output, pagesize=A4, leftMargin=40, rightMargin=40,
+                      title="Bergscope retention and storage workpaper").build(story, onFirstPage=footer, onLaterPages=footer)
+    return output.getvalue()

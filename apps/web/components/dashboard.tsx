@@ -74,11 +74,14 @@ const mesh=seq(4).map(r=>{
 function MapArt({items,focus,setFocus,ink="orbitInk"}:{focus:number;setFocus:(i:number)=>void;ink?:string;items:[string,number|undefined][]}) {
   const count=items[focus][1];
   const density=count?Math.min(8,Math.ceil(Math.log10(count+1))):0;
-  const nodes=seq(24).map(i=>point(i+.3,24,153+12*Math.sin(i*1.8)+8*Math.cos(i*2.7)+density*Math.sin(i*.8)));
-  const path=nodes.map(([x,y],i)=>{
-    const [a,b]=nodes[(i+23)%24], [c,d]=nodes[(i+1)%24], [e,f]=nodes[(i+2)%24];
+  const frames=seq(5).map(phase=>seq(24).map(i=>point(i+.3,24,
+    153+12*Math.sin(i*1.8+phase*Math.PI/2)+8*Math.cos(i*2.7)+density*Math.sin(i*.8))));
+  const nodes=frames[0];
+  const outlines=frames.map(frame=>"M"+frame[0]+frame.map(([x,y],i)=>{
+    const [a,b]=frame[(i+23)%24], [c,d]=frame[(i+1)%24], [e,f]=frame[(i+2)%24];
     return "C"+[x+(c-a)/6,y+(d-b)/6,c-(e-x)/6,d-(f-y)/6,c,d].join(" ");
-  }).join(" ");
+  }).join(" "));
+  const waveName=ink+"Wave";
   return <div className="nebula">
     <svg viewBox="0 0 860 400" aria-hidden="true">
       <defs><linearGradient id={ink}><stop stopColor="#71b8ff"/><stop offset=".45" stopColor="#9b45ff"/><stop offset="1" stopColor="#689eff"/></linearGradient></defs>
@@ -93,9 +96,12 @@ function MapArt({items,focus,setFocus,ink="orbitInk"}:{focus:number;setFocus:(i:
           return <circle key={i} cx={x} cy={y} r={.45+i%7*.22} fill={i%8?"white":colors[focus]}/>;
         })}
       </g>)}
-      <g className="orbit-loop" fill="white">
-        <path d={"M"+nodes[0]+path} stroke={"url(#"+ink+")"} strokeWidth=".85" fill="none"/>
-        {nodes.map(([x,y],i)=><circle key={i} cx={x} cy={y} r={i%5===focus?3.3:1.95} stroke={colors[i%5]} strokeWidth={i%5===focus?1.7:1} className={i%5===focus?"ice-beacon":""}/>)}
+      <style>{`@keyframes ${waveName}{${outlines.map((d,i)=>`${i*25}%{d:path("${d}")}`).join("")}}`+
+        nodes.map((_,n)=>`@keyframes ${waveName}Node${n}{${frames.map((f,i)=>
+          `${i*25}%{cx:${f[n][0]}px;cy:${f[n][1]}px}`).join("")}}`).join("")}</style>
+      <g fill="white">
+        <path className="map-wave" style={{animationName:waveName}} d={outlines[0]} stroke={"url(#"+ink+")"} strokeWidth="1.1" fill="none"/>
+        {nodes.map(([x,y],i)=><circle key={i} cx={x} cy={y} style={{animationName:waveName+"Node"+i,animationDuration:"8s",animationTimingFunction:"ease-in-out",animationIterationCount:"infinite"}} r={i%5===focus?3.3:1.95} stroke={colors[i%5]} strokeWidth={i%5===focus?1.7:1} className={i%5===focus?"ice-beacon":""}/>)}
       </g>
     </svg>
     <BergscopeMark/>
