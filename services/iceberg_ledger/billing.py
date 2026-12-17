@@ -242,6 +242,8 @@ def persist_event(provider, event: BillingEvent):
                 "status": values["status"], "past_due_ends_at": values.get("past_due_ends_at")
             }) and values["plan"] == "design_partner"):
                 tx.execute("DELETE FROM workspace_plan_scopes WHERE workspace_id=%s", (event.workspace,))
+            if changed.rowcount and values["status"] in ACTIVE:
+                tx.execute("DELETE FROM checkout_reservations WHERE workspace_id=%s", (event.workspace,))
             if changed.rowcount and values["status"] == "active" and values["plan"] in PLANS and (
                 not old or old["status"] != "active"
             ):

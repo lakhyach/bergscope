@@ -1975,14 +1975,35 @@ def start_checkout(workspace: UUID, data: Checkout, request: Request):
     workspace_access(request, workspace, "owner", allow_key=False)
     rate("checkout:" + str(workspace), 10)
     with transaction(workspace) as tx:
+        tx.execute("SELECT id FROM workspaces WHERE id=%s FOR UPDATE", (workspace,))
         existing = tx.execute("SELECT status FROM billing_accounts WHERE workspace_id=%s", (workspace,)).fetchone()
         if existing and existing["status"] in {"active", "trialing", "on_trial", "trial", "past_due"}:
             raise HTTPException(409, "This workspace already has a subscription. Use the billing portal to manage it.")
+        reservation = tx.execute("""SELECT id,provider,plan,checkout_url FROM checkout_reservations
+                                    WHERE workspace_id=%s AND expires_at > now()""", (workspace,)).fetchone()
+        if reservation:
+            if reservation["provider"] == data.provider and reservation["plan"] == data.plan and reservation["checkout_url"]:
+                return {"url": reservation["checkout_url"]}
+            raise HTTPException(409, "A checkout is already in progress. Finish it or try again after it expires.")
+        reservation_id = uuid4()
+        tx.execute("""INSERT INTO checkout_reservations(workspace_id,id,provider,plan,expires_at)
+                      VALUES (%s,%s,%s,%s,now()+interval '2 minutes')
+                      ON CONFLICT(workspace_id) DO UPDATE SET id=excluded.id,provider=excluded.provider,
+                      plan=excluded.plan,checkout_url=NULL,expires_at=excluded.expires_at,created_at=now()""",
+                   (workspace, reservation_id, data.provider, data.plan))
     try:
         url = checkout(data.provider, data.plan, workspace, user_for(request)["email"])
     except (LookupError, httpx.HTTPError, stripe.StripeError):
+        # A provider may have accepted a request before a network timeout. Keep
+        # the short reservation until expiry to avoid immediate duplicate sessions.
         raise HTTPException(503, "Billing checkout is unavailable") from None
     with transaction(workspace) as tx:
+        tx.execute("SELECT id FROM workspaces WHERE id=%s FOR UPDATE", (workspace,))
+        saved = tx.execute("""UPDATE checkout_reservations SET checkout_url=%s,expires_at=now()+interval '15 minutes'
+                              WHERE workspace_id=%s AND id=%s AND expires_at > now() RETURNING id""",
+                           (url, workspace, reservation_id)).fetchone()
+        if not saved:
+            raise HTTPException(409, "Checkout reservation expired. Refresh billing before trying again.")
         tx.execute("INSERT INTO telemetry(workspace_id,name) VALUES (%s,'upgrade_started')", (workspace,))
     return {"url": url}
 

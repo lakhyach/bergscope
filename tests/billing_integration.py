@@ -5,6 +5,7 @@ import json
 import os
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
+from unittest.mock import patch
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -55,12 +56,26 @@ def main():
         assert registered.status_code == 201, registered.text
         workspace = registered.json()["workspace"]
         base = "/api/workspaces/" + workspace
+        # Exercise reservation persistence and RLS without contacting a payment provider.
+        with patch("iceberg_ledger.api.checkout", return_value="https://checkout.example.test/session") as checkout:
+            selection = {"provider": "dodo", "plan": "platform"}
+            first = client.post(base + "/billing/checkout", headers=ORIGIN, json=selection)
+            second = client.post(base + "/billing/checkout", headers=ORIGIN, json=selection)
+            conflict = client.post(base + "/billing/checkout", headers=ORIGIN,
+                                   json={"provider": "dodo", "plan": "enterprise"})
+            assert first.status_code == second.status_code == 200, (first.text, second.text)
+            assert first.json() == second.json() and checkout.call_count == 1
+            assert conflict.status_code == 409, conflict.text
+        with transaction(uuid4()) as tx:
+            assert tx.execute("SELECT count(*) AS n FROM checkout_reservations").fetchone()["n"] == 0
         stripe_event(client, "customer.subscription.updated", {
             "id": "sub_fixture", "object": "subscription", "status": "active",
             "customer": "cus_fixture", "metadata": {"workspace": workspace},
             "items": {"data": [{"price": {"id": "price_fixture"}}]},
         })
         assert client.get(base + "/billing").json()["runLimit"] == 30
+        with transaction(workspace) as tx:
+            assert tx.execute("SELECT count(*) AS n FROM checkout_reservations").fetchone()["n"] == 0
         stripe_event(client, "invoice.paid", {
             "id": "in_fixture", "object": "invoice", "currency": "usd", "amount_paid": 99900,
             "customer_name": "Synthetic Company", "customer_tax_ids": [{"type": "in_gst", "value": "DEMO-GSTIN"}],

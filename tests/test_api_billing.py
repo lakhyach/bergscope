@@ -27,6 +27,47 @@ from iceberg_ledger.model import Scope
 from iceberg_ledger.worker import queue
 
 
+def test_pending_checkout_is_reused_and_conflicting_plan_is_rejected(monkeypatch):
+    from contextlib import contextmanager
+
+    workspace = uuid4()
+    reservations = {}
+    calls = []
+
+    class Transaction:
+        def execute(self, query, params):
+            if "SELECT status FROM billing_accounts" in query:
+                return SimpleNamespace(fetchone=lambda: None)
+            if "SELECT id,provider,plan,checkout_url" in query:
+                return SimpleNamespace(fetchone=lambda: reservations or None)
+            if "INSERT INTO checkout_reservations" in query:
+                reservations.update(id=params[1], provider=params[2], plan=params[3], checkout_url=None)
+            if "UPDATE checkout_reservations" in query:
+                assert params[1:] == (workspace, reservations["id"])
+                reservations["checkout_url"] = params[0]
+                return SimpleNamespace(fetchone=lambda: {"id": reservations["id"]})
+            return SimpleNamespace()
+
+    @contextmanager
+    def transaction(scope):
+        assert scope == workspace
+        yield Transaction()
+
+    monkeypatch.setattr(api_module, "transaction", transaction)
+    monkeypatch.setattr(api_module, "check_origin", lambda _: None)
+    monkeypatch.setattr(api_module, "workspace_access", lambda *a, **kw: None)
+    monkeypatch.setattr(api_module, "rate", lambda *a: None)
+    monkeypatch.setattr(api_module, "user_for", lambda _: {"email": "buyer@example.test"})
+    monkeypatch.setattr(api_module, "checkout", lambda *args: calls.append(args) or "https://checkout.example")
+    selection = SimpleNamespace(provider="dodo", plan="platform")
+    first = api_module.start_checkout(workspace, selection, None)
+    assert api_module.start_checkout(workspace, selection, None) == first
+    with pytest.raises(HTTPException) as error:
+        api_module.start_checkout(workspace, SimpleNamespace(provider="dodo", plan="enterprise"), None)
+    assert error.value.status_code == 409
+    assert len(calls) == 1
+
+
 def test_monthly_run_quota_uses_separate_meter_that_survives_evidence_deletion(monkeypatch):
     workspace = uuid4()
     usage = []
