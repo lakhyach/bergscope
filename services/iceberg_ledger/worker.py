@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import redis
-from botocore.exceptions import NoCredentialsError, PartialCredentialsError
+from botocore.exceptions import ClientError, NoCredentialsError, PartialCredentialsError
 from celery import Celery
 from psycopg.types.json import Jsonb
 
@@ -92,6 +92,22 @@ def run_scan(self, workspace, run_id):
         category = (str(error) if isinstance(error, ValueError) and "Iceberg tables" in str(error)
                     else type(error).__name__)
         fail_run(workspace, run_id, attempt, category)
+    except ClientError as error:
+        code = error.response.get("Error", {}).get("Code", "")
+        if code in {"AccessDenied", "AccessDeniedException", "403", "UnauthorizedOperation"}:
+            fail_run(workspace, run_id, attempt, "CloudAccessDenied")
+        elif code in {"NoSuchBucket", "NoSuchKey", "NotFound", "404", "EntityNotFoundException"}:
+            fail_run(workspace, run_id, attempt, "CloudResourceMissing")
+        elif code in {"ExpiredToken", "ExpiredTokenException", "InvalidClientTokenId"}:
+            fail_run(workspace, run_id, attempt, "CloudCredentialsExpired")
+        elif self.request.retries < 2:
+            with transaction(workspace) as tx:
+                tx.execute("""UPDATE runs SET status='queued', changed_at=now()
+                              WHERE workspace_id=%s AND id=%s AND attempt_token=%s""",
+                           (workspace, run_id, attempt))
+            raise self.retry(countdown=15 * (self.request.retries + 1)) from error
+        else:
+            fail_run(workspace, run_id, attempt, "CloudServiceUnavailable")
     except Exception as error:
         if self.request.retries < 2:
             with transaction(workspace) as tx:
@@ -107,6 +123,8 @@ def fail_run(workspace, run_id, attempt, category):
         error_message = ("Bergscope could not authenticate to AWS STS with its hosted AWS identity, so this live scan "
                          "did not complete. Contact support to confirm hosted AWS access, or create an offline bundle "
                          "with the Inspector CLI.")
+    elif category in CLOUD_FAILURE_MESSAGES:
+        error_message = CLOUD_FAILURE_MESSAGES[category]
     else:
         error_message = (category if category.startswith("Capture contains ") else
                          f"Scan failed ({category}). Check scope, read access and bundle format.")
@@ -126,6 +144,18 @@ def fail_run(workspace, run_id, attempt, category):
                                  (workspace, run_id)).fetchone()
             if monitor and monitor["monitor_id"]:
                 record_incident(tx, workspace, monitor["monitor_id"], run_id, "scan_failed")
+
+
+CLOUD_FAILURE_MESSAGES = {
+    "CloudAccessDenied": "Cloud access was denied. Check the role trust policy and scoped read-only permissions, "
+                         "then run the connection check before retrying.",
+    "CloudResourceMissing": "A configured cloud resource was not found. Check the bucket, region, catalog and "
+                            "metadata paths, then run the connection check.",
+    "CloudCredentialsExpired": "Cloud credentials were rejected or expired. Check the configured role and "
+                               "hosted identity, then run the connection check.",
+    "CloudServiceUnavailable": "The cloud service could not complete the scan after retries. Check service "
+                               "availability and retry the scan later.",
+}
 
 
 def record_monitor(tx, workspace, run_id, monitor_id, payload):
