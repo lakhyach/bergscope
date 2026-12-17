@@ -61,7 +61,7 @@ from .compare import compare_reports
 from .db import add_workspace, digest, migrate, transaction
 from .demo import DEMO_NAMES, NOW, demo_bundle
 from .engine import analyze
-from .exports import findings_csv, html_workpaper, pdf_page, pdf_workpaper
+from .exports import comparison_csv, findings_csv, html_workpaper, pdf_page, pdf_workpaper
 from .live import CaptureConfig, connection_preflight, iam_policy
 from .model import AnalysisOptions, Model
 from .observability import install
@@ -998,7 +998,8 @@ def retry_scan(workspace: UUID, identity: UUID, request: Request):
 
 @api.get("/workspaces/{workspace}/compare")
 def compare_workspace_runs(workspace: UUID, request: Request, before: UUID, after: UUID,
-                           offset: int = Query(default=0, ge=0, le=400000)):
+                           offset: int = Query(default=0, ge=0, le=400000),
+                           format: Literal["json", "csv"] = "json"):
     """Compare retained signed reports inside the caller's workspace."""
     workspace_access(request, workspace, api_scope="scans:read")
     if before == after:
@@ -1017,6 +1018,13 @@ def compare_workspace_runs(workspace: UUID, request: Request, before: UUID, afte
     if left["created_at"] > right["created_at"]:
         raise HTTPException(400, "Choose the earlier run as the baseline")
     try:
+        if format == "csv":
+            comparison = compare_reports(left["report"], right["report"], trusted_keys(),
+                                        limit=len(left["report"]["payload"].get("findings", []))
+                                        + len(right["report"]["payload"].get("findings", [])))
+            return Response(comparison_csv(comparison), media_type="text/csv",
+                            headers={"Content-Disposition": 'attachment; filename="bergscope-comparison.csv"',
+                                     "Cache-Control": "no-store"})
         return compare_reports(left["report"], right["report"], trusted_keys(), offset=offset)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc

@@ -80,13 +80,13 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
     <p>Compare two completed runs with matching scope, table identities and analysis settings. Changes describe observations and do not establish deletion or savings.</p>
     {choices.length < 2 ? <p>Complete two comparable evidence runs to enable comparison. Browse older runs below to find additional candidates.</p> :
       <form className="form-stack" onSubmit={compare}>
-        <label>Baseline run<select required value={before} onChange={e => {
+        <label>Baseline run<select required disabled={busy} value={before} onChange={e => {
           const id = e.target.value; const run = choices.find(item => item.id === id);
           if (run) setSelectedRuns(previous => ({ ...previous, [id]: run }));
           setBefore(id); setResult(null);
         }}>
           <option value="">Select baseline</option>{options}</select></label>
-        <label>Later run<select required value={after} onChange={e => {
+        <label>Later run<select required disabled={busy} value={after} onChange={e => {
           const id = e.target.value; const run = choices.find(item => item.id === id);
           if (run) setSelectedRuns(previous => ({ ...previous, [id]: run }));
           setAfter(id); setResult(null);
@@ -97,6 +97,11 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
       </form>}
     {error && <p className="errors" role="alert">{error}</p>}
     {result && <div role="status"><p>Signatures and comparison scope verified.</p>
+      <a className="button outline-button compact" href={"/api/" + root + "compare?before=" + encodeURIComponent(before)
+        + "&after=" + encodeURIComponent(after) + "&format=csv"} download="bergscope-comparison.csv">
+        <Download size={15}/> Download comparison CSV
+      </a>
+      <small>Includes all changed findings and both source fingerprints. The CSV is derived from signed reports.</small>
       <ul>{Object.entries(result.delta).map(([key, delta]) => <li key={key}>{({
         wastedBytes: "Candidate bytes", objects: "Objects", versions: "Versions",
         findings: "Findings", monthlyUsd: "Estimated monthly USD"

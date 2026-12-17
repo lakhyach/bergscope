@@ -1,3 +1,5 @@
+import csv
+import io
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -11,11 +13,13 @@ def test_workspace_comparison_checks_scope_and_signatures(monkeypatch):
     workspace, before, after = uuid4(), uuid4(), uuid4()
     key = key_from_env()
     payload = {"engine": "1", "scope": {"bucket": "lake"}, "coverageIssues": [],
-               "policy": {"table": {"tableUuid": "one"}}, "summary": {"wastedBytes": 10}}
+               "policy": {"table": {"tableUuid": "one"}}, "summary": {"wastedBytes": 10}, "findings": []}
     now = datetime.now(UTC)
     rows = [{"id": before, "status": "completed", "created_at": now, "report": sign(payload, key)},
             {"id": after, "status": "completed", "created_at": now + timedelta(seconds=1),
-             "report": sign({**payload, "summary": {"wastedBytes": 15}}, key)}]
+             "report": sign({**payload, "summary": {"wastedBytes": 15},
+                             "findings": [{"path": "=unsafe", "version": "1", "bytes": 5,
+                                           "eligibleEstimate": True}]}, key)}]
     access = []
     monkeypatch.setattr(api_module, "workspace_access", lambda *a, **kw: access.append(kw))
     monkeypatch.setattr(api_module, "trusted_keys", lambda: [key.public_key().public_bytes_raw()])
@@ -37,8 +41,15 @@ def test_workspace_comparison_checks_scope_and_signatures(monkeypatch):
     with TestClient(api_module.app) as client:
         url = f"/api/workspaces/{workspace}/compare?before={before}&after={after}"
         assert client.get(url).json()["delta"]["wastedBytes"] == 5
+        export = client.get(url + "&format=csv")
+        assert export.status_code == 200
+        records = list(csv.DictReader(io.StringIO(export.text)))
+        assert records[0]["path"] == "'=unsafe"
+        assert records[0]["baseline_fingerprint"] == rows[0]["report"]["fingerprint"]
+        assert records[0]["later_fingerprint"] == rows[1]["report"]["fingerprint"]
         rows[1]["report"]["fingerprint"] = "0" * 64
         assert client.get(url).status_code == 409
+        assert client.get(url + "&format=csv").status_code == 409
         rows.pop()
         assert client.get(url).status_code == 404
     assert all(item == {"api_scope": "scans:read"} for item in access)

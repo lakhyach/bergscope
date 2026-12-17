@@ -8,6 +8,33 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 
+def spreadsheet_cell(value):
+    """Prevent untrusted object names from being interpreted as formulas."""
+    if isinstance(value, str) and (value.lstrip().startswith(("=", "+", "-", "@"))
+                                   or value.startswith(("\t", "\r", "\n"))):
+        return "'" + value
+    return value
+
+
+def comparison_csv(comparison):
+    """Export a derived comparison with its source fingerprints for review."""
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(["baseline_fingerprint", "later_fingerprint", "change", "path", "version",
+                     "before_category", "after_category", "before_bytes", "after_bytes",
+                     "before_eligible", "after_eligible", "before_storage_class", "after_storage_class",
+                     "before_monthly_usd", "after_monthly_usd"])
+    for row in comparison["findingChanges"]["rows"]:
+        before, after = row["before"] or {}, row["after"] or {}
+        writer.writerow(map(spreadsheet_cell, (
+            comparison["before"], comparison["after"], row["change"], row["path"], row["version"],
+            before.get("category"), after.get("category"), before.get("bytes"), after.get("bytes"),
+            before.get("eligibleEstimate"), after.get("eligibleEstimate"),
+            before.get("storageClass"), after.get("storageClass"),
+            before.get("monthlyUsd"), after.get("monthlyUsd"))))
+    return output.getvalue()
+
+
 def findings_csv(report):
     """Export observed findings for review, neutralizing spreadsheet formulas."""
     output = io.StringIO(newline="")
@@ -15,14 +42,8 @@ def findings_csv(report):
     writer.writerow(["report_fingerprint", "path", "version", "bytes", "category", "eligible_estimate", "monthly_usd",
                      "storage_class", "billable_bytes", "latest"])
 
-    def cell(value):
-        if isinstance(value, str) and (value.lstrip().startswith(("=", "+", "-", "@"))
-                                       or value.startswith(("\t", "\r", "\n"))):
-            return "'" + value
-        return value
-
     for finding in report["payload"]["findings"]:
-        writer.writerow([cell(value) for value in (report["fingerprint"], finding["path"], finding["version"],
+        writer.writerow([spreadsheet_cell(value) for value in (report["fingerprint"], finding["path"], finding["version"],
                          finding["bytes"], finding["category"], finding["eligibleEstimate"],
                          finding.get("monthlyUsd") if finding["eligibleEstimate"] else None,
                          finding.get("storageClass"), finding.get("billableBytes"), finding.get("latest"))])
