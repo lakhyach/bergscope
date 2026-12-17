@@ -54,6 +54,8 @@ def test_api_key_auth_updates_last_used_and_rejects_expired_key(monkeypatch):
     assert "RETURNING id,request_count" in statement
     assert "expires_at IS NULL OR expires_at>now()" in statement
     assert "scopes ? %s" in statement
+    assert "m.user_id=api_keys.created_by" in statement
+    assert "m.role IN ('owner','admin')" in statement
     assert parameters == (sha256(key.encode()).hexdigest(), workspace, "scans:read")
 
     class ExpiredTransaction:

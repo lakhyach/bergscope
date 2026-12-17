@@ -52,6 +52,8 @@ def workspace_access(request: Request, workspace: UUID, required="member", allow
                 """UPDATE api_keys SET last_used_at=now(), request_count=request_count+1
                    WHERE digest=%s AND workspace_id=%s AND (expires_at IS NULL OR expires_at>now())
                      AND scopes ? %s
+                     AND EXISTS (SELECT 1 FROM memberships m WHERE m.workspace_id=api_keys.workspace_id
+                                 AND m.user_id=api_keys.created_by AND m.role IN ('owner','admin'))
                    RETURNING id,request_count""",
                 (digest(key), workspace, api_scope),
             ).fetchone()
