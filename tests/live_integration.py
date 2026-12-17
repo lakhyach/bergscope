@@ -76,6 +76,19 @@ def main():
         assert not report["coverageIssues"], report["coverageIssues"]
         assert report["verdict"] == "Retained / Leaked"
         assert any(not finding["latest"] and finding["path"] == CONFIG["targets"][0] for finding in report["findings"])
+        review = base + "/scans/" + live.json()["id"] + "/reviews"
+        for action, expected in (("open", "opened"), ("approve", "approved"),
+                                 ("reopen", "reopened"), ("reject", "rejected")):
+            decision = client.post(review, headers=ORIGIN,
+                                   json={"action": action, "note": "Local integration review"})
+            assert decision.status_code == 200, decision.text
+            assert decision.json()["event"] == expected
+        packet = client.get(review + "/export")
+        assert packet.status_code == 200, packet.text
+        from iceberg_ledger.signing import verify_review_packet
+        verified = verify_review_packet(packet.json())
+        assert verified["valid"] and verified["reviewHistoryAuthenticated"], verified
+        assert verified["reviewCaseStatus"] == "rejected" and verified["reviewEventCount"] == 4
         monitor = client.post(base + "/monitors", headers=ORIGIN,
                               json={"config": CONFIG, "name": "Local fixture monitor", "schedule_hours": 24})
         assert monitor.status_code == 201, monitor.text

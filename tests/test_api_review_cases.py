@@ -2,6 +2,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
+import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 from iceberg_ledger import api as api_module
@@ -174,6 +175,47 @@ def test_assigned_reviewer_must_give_reason_for_requesting_more_evidence(monkeyp
     assert update[1][0] == "more_evidence"
     event = next(params for query, params in executed if "INSERT INTO review_events" in query)
     assert event[3:8] == (actor, "request_evidence", "List uncovered metadata files", None, fingerprint)
+
+
+@pytest.mark.parametrize(("action", "status"), [("approve", "approved"), ("reject", "rejected")])
+def test_review_decisions_use_database_and_verifier_event_names(monkeypatch, action, status):
+    workspace, run_id, actor = uuid4(), uuid4(), uuid4()
+    fingerprint = "b" * 64
+    _common(monkeypatch, "admin", actor)
+    executed = []
+
+    class Result:
+        def __init__(self, row=None):
+            self.row = row
+
+        def fetchone(self):
+            return self.row
+
+    class Transaction:
+        def execute(self, query, params):
+            executed.append((query, params))
+            if "SELECT status,report FROM runs" in query:
+                return Result({"status": "completed", "report": {"fingerprint": fingerprint}})
+            if "SELECT id,status" in query:
+                return Result({"id": uuid4(), "status": "pending", "report_fingerprint": fingerprint,
+                               "assigned_to": actor})
+            if "INSERT INTO review_events" in query:
+                assert params[4] in {"opened", "assigned", "approved", "rejected", "request_evidence", "reopened"}
+            return Result()
+
+    @contextmanager
+    def transaction(scope):
+        assert scope == workspace
+        yield Transaction()
+
+    monkeypatch.setattr(api_module, "transaction", transaction)
+    with TestClient(api_module.app) as client:
+        response = client.post(f"/api/workspaces/{workspace}/scans/{run_id}/reviews",
+                               json={"action": action, "note": "Reviewed source evidence"})
+    assert response.status_code == 200
+    assert response.json()["event"] == status
+    event = next(params for query, params in executed if "INSERT INTO review_events" in query)
+    assert event[4] == status
 
 
 def test_review_export_includes_only_matching_fingerprint_and_is_private(monkeypatch):

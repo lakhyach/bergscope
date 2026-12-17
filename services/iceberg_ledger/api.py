@@ -1874,7 +1874,7 @@ def update_review(workspace: UUID, identity: UUID, data: ReviewAction, request: 
                 tx.execute("""UPDATE review_cases SET status=%s,updated_at=now()
                               WHERE workspace_id=%s AND run_id=%s""",
                            (next_status, workspace, identity))
-                event_type = action
+                event_type = next_status if action in {"approve", "reject"} else action
 
         tx.execute(
             """INSERT INTO review_events(id,workspace_id,run_id,actor_id,event_type,note,assigned_to,report_fingerprint)
