@@ -27,6 +27,15 @@ type AlertIncident = { id: string; monitor_id: string; kind: string; status: "op
   first_seen_at: string; last_seen_at: string; resolved_at: string | null; occurrence_count: number;
   latest_run_id: string; acknowledged_at: string | null; acknowledged_by_email: string | null;
   detail: Record<string, unknown> | null };
+type PolicyChange = { table: string; field: string; before: unknown; after: unknown };
+function policyChangeDetails(detail: AlertIncident["detail"]): PolicyChange[] {
+  if (!Array.isArray(detail?.changes)) return [];
+  return detail.changes.filter((item): item is PolicyChange => !!item && typeof item === "object" &&
+    typeof item.table === "string" && typeof item.field === "string");
+}
+function policyValue(value: unknown): string {
+  return value == null ? "Not set" : typeof value === "string" ? value : JSON.stringify(value);
+}
 const incidentGuidance: Record<string, string> = {
   scan_failed: "Open the source run for its error. Check the connection and permissions before resuming the monitor.",
   coverage: "Review the coverage gaps in the source report. Resolve missing access or wait for lifecycle processing before relying on estimates.",
@@ -696,6 +705,18 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             <div className="incident-copy"><span className="incident-status">{incident.status.replaceAll("_", " ")}</span>
               <strong>{incident.kind.replaceAll("_", " ")}</strong>
               {incident.status !== "resolved" && incidentGuidance[incident.kind] && <small>{incidentGuidance[incident.kind]}</small>}
+              {incident.kind === "policy_drift" && incident.detail && <details>
+                <summary>Review observed policy changes</summary>
+                {policyChangeDetails(incident.detail).map((change, index) => <small key={index}>
+                  <code>{change.table}</code> · {change.field} · {policyValue(change.before)} → {policyValue(change.after)}
+                </small>)}
+                {typeof incident.detail?.changeCount === "number" && incident.detail.changeCount > 100 &&
+                  <small>Showing the first 100 of {incident.detail.changeCount} changes. Open the source run for full evidence.</small>}
+                {([['newlyObserved', 'Newly observed'], ['noLongerObserved', 'No longer observed']] as const).map(([key, label]) =>
+                  Array.isArray(incident.detail?.[key]) && (incident.detail[key] as unknown[]).filter((item): item is string => typeof item === "string")
+                    .map(table => <small key={key + table}>{label} · <code>{table}</code></small>))}
+                <small>Observation changes do not establish that a table was created or deleted.</small>
+              </details>}
               <small>Seen {incident.occurrence_count} {incident.occurrence_count === 1 ? "time" : "times"} · First {new Date(incident.first_seen_at).toLocaleString()} · Last {new Date(incident.last_seen_at).toLocaleString()}</small>
               {incident.status === "acknowledged" && <small>Acknowledged by {incident.acknowledged_by_email || "a former member"} · {incident.acknowledged_at ? new Date(incident.acknowledged_at).toLocaleString() : ""}</small>}
               {incident.resolved_at && <small>Resolved {new Date(incident.resolved_at).toLocaleString()}</small>}

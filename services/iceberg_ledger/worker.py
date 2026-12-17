@@ -158,6 +158,28 @@ CLOUD_FAILURE_MESSAGES = {
 }
 
 
+def policy_changes(previous, current):
+    """Summarize observed policy changes without treating a missing table as a deletion."""
+    changes = []
+    for table in sorted(previous.keys() & current.keys()):
+        before, after = previous[table], current[table]
+        if before == after or not isinstance(before, dict) or not isinstance(after, dict):
+            continue
+        if before.get("tableUuid") != after.get("tableUuid"):
+            changes.append({"table": table, "field": "tableUuid", "before": before.get("tableUuid"),
+                            "after": after.get("tableUuid")})
+            continue
+        for section in ("properties", "refs"):
+            old, new = before.get(section), after.get(section)
+            if not isinstance(old, dict) or not isinstance(new, dict):
+                continue
+            for key in sorted(old.keys() | new.keys()):
+                if old.get(key) != new.get(key):
+                    changes.append({"table": table, "field": section + "." + key,
+                                    "before": old.get(key), "after": new.get(key)})
+    return changes
+
+
 def record_monitor(tx, workspace, run_id, monitor_id, payload):
     previous = tx.execute("SELECT last_policy FROM monitors WHERE workspace_id=%s AND id=%s FOR UPDATE",
                           (workspace, monitor_id)).fetchone()["last_policy"]
@@ -172,7 +194,11 @@ def record_monitor(tx, workspace, run_id, monitor_id, payload):
         if previous is not None:
             changed = sorted(key for key in previous.keys() | policy.keys() if previous.get(key) != policy.get(key))
             if changed:
-                alerts.append(("policy_drift", {"tables": changed}))
+                details = policy_changes(previous, policy)
+                alerts.append(("policy_drift", {"tables": changed[:100], "tableCount": len(changed),
+                                                "changes": details[:100], "changeCount": len(details),
+                                                "newlyObserved": sorted(policy.keys() - previous.keys())[:100],
+                                                "noLongerObserved": sorted(previous.keys() - policy.keys())[:100]}))
         tx.execute("UPDATE monitors SET last_policy=%s WHERE workspace_id=%s AND id=%s",
                    (Jsonb(policy), workspace, monitor_id))
     if payload["summary"]["wastedBytes"]:

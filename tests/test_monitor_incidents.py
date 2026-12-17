@@ -3,6 +3,33 @@ from uuid import uuid4
 from iceberg_ledger import worker
 
 
+def test_policy_changes_explains_retention_without_inventing_missing_tables():
+    previous = {
+        "catalog.db.orders": {"tableUuid": "1", "properties": {"history.expire.max-snapshot-age-ms": "100"},
+                              "refs": {"main": {"type": "branch"}}},
+        "catalog.db.missing": {"tableUuid": "2"},
+    }
+    current = {
+        "catalog.db.orders": {"tableUuid": "1", "properties": {"history.expire.max-snapshot-age-ms": "200"},
+                              "refs": {"main": {"type": "branch", "min-snapshots-to-keep": 3}}},
+        "catalog.db.new": {"tableUuid": "3"},
+    }
+    changes = worker.policy_changes(previous, current)
+    assert changes == [
+        {"table": "catalog.db.orders", "field": "properties.history.expire.max-snapshot-age-ms",
+         "before": "100", "after": "200"},
+        {"table": "catalog.db.orders", "field": "refs.main", "before": {"type": "branch"},
+         "after": {"type": "branch", "min-snapshots-to-keep": 3}},
+    ]
+    assert worker.policy_changes(current, current) == []
+
+
+def test_policy_changes_identifies_replaced_table():
+    assert worker.policy_changes({"table": {"tableUuid": "old"}}, {"table": {"tableUuid": "new"}}) == [
+        {"table": "table", "field": "tableUuid", "before": "old", "after": "new"}
+    ]
+
+
 def test_monitor_alerts_group_by_monitor_and_notify_only_on_open(monkeypatch):
     workspace, monitor = uuid4(), uuid4()
     active = None
