@@ -133,8 +133,11 @@ def record_monitor(tx, workspace, run_id, monitor_id, payload):
                           (workspace, monitor_id)).fetchone()["last_policy"]
     policy = payload["policy"]
     alerts = []
-    if payload["coverageIssues"]:
-        alerts.append(("coverage", {"issues": payload["coverageIssues"]}))
+    coverage_issues = list(payload["coverageIssues"])
+    if payload.get("options", {}).get("lifecycle_pending", False):
+        coverage_issues.append("Lifecycle processing is pending")
+    if coverage_issues:
+        alerts.append(("coverage", {"issues": coverage_issues}))
     else:
         if previous is not None:
             changed = sorted(key for key in previous.keys() | policy.keys() if previous.get(key) != policy.get(key))
@@ -155,7 +158,7 @@ def record_monitor(tx, workspace, run_id, monitor_id, payload):
         record_incident(tx, workspace, monitor_id, run_id, kind)
     # A successful observation that no longer sees a condition closes its open
     # incident. Failed/partial captures never resolve prior evidence.
-    if not payload["coverageIssues"]:
+    if not payload["coverageIssues"] and not payload.get("options", {}).get("lifecycle_pending", False):
         tx.execute(
             """UPDATE alert_incidents SET status='resolved',resolved_at=now()
                WHERE workspace_id=%s AND monitor_id=%s AND status IN ('open','acknowledged')

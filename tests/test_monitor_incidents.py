@@ -71,3 +71,26 @@ def test_monitor_alerts_keep_incident_open_on_incomplete_coverage(monkeypatch):
     })
 
     assert not any("UPDATE alert_incidents SET status='resolved'" in query for query, _ in statements)
+
+
+def test_pending_lifecycle_keeps_monitor_incidents_open(monkeypatch):
+    statements = []
+    incidents = []
+
+    class Result:
+        def fetchone(self):
+            return {"last_policy": None}
+
+    class Transaction:
+        def execute(self, query, params=()):
+            statements.append((query, params))
+            return Result()
+
+    monkeypatch.setattr(worker, "record_incident", lambda *args: incidents.append(args[-1]))
+    worker.record_monitor(Transaction(), uuid4(), uuid4(), uuid4(), {
+        "policy": {}, "coverageIssues": [], "options": {"lifecycle_pending": True},
+        "summary": {"wastedBytes": 0, "danglingReferences": []}, "proof": [],
+    })
+    assert incidents == ["coverage"]
+    assert not any("UPDATE alert_incidents SET status='resolved'" in query for query, _ in statements)
+    assert not any("UPDATE monitors SET last_policy" in query for query, _ in statements)
