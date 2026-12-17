@@ -261,12 +261,24 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   }, [billingReturn, owner, root]);
   useEffect(() => {
     if (!selected) return;
+    let active = true;
+    let polling: ReturnType<typeof setInterval> | undefined;
     const stream = new EventSource("/api/" + root + "scans/" + selected + "/stream");
     const load = () => api<RunResult>(root + "scans/" + selected).then((data) => {
+      if (!active) return;
       setResult(data); setStatus(data.status);
-      if (data.status === "completed" || data.status === "failed") stream.close();
-    }).catch((error: Error) => setError(error.message));
+      if (data.status === "completed" || data.status === "failed") {
+        stream.close(); clearInterval(polling);
+        if (data.error) setError(data.error);
+      }
+    }).catch((error: Error) => { if (active) setError(error.message); });
     void load();
+    stream.onerror = () => {
+      if (!active || polling) return;
+      stream.close();
+      void load();
+      polling = setInterval(() => { void load(); }, 5000);
+    };
     stream.addEventListener("scan", (event: MessageEvent<string>) => {
       const data = JSON.parse(event.data) as RunResult;
       setStatus(data.status);
@@ -277,7 +289,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
         stream.close();
       }
     });
-    return () => stream.close();
+    return () => { active = false; stream.close(); clearInterval(polling); };
   }, [selected, root, refresh]);
 
   async function perform(action: () => Promise<void>) {
