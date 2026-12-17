@@ -1118,6 +1118,7 @@ def monitor_history(workspace: UUID, identity: UUID, request: Request):
                       r.report->'payload'->'selection' AS _selection,
                       r.report->'payload'->>'source' AS _source,
                       r.report->'payload'->>'selector' AS _selector,
+                      r.report->'payload'->>'engine' AS _engine,
                       r.report->'payload'->'options' AS _options
                FROM runs r
                JOIN monitors m ON m.workspace_id=r.workspace_id AND m.id=r.monitor_id
@@ -1129,8 +1130,9 @@ def monitor_history(workspace: UUID, identity: UUID, request: Request):
         if len(rows) > 1:
             current, previous = rows[:2]
             same_capture = all(current.get(key) == previous.get(key) for key in (
-                "_scope", "_selection", "_source", "_selector", "_options", "coverage_issues",
+                "_scope", "_selection", "_source", "_selector", "_engine", "_options", "coverage_issues",
             ))
+            same_capture = same_capture and bool(current.get("_engine"))
             full_coverage = not current.get("coverage_issues") and not previous.get("coverage_issues")
             if same_capture and full_coverage:
                 drift_rows = tx.execute(
@@ -1150,7 +1152,7 @@ def monitor_history(workspace: UUID, identity: UUID, request: Request):
 
     def comparison_signature(row):
         return tuple(row.get(key) for key in (
-            "_scope", "_selection", "_source", "_selector", "_options", "coverage_issues",
+            "_scope", "_selection", "_source", "_selector", "_engine", "_options", "coverage_issues",
         ))
 
     def finding_identity(item):
@@ -1162,7 +1164,7 @@ def monitor_history(workspace: UUID, identity: UUID, request: Request):
     drift_by_id = {str(row["id"]): row for row in drift_rows}
 
     for index, snapshot in enumerate(snapshots):
-        for key in ("_scope", "_selection", "_source", "_selector", "_options"):
+        for key in ("_scope", "_selection", "_source", "_selector", "_engine", "_options"):
             snapshot.pop(key, None)
         if index + 1 == len(snapshots):
             snapshot["comparison"] = {"status": "baseline"}
@@ -1171,7 +1173,7 @@ def monitor_history(workspace: UUID, identity: UUID, request: Request):
         if snapshot.get("coverage_issues") or previous.get("coverage_issues"):
             snapshot["comparison"] = {"status": "not_comparable"}
             continue
-        if comparison_signature(rows[index]) != comparison_signature(previous):
+        if not rows[index].get("_engine") or comparison_signature(rows[index]) != comparison_signature(previous):
             snapshot["comparison"] = {"status": "not_comparable"}
             continue
         current_summary = snapshot.get("summary") or {}
