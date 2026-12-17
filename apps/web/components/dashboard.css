@@ -171,3 +171,39 @@ main .shell.auth-page:has(.ice){
 .ice .map-wave{animation-duration:8s;animation-timing-function:ease-in-out;animation-iteration-count:infinite}
 .ice .sample-notice{padding:.6em;border-radius:7px;background:var(--ds-violet-soft);color:var(--ds-violet-deep)}
 @media(prefers-reduced-motion:reduce){.ice .map-wave{animation:none!important}}
+
+/* Compact workspace density, shared by every dashboard section. */
+@media(min-width:1051px){
+ .ice{grid-template-columns:216px minmax(0,1fr);font-size:14px;--gap:12px}
+ .ice-side{padding:18px 14px}
+ .ice-brand{font-size:20px}
+ .ice-side nav{gap:4px;margin-top:22px}
+ .ice .ice-side nav button{padding:9px 11px;gap:10px;border-radius:8px}
+ .ice-side nav svg{width:19px;height:19px}
+ .ice-top{margin-left:0;gap:9px}
+ .ice .ice-top button{padding:8px 12px;gap:10px;min-height:54px}
+ .ice-layout{gap:12px;grid-template-columns:minmax(0,1fr) minmax(220px,21%)}
+ .ice-center{gap:10px}
+ .ice-totals{height:84px;font-size:14px}
+ .ice-totals strong{font-size:26px}
+ .ice .ice-totals .halo svg,.ice .ice-summary .halo svg{width:48px;height:48px}
+ .ice .ice-map{min-height:clamp(260px,23vw,410px)}
+ .ice .pane,.ice .ice-layout button.pane{padding:10px 12px;border-radius:9px}
+ .ice-cards{gap:8px}
+ .ice-cards>.pane{gap:7px}
+ .ice-summary{gap:8px}
+ .ice-summary .halo{height:88px;margin:5px auto 0}
+ .ice .ice-summary>.pane{padding:10px 12px}
+ .ice .ice-summary>.ice-primary{padding:9px 12px}
+ .ice .workspace-stage{margin-top:12px}
+ .ice .workspace-stage .surface{padding:16px 18px;border-radius:10px}
+ .ice .workspace-stage .surface h2{font-size:1.16rem}
+ .ice .ice-title{font-size:1.55em;margin-bottom:8px}
+ .ice-bottom{gap:14px}
+ .ice .ice-bottom button{padding:8px 10px}
+}
+@media(min-width:1051px) and (max-width:1350px){
+ .ice{grid-template-columns:190px minmax(0,1fr)}
+ .ice-layout{grid-template-columns:minmax(0,1fr) 210px}
+ .ice-cards{grid-template-columns:1fr 1fr}
+}
