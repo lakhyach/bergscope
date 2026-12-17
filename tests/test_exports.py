@@ -1,4 +1,7 @@
-from iceberg_ledger.exports import estimate_notes, html_workpaper, pdf_workpaper
+import csv
+from io import StringIO
+
+from iceberg_ledger.exports import estimate_notes, findings_csv, html_workpaper, pdf_workpaper
 
 
 def test_workpapers_explain_unpriced_storage_and_pending_lifecycle():
@@ -15,3 +18,15 @@ def test_workpapers_explain_unpriced_storage_and_pending_lifecycle():
     assert any("pending" in note for note in notes)
     assert "Estimate assumptions" in html_workpaper(report)
     assert pdf_workpaper(report).startswith(b"%PDF")
+
+
+def test_findings_csv_escapes_spreadsheet_formulas_and_preserves_fingerprint():
+    report = {"fingerprint": "abc", "payload": {"findings": [
+        {"path": "s3://lake/a,b", "version": "=1+1", "bytes": 42, "category": "orphan",
+         "eligibleEstimate": True, "monthlyUsd": None},
+    ]}}
+    rows = list(csv.DictReader(StringIO(findings_csv(report))))
+    assert rows[0]["report_fingerprint"] == "abc"
+    assert rows[0]["path"] == "s3://lake/a,b"
+    assert rows[0]["version"] == "'=1+1"
+    assert rows[0]["monthly_usd"] == ""

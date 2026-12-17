@@ -59,7 +59,7 @@ from .bundle import MAX_UPLOAD, read_bundle
 from .db import add_workspace, digest, migrate, transaction
 from .demo import DEMO_NAMES, NOW, demo_bundle
 from .engine import analyze
-from .exports import html_workpaper, pdf_page, pdf_workpaper
+from .exports import findings_csv, html_workpaper, pdf_page, pdf_workpaper
 from .live import CaptureConfig, connection_preflight, iam_policy
 from .model import AnalysisOptions, Model
 from .observability import install
@@ -218,6 +218,9 @@ def sandbox_report(name):
 
 
 def public_download(report, kind):
+    if kind == "csv":
+        return Response(findings_csv(report), media_type="text/csv",
+                        headers={"Content-Disposition": 'attachment; filename="bergscope-findings.csv"'})
     if kind == "json":
         return JSONResponse(report, headers={"Content-Disposition": 'attachment; filename="ledger-proof.json"'})
     if kind == "html":

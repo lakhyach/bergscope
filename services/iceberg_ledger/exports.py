@@ -1,3 +1,4 @@
+import csv
 import io
 from html import escape
 
@@ -5,6 +6,24 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+
+
+def findings_csv(report):
+    """Export observed findings for review, neutralizing spreadsheet formulas."""
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(["report_fingerprint", "path", "version", "bytes", "category", "eligible_estimate", "monthly_usd"])
+
+    def cell(value):
+        if isinstance(value, str) and (value.lstrip().startswith(("=", "+", "-", "@"))
+                                       or value.startswith(("\t", "\r", "\n"))):
+            return "'" + value
+        return value
+
+    for finding in report["payload"]["findings"]:
+        writer.writerow([cell(value) for value in (report["fingerprint"], finding["path"], finding["version"],
+                         finding["bytes"], finding["category"], finding["eligibleEstimate"], finding["monthlyUsd"])])
+    return output.getvalue()
 
 
 def estimate_notes(payload):

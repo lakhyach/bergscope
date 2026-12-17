@@ -45,7 +45,7 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
     <div className="report-header">
       <span className={"verdict " + verdictClass}><ShieldCheck size={16}/>{payload.verdict}</span>
       <div className="export-actions" aria-label="Report exports">
-        <Download size={15}/>{(["json", "html", "pdf"] as const).map(format => <a key={format} href={exportBase + "/" + format}
+        <Download size={15}/>{(["json", "html", "pdf", "csv"] as const).map(format => <a key={format} href={exportBase + "/" + format}
           onClick={() => trackAnalyticsEvent("report_export", { format })}>{format.toUpperCase()}</a>)}
       </div>
     </div>
