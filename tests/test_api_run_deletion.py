@@ -6,6 +6,35 @@ from fastapi.testclient import TestClient
 from iceberg_ledger import api as api_module
 
 
+def test_deletion_impact_is_admin_scoped_and_reports_linked_records(monkeypatch):
+    workspace, run_id = uuid4(), uuid4()
+    access = []
+    queries = []
+    monkeypatch.setattr(api_module, "workspace_access", lambda *args, **kw: access.append((args[1:], kw)))
+
+    class Result:
+        def fetchone(self):
+            return {"status": "completed", "public_receipt": True, "review": True, "alerts": 2, "monitor_run": True}
+
+    class Transaction:
+        def execute(self, query, params):
+            queries.append((query, params))
+            return Result()
+
+    @contextmanager
+    def transaction(scope):
+        assert scope == workspace
+        yield Transaction()
+
+    monkeypatch.setattr(api_module, "transaction", transaction)
+    with TestClient(api_module.app) as client:
+        response = client.get(f"/api/workspaces/{workspace}/scans/{run_id}/deletion-impact")
+    assert response.json() == {"deletable": True, "public_receipt": True, "review": True,
+                               "alerts": 2, "monitor_run": True}
+    assert access == [((workspace, "admin"), {"allow_key": False})]
+    assert queries[0][1] == (workspace, run_id)
+
+
 @pytest.mark.parametrize("status", ["completed", "failed"])
 @pytest.mark.parametrize("has_receipt", [False, True])
 def test_admin_can_delete_terminal_run_and_is_told_if_public_receipt_remains(monkeypatch, status, has_receipt):

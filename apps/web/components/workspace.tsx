@@ -396,11 +396,15 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   function selectRun(id: string) { setResult(undefined); setStatus("loading"); setSelected(id); }
 
   function deleteRun(run: Run) {
-    const accepted = window.confirm(
-      "Permanently delete this completed or failed run, its uploaded bundle, report, linked review/alert history, and monitor snapshot entry? This does not refund the run allowance. A minimal usage record without the run ID, report, or bundle remains for quota and aggregate activity. Any published fingerprint receipt remains public, and downloaded copies cannot be recalled.",
-    );
-    if (!accepted) return;
     void perform(async () => {
+      const impact = await api<{ deletable: boolean; public_receipt: boolean; review: boolean; alerts: number; monitor_run: boolean }>(
+        root + "scans/" + run.id + "/deletion-impact",
+      );
+      if (!impact.deletable) { setMessage("Wait for this run to finish before deleting it."); return; }
+      const accepted = window.confirm(
+        `Permanently delete this run and its bundle and report?\n\nLinked review: ${impact.review ? "will be removed" : "none"}. Alert records: ${impact.alerts}. Monitor history: ${impact.monitor_run ? "affected" : "no linked monitor"}.\n\n${impact.public_receipt ? "A published fingerprint receipt remains public. " : ""}Downloaded copies cannot be recalled. The minimal usage record remains and the run allowance is not refunded.`,
+      );
+      if (!accepted) return;
       const result = await api<{ deleted: boolean; public_receipt_remains: boolean }>(
         root + "scans/" + run.id, { method: "DELETE" },
       );

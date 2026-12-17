@@ -959,6 +959,24 @@ def delete_scan(workspace: UUID, identity: UUID, request: Request):
     return {"deleted": True, "public_receipt_remains": receipt}
 
 
+@api.get("/workspaces/{workspace}/scans/{identity}/deletion-impact")
+def scan_deletion_impact(workspace: UUID, identity: UUID, request: Request):
+    workspace_access(request, workspace, "admin", allow_key=False)
+    with transaction(workspace) as tx:
+        row = tx.execute(
+            """SELECT r.status,r.report->>'fingerprint' AS fingerprint,
+                      EXISTS(SELECT 1 FROM receipts p WHERE p.fingerprint=r.report->>'fingerprint') AS public_receipt,
+                      EXISTS(SELECT 1 FROM review_cases c WHERE c.workspace_id=r.workspace_id AND c.run_id=r.id) AS review,
+                      (SELECT count(*) FROM alerts a WHERE a.workspace_id=r.workspace_id AND a.run_id=r.id) AS alerts,
+                      (r.monitor_id IS NOT NULL) AS monitor_run
+               FROM runs r WHERE r.workspace_id=%s AND r.id=%s""", (workspace, identity),
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "Evidence run not found")
+    return {"deletable": row["status"] not in {"queued", "running"}, "public_receipt": row["public_receipt"],
+            "review": row["review"], "alerts": row["alerts"], "monitor_run": row["monitor_run"]}
+
+
 @api.get("/workspaces/{workspace}/scans/{identity}/stream")
 async def stream_scan(workspace: UUID, identity: UUID, request: Request):
     await asyncio.to_thread(workspace_access, request, workspace, api_scope="scans:read")
