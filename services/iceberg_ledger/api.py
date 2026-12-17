@@ -308,7 +308,7 @@ class ContactSubmission(Model):
     email: str = Field(max_length=254)
     company: str = Field(default="", max_length=160)
     topic: Literal["Iceberg storage review", "Design-partner pilot", "Security and evidence boundary",
-                   "Workspace or billing support", "Other product question"]
+                   "Workspace or billing support", "Product feedback", "Other product question"]
     message: str = Field(min_length=12, max_length=3000)
     website: str = Field(default="", max_length=200)
 

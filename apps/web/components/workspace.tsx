@@ -744,6 +744,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
         {result?.status === "failed" && <><p role="alert">{result.error || "This run failed."}</p><RunRecovery error={result.error}/></>}
         <Link className="button outline-button compact" href={"/contact?context=evidence-review&run=" + encodeURIComponent(selected)}>
           Get help with this run</Link>
+        {result?.status === "completed" && <Link className="button outline-button compact"
+          href={"/contact?context=feedback&run=" + encodeURIComponent(selected)}>Share product feedback</Link>}
         {result?.report && <>
           <ReportView key={result.report.fingerprint} report={result.report} exportBase={"/api/" + root + "scans/" + selected + "/export"}/>
           <div className="inline-actions">

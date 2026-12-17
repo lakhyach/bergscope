@@ -21,6 +21,12 @@ test("evidence support includes a removable run reference", async ({ page }) => 
   await expect(page.getByText(run)).toHaveCount(0);
 });
 
+test("product feedback uses its own contact topic", async ({ page }) => {
+  await page.goto("/contact?context=feedback&run=12345678-1234-1234-1234-123456789abc");
+  await expect(page.getByLabel("How can we help?")).toHaveValue("Product feedback");
+  await expect(page.getByRole("button", { name: "Remove reference" })).toBeVisible();
+});
+
 test("sandbox findings, lineage, export and signature verify", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Find hidden storage. Prove what was deleted." })).toBeVisible();

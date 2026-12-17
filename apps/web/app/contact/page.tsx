@@ -10,13 +10,15 @@ export default function ContactPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [reviewHelp, setReviewHelp] = useState(false);
+  const [feedback, setFeedback] = useState(false);
   const [runReference, setRunReference] = useState("");
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("context") === "evidence-review") {
+    if (params.get("context") === "evidence-review" || params.get("context") === "feedback") {
       const reference = params.get("run") ?? "";
       const frame = requestAnimationFrame(() => {
-        setReviewHelp(true);
+        setReviewHelp(params.get("context") === "evidence-review");
+        setFeedback(params.get("context") === "feedback");
         if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reference)) {
           setRunReference(reference);
         }
@@ -36,7 +38,9 @@ export default function ContactPage() {
         topic: data.get("topic"), message: String(data.get("message") ?? "") +
           (runReference ? "\n\nEvidence run reference: " + runReference : ""), website: data.get("website"),
       }));
-      trackAnalyticsEvent("generate_lead", { topic: String(data.get("topic") ?? "other") });
+      if (data.get("topic") !== "Product feedback") {
+        trackAnalyticsEvent("generate_lead", { topic: String(data.get("topic") ?? "other") });
+      }
       setSent(true);
       form.reset();
     } catch (cause) {
@@ -55,7 +59,7 @@ export default function ContactPage() {
       {reviewHelp && <p role="status">For review support, describe the decision or evidence gap you need help with. Leave out credentials and customer data.</p>}
       {runReference && <p className="inline-note">Run reference to include with your message: <code>{runReference}</code>{" "}
         <button type="button" className="button outline-button compact" onClick={() => setRunReference("")}>Remove reference</button></p>}
-      <label>How can we help?<select name="topic" key={reviewHelp ? "review" : "default"} defaultValue={reviewHelp ? "Workspace or billing support" : ""} required><option value="" disabled>Select a topic</option><option>Iceberg storage review</option><option>Design-partner pilot</option><option>Security and evidence boundary</option><option>Workspace or billing support</option><option>Other product question</option></select></label>
+      <label>How can we help?<select name="topic" key={feedback ? "feedback" : reviewHelp ? "review" : "default"} defaultValue={feedback ? "Product feedback" : reviewHelp ? "Workspace or billing support" : ""} required><option value="" disabled>Select a topic</option><option>Iceberg storage review</option><option>Design-partner pilot</option><option>Security and evidence boundary</option><option>Workspace or billing support</option><option>Product feedback</option><option>Other product question</option></select></label>
       <div className="contact-fields"><label>Name<input name="name" autoComplete="name" required maxLength={120}/></label><label>Work email<input name="email" type="email" autoComplete="email" required maxLength={254}/></label></div>
       <label>Company <span>(optional)</span><input name="company" autoComplete="organization" maxLength={160}/></label>
       <label>What are you working through?<textarea name="message" rows={5} required minLength={12} maxLength={runReference ? 2900 : 3000} placeholder="For example: We need to understand whether old S3 versions are still reachable from retained Iceberg snapshots."/></label>
