@@ -4,6 +4,19 @@ from decimal import Decimal, InvalidOperation
 from .signing import verify
 
 
+def table_identities(payload):
+    """Return stable table identities while allowing retention properties to change."""
+    policy = payload.get("policy")
+    if not isinstance(policy, dict) or not policy:
+        return None
+    identities = {}
+    for name, entry in policy.items():
+        if not isinstance(entry, dict) or not isinstance(entry.get("tableUuid"), str) or not entry["tableUuid"]:
+            return None
+        identities[name] = entry["tableUuid"]
+    return identities
+
+
 def compare_reports(before, after, trusted_keys=()):
     for report in (before, after):
         result = verify(report, trusted_keys)
@@ -15,6 +28,8 @@ def compare_reports(before, after, trusted_keys=()):
     keys = ("schema", "engine", "scope", "selection", "source", "selector", "options")
     if any(left.get(key) != right.get(key) for key in keys) or not left.get("engine"):
         raise ValueError("Reports have different scope, engine, or analysis settings")
+    if table_identities(left) is None or table_identities(left) != table_identities(right):
+        raise ValueError("Reports have different or unavailable table identities")
     if left.get("coverageIssues") or right.get("coverageIssues"):
         raise ValueError("Reports with incomplete coverage cannot be compared")
     a, b = left["summary"], right["summary"]

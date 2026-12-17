@@ -5,6 +5,27 @@ from fastapi.testclient import TestClient
 from iceberg_ledger import api as api_module
 
 
+def test_monitor_history_rejects_changed_table_identity(monkeypatch):
+    rows = [{"id": uuid4(), "_engine": "0.1.2", "_tables": {"catalog.ns.table": identity},
+             "coverage_issues": [], "summary": {"wastedBytes": 100}} for identity in ("new", "old")]
+
+    class Transaction:
+        def execute(self, query, *_args):
+            assert "jsonb_object_agg" in query
+            return type("Result", (), {"fetchall": lambda self: rows})()
+
+    @contextmanager
+    def transaction(_scope):
+        yield Transaction()
+
+    monkeypatch.setattr(api_module, "transaction", transaction)
+    monkeypatch.setattr(api_module, "workspace_access", lambda *_args, **_kwargs: "member")
+    with TestClient(api_module.app) as client:
+        response = client.get(f"/api/workspaces/{uuid4()}/monitors/{uuid4()}/history")
+    assert response.json()[0]["comparison"] == {"status": "not_comparable"}
+    assert "_tables" not in response.json()[0]
+
+
 def test_monitor_history_returns_only_completed_snapshots_in_workspace(monkeypatch):
     workspace, monitor = uuid4(), uuid4()
     expected = [{
@@ -61,13 +82,15 @@ def test_monitor_history_computes_changes_only_between_matching_snapshots(monkey
          "summary": {"wastedBytes": 2_000_000_000, "monthlyUsd": "0.04600000", "findings": 2,
                      "reachable": 3, "objects": 7, "versions": 8},
          "coverage_issues": [], "verdict": "Observed", "_scope": scope, "_selection": None,
-         "_source": "glue", "_selector": "workspace", "_engine": "0.1.2", "_options": config},
+         "_source": "glue", "_selector": "workspace", "_engine": "0.1.2", "_options": config,
+         "_tables": {"catalog.ns.table": "uuid"}},
         {"id": uuid4(), "status": "completed", "created_at": "2026-12-13T12:00:00Z",
          "changed_at": "2026-12-13T12:01:00Z", "fingerprint": "a" * 64,
          "summary": {"wastedBytes": 1_000_000_000, "monthlyUsd": "0.02300000", "findings": 1,
                      "reachable": 2, "objects": 5, "versions": 6},
          "coverage_issues": [], "verdict": "Observed", "_scope": scope, "_selection": None,
-         "_source": "glue", "_selector": "workspace", "_engine": "0.1.2", "_options": config},
+         "_source": "glue", "_selector": "workspace", "_engine": "0.1.2", "_options": config,
+         "_tables": {"catalog.ns.table": "uuid"}},
     ]
     current_findings = [{"path": "s3://lake/prod/new.parquet", "version": "v2", "bytes": 200,
                          "latest": True, "storageClass": "STANDARD", "category": "unreferenced-file",
@@ -177,7 +200,7 @@ def test_monitor_history_suppresses_cross_engine_comparisons(monkeypatch):
 
 
 def test_monitor_history_suppresses_cost_delta_with_unpriced_bytes(monkeypatch):
-    rows = [{"id": uuid4(), "_engine": "0.1.2", "coverage_issues": [],
+    rows = [{"id": uuid4(), "_engine": "0.1.2", "_tables": {"table": "uuid"}, "coverage_issues": [],
              "summary": {"monthlyUsd": "2.00", "unpricedBytes": count}} for count in (100, 0)]
 
     class Result:
@@ -242,7 +265,7 @@ def test_monitor_history_suppresses_deltas_even_when_same_coverage_gap_repeats(m
 def test_monitor_history_caps_object_detail_for_large_customer_reports(monkeypatch):
     workspace, monitor = uuid4(), uuid4()
     common = {"_scope": {"bucket": "lake", "prefix": "prod/"}, "_selection": None,
-              "_source": "glue", "_selector": "workspace", "_engine": "0.1.2", "_options": {}, "coverage_issues": []}
+              "_source": "glue", "_selector": "workspace", "_engine": "0.1.2", "_options": {}, "coverage_issues": [], "_tables": {"table": "uuid"}}
     rows = [
         {"id": uuid4(), "status": "completed", "created_at": "2026-12-14T12:00:00Z",
          "changed_at": "2026-12-14T12:01:00Z", "fingerprint": "b" * 64,

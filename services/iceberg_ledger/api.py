@@ -1172,6 +1172,9 @@ def resume_monitor(workspace: UUID, identity: UUID, request: Request):
 @api.get("/workspaces/{workspace}/monitors/{identity}/history")
 def monitor_history(workspace: UUID, identity: UUID, request: Request):
     """Return bounded, tenant-scoped snapshots for a scheduled monitor."""
+    def valid_table_ids(tables):
+        return isinstance(tables, dict) and bool(tables) and all(isinstance(v, str) and v for v in tables.values())
+
     workspace_access(request, workspace, api_scope="monitors:read")
     drift_rows = []
     with transaction(workspace) as tx:
@@ -1186,7 +1189,10 @@ def monitor_history(workspace: UUID, identity: UUID, request: Request):
                       r.report->'payload'->>'source' AS _source,
                       r.report->'payload'->>'selector' AS _selector,
                       r.report->'payload'->>'engine' AS _engine,
-                      r.report->'payload'->'options' AS _options
+                      r.report->'payload'->'options' AS _options,
+                      (SELECT jsonb_object_agg(key, value->'tableUuid')
+                       FROM jsonb_each(CASE WHEN jsonb_typeof(r.report->'payload'->'policy')='object'
+                           THEN r.report->'payload'->'policy' ELSE '{}'::jsonb END)) AS _tables
                FROM runs r
                JOIN monitors m ON m.workspace_id=r.workspace_id AND m.id=r.monitor_id
                WHERE r.workspace_id=%s AND r.monitor_id=%s AND r.kind='monitor'
@@ -1197,9 +1203,9 @@ def monitor_history(workspace: UUID, identity: UUID, request: Request):
         if len(rows) > 1:
             current, previous = rows[:2]
             same_capture = all(current.get(key) == previous.get(key) for key in (
-                "_scope", "_selection", "_source", "_selector", "_engine", "_options", "coverage_issues",
+                "_scope", "_selection", "_source", "_selector", "_engine", "_options", "_tables", "coverage_issues",
             ))
-            same_capture = same_capture and bool(current.get("_engine"))
+            same_capture = same_capture and bool(current.get("_engine")) and valid_table_ids(current.get("_tables"))
             full_coverage = not current.get("coverage_issues") and not previous.get("coverage_issues")
             if same_capture and full_coverage:
                 drift_rows = tx.execute(
@@ -1219,7 +1225,7 @@ def monitor_history(workspace: UUID, identity: UUID, request: Request):
 
     def comparison_signature(row):
         return tuple(row.get(key) for key in (
-            "_scope", "_selection", "_source", "_selector", "_engine", "_options", "coverage_issues",
+            "_scope", "_selection", "_source", "_selector", "_engine", "_options", "_tables", "coverage_issues",
         ))
 
     def finding_identity(item):
@@ -1231,7 +1237,7 @@ def monitor_history(workspace: UUID, identity: UUID, request: Request):
     drift_by_id = {str(row["id"]): row for row in drift_rows}
 
     for index, snapshot in enumerate(snapshots):
-        for key in ("_scope", "_selection", "_source", "_selector", "_engine", "_options"):
+        for key in ("_scope", "_selection", "_source", "_selector", "_engine", "_options", "_tables"):
             snapshot.pop(key, None)
         if index + 1 == len(snapshots):
             snapshot["comparison"] = {"status": "baseline"}
@@ -1240,7 +1246,8 @@ def monitor_history(workspace: UUID, identity: UUID, request: Request):
         if snapshot.get("coverage_issues") or previous.get("coverage_issues"):
             snapshot["comparison"] = {"status": "not_comparable"}
             continue
-        if not rows[index].get("_engine") or comparison_signature(rows[index]) != comparison_signature(previous):
+        if (not rows[index].get("_engine") or not valid_table_ids(rows[index].get("_tables"))
+                or comparison_signature(rows[index]) != comparison_signature(previous)):
             snapshot["comparison"] = {"status": "not_comparable"}
             continue
         current_summary = snapshot.get("summary") or {}
