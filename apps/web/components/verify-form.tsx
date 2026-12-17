@@ -9,6 +9,7 @@ import { trackAnalyticsEvent } from "@/lib/analytics";
 type Result = { valid?: boolean; trustedIssuer?: boolean; registered?: boolean; issuedAt?: string; observedAt?: string | null;
   source?: string; fingerprint?: string; reviewPacket?: boolean; reportSignatureValid?: boolean;
   reviewPacketConsistent?: boolean; reviewHistoryAuthenticated?: boolean; reviewCaseStatus?: string;
+  packetSignatureValid?: boolean; packetTrustedIssuer?: boolean;
   reviewEventCount?: number; reviewHistoryNotice?: string };
 
 export function VerifyForm() {
@@ -64,6 +65,7 @@ export function VerifyForm() {
           result.registered ? "Receipt found" : "No public receipt found"}</h2>
         {result.valid && <p>{result.trustedIssuer ? "Issuer key matches Bergscope's trusted key set." : "The signature verifies against the embedded key. Verify issuer identity separately."}</p>}
         {result.reviewPacket && result.reviewPacketConsistent && <p>Review case: {result.reviewCaseStatus ?? "unknown"} · {result.reviewEventCount ?? 0} linked events.</p>}
+        {result.packetSignatureValid && <p>{result.packetTrustedIssuer ? "Review packet signature matches a trusted Bergscope key." : "Review packet signature is valid against its embedded key. Verify the issuer independently."}</p>}
         {result.reviewPacket && result.reviewHistoryNotice && <p className="inline-note">{result.reviewHistoryNotice}</p>}
         {result.issuedAt && <p>Signed issuance time <time dateTime={result.issuedAt}>{result.issuedAt}</time></p>}
         {result.observedAt && <p>Bergscope receipt recorded at <time dateTime={result.observedAt}>{result.observedAt}</time></p>}
@@ -72,6 +74,6 @@ export function VerifyForm() {
         {result.fingerprint && <code>{result.fingerprint}</code>}
       </motion.div>}</AnimatePresence>
     </div>
-    <p className="inline-note">Uploaded JSON is checked for this request and is not retained. A report signature authenticates the signed report, not the review decisions or notes included in a review packet. A published receipt records when Bergscope observed that fingerprint.</p>
+    <p className="inline-note">Uploaded JSON is checked for this request and is not retained. Version 1.1 review packets also sign the exported review history. Older packets link review records to the report without authenticating those records. A published receipt records when Bergscope observed that fingerprint.</p>
   </div>;
 }

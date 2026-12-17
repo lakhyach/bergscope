@@ -1628,12 +1628,15 @@ def export_review(workspace: UUID, identity: UUID, request: Request):
         ).fetchall()
         if any(event["report_fingerprint"] != fingerprint for event in events):
             raise HTTPException(409, "Review history contains a different report fingerprint")
-    packet = {
-        "schema_version": "1.0",
+    packet = jsonable_encoder({
+        "schema_version": "1.1",
         "generated_at": datetime.now(UTC),
         "report": report,
         "review": {"case": case, "events": events},
-    }
+    })
+    authentication = sign(packet, key_from_env())
+    authentication.pop("payload")
+    packet["authentication"] = authentication
     return JSONResponse(
         jsonable_encoder(packet),
         headers={"Content-Disposition": f'attachment; filename="bergscope-review-{identity}.json"',

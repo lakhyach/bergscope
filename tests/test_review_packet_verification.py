@@ -48,6 +48,19 @@ def test_review_packet_does_not_claim_that_mutable_review_notes_are_signed():
     assert "not cryptographically signed" in result["reviewHistoryNotice"]
 
 
+def test_signed_review_packet_detects_changed_notes_and_decisions():
+    key, packet = _packet()
+    packet["schema_version"] = "1.1"
+    authentication = sign(packet, key)
+    authentication.pop("payload")
+    packet["authentication"] = authentication
+    result = verify_review_packet(packet, [key.public_key().public_bytes_raw()])
+    assert result["valid"] and result["packetSignatureValid"] and result["packetTrustedIssuer"]
+    assert result["reviewHistoryAuthenticated"] is True
+    packet["review"]["events"][0]["note"] = "Changed after export"
+    assert verify_review_packet(packet)["valid"] is False
+
+
 def test_review_packet_rejects_case_or_event_fingerprint_mismatch():
     _, packet = _packet()
     packet["review"]["events"][0]["report_fingerprint"] = "f" * 64

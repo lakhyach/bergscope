@@ -219,7 +219,8 @@ def test_review_export_includes_only_matching_fingerprint_and_is_private(monkeyp
     assert "no-store" in response.headers["cache-control"]
     assert f"bergscope-review-{run_id}.json" in response.headers["content-disposition"]
     packet = response.json()
-    assert packet["schema_version"] == "1.0"
+    assert packet["schema_version"] == "1.1"
+    assert api_module.verify_review_packet(packet)["reviewHistoryAuthenticated"] is True
     assert packet["report"]["fingerprint"] == fingerprint
     assert packet["review"]["case"]["status"] == "approved"
     assert packet["review"]["events"][0]["report_fingerprint"] == fingerprint

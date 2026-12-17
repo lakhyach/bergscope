@@ -78,10 +78,29 @@ def verify_review_packet(packet: dict, trusted_keys=()) -> dict:
         ),
     }
     try:
-        if not isinstance(packet, dict) or set(packet) != {"schema_version", "generated_at", "report", "review"}:
-            raise ValueError("Unexpected review packet fields")
-        if packet["schema_version"] != "1.0":
+        if not isinstance(packet, dict):
+            raise TypeError("Unexpected review packet fields")
+        version = packet.get("schema_version")
+        expected = {"schema_version", "generated_at", "report", "review"}
+        if version == "1.1":
+            expected.add("authentication")
+        if set(packet) != expected or version not in {"1.0", "1.1"}:
             raise ValueError("Unsupported review packet schema")
+        if version == "1.1":
+            authentication = packet["authentication"]
+            if not isinstance(authentication, dict) or "payload" in authentication:
+                raise ValueError("Invalid packet authentication")
+            signed = {**authentication, "payload": {k: v for k, v in packet.items() if k != "authentication"}}
+            packet_result = verify(signed, trusted_keys)
+            result["packetSignatureValid"] = packet_result["valid"]
+            result["packetTrustedIssuer"] = packet_result["trustedIssuer"]
+            if not packet_result["valid"]:
+                return result
+            result["reviewHistoryAuthenticated"] = True
+            result["reviewHistoryNotice"] = (
+                "The issuing key signed the exported review history. Trust the history only if "
+                "the packet issuer is independently trusted."
+            )
         generated_at = datetime.fromisoformat(packet["generated_at"])
         if generated_at.utcoffset() is None:
             raise ValueError("Packet generation time must include a timezone")
