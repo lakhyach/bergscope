@@ -14,7 +14,9 @@ type Person = { email: string; workspaces: Membership[] };
 type Run = DashboardRun & { id: string; status: string; kind: string; created_at: string; error?: string };
 type RunResult = { status: string; report: Report | null; error?: string };
 
-type Comparison = { before: string; after: string; delta: Record<string, number | string>; note: string };
+type FindingState = { category?: string; eligibleEstimate?: boolean; bytes?: number; storageClass?: string; monthlyUsd?: string | null };
+type Comparison = { before: string; after: string; delta: Record<string, number | string>; note: string;
+  findingChanges?: { total: number; rows: { path: string; version: string; change: string; before: FindingState | null; after: FindingState | null }[] } };
 
 function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
   const completed = runs.filter(run => run.status === "completed");
@@ -52,7 +54,19 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
         wastedBytes: "Candidate bytes", objects: "Objects", versions: "Versions",
         findings: "Findings", monthlyUsd: "Estimated monthly USD"
       } as Record<string,string>)[key] ?? key} change: {delta}</li>)}</ul>
-      <p>{result.note}</p></div>}
+      <p>{result.note}</p>
+      {result.findingChanges && <details>
+        <summary>Object-level changes ({result.findingChanges.total.toLocaleString()})</summary>
+        <p>Changes reflect finding membership and attributes. A finding no longer reported does not establish deletion.</p>
+        {result.findingChanges.rows.map(row => <article className="run-row" key={row.path + row.version}>
+          <span className="wrap"><strong>{row.change}</strong><small>{row.path} · {row.version}</small>
+            <small>Before: {row.before ? `${row.before.category} · ${row.before.bytes?.toLocaleString()} bytes · ${row.before.eligibleEstimate ? "eligible" : "excluded"}` : "No finding"}</small>
+            <small>After: {row.after ? `${row.after.category} · ${row.after.bytes?.toLocaleString()} bytes · ${row.after.eligibleEstimate ? "eligible" : "excluded"}` : "No finding"}</small>
+          </span>
+        </article>)}
+        {result.findingChanges.total > result.findingChanges.rows.length && <p>Showing the first {result.findingChanges.rows.length} changes.</p>}
+      </details>}
+    </div>}
   </section>;
 }
 type ReviewEvent = { id: string; event_type: string; note: string; report_fingerprint: string;

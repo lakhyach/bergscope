@@ -1,4 +1,5 @@
 """Compare independently signed evidence without inferring cleanup or savings."""
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from .signing import verify
@@ -17,6 +18,31 @@ def table_identities(payload):
     return identities
 
 
+def finding_changes(left, right, limit=100):
+    """Compare observed versions by identity without inferring physical deletion."""
+    def index(payload):
+        return {(item["path"], item["version"]): item for item in payload.get("findings", [])
+                if isinstance(item.get("path"), str) and isinstance(item.get("version"), str)}
+
+    before, after = index(left), index(right)
+    changes = []
+    fields = ("category", "eligibleEstimate", "bytes", "storageClass", "monthlyUsd")
+    for identity in sorted(before.keys() | after.keys()):
+        old, new = before.get(identity), after.get(identity)
+        if old is None:
+            kind = "new finding"
+        elif new is None:
+            kind = "no longer reported"
+        elif any(old.get(field) != new.get(field) for field in fields):
+            kind = "changed finding"
+        else:
+            continue
+        changes.append({"path": identity[0], "version": identity[1], "change": kind,
+                        "before": {field: old.get(field) for field in fields} if old else None,
+                        "after": {field: new.get(field) for field in fields} if new else None})
+    return {"total": len(changes), "rows": changes[:limit]}
+
+
 def compare_reports(before, after, trusted_keys=()):
     for report in (before, after):
         result = verify(report, trusted_keys)
@@ -32,6 +58,9 @@ def compare_reports(before, after, trusted_keys=()):
         raise ValueError("Reports have different or unavailable table identities")
     if left.get("coverageIssues") or right.get("coverageIssues"):
         raise ValueError("Reports with incomplete coverage cannot be compared")
+    if (left.get("capturedAt") and right.get("capturedAt")
+            and datetime.fromisoformat(left["capturedAt"]) >= datetime.fromisoformat(right["capturedAt"])):
+        raise ValueError("The later capture must be newer than the baseline capture")
     a, b = left["summary"], right["summary"]
     delta = {key: b[key] - a[key] for key in ("wastedBytes", "objects", "versions", "findings")
              if type(a.get(key)) is int and type(b.get(key)) is int}
@@ -41,4 +70,5 @@ def compare_reports(before, after, trusted_keys=()):
         except (KeyError, InvalidOperation, TypeError, ValueError):
             pass
     return {"before": before["fingerprint"], "after": after["fingerprint"], "delta": delta,
+            "findingChanges": finding_changes(left, right),
             "note": "Changes are observations, not proof of deletion or realized savings."}

@@ -1,5 +1,5 @@
 import pytest
-from iceberg_ledger.compare import compare_reports
+from iceberg_ledger.compare import compare_reports, finding_changes
 from iceberg_ledger.signing import key_from_env, sign
 
 
@@ -28,3 +28,24 @@ def test_compare_omits_partial_cost_delta():
                "summary": {"wastedBytes": 10, "monthlyUsd": "1", "unpricedBytes": 5}}
     report = sign(payload, key)
     assert "monthlyUsd" not in compare_reports(report, report, [key.public_key().public_bytes_raw()])["delta"]
+
+
+def test_finding_changes_preserve_versions_and_do_not_claim_deletion():
+    a = {"path": "s3://lake/p", "version": "1", "bytes": 10, "eligibleEstimate": True}
+    b = {**a, "version": "2"}
+    result = finding_changes({"findings": [a]}, {"findings": [b]}, limit=1)
+    assert result["total"] == 2
+    assert len(result["rows"]) == 1
+    assert result["rows"][0]["change"] == "no longer reported"
+    changed = finding_changes({"findings": [a]}, {"findings": [{**a, "eligibleEstimate": False}]})
+    assert changed["rows"][0]["change"] == "changed finding"
+
+
+def test_comparison_requires_newer_capture_when_timestamps_available():
+    key = key_from_env()
+    payload = {"engine": "0.1.3", "capturedAt": "2026-12-17T10:00:00+00:00", "coverageIssues": [],
+               "policy": {"table": {"tableUuid": "one"}}, "summary": {"wastedBytes": 0, "monthlyUsd": "0"}}
+    before = sign(payload, key)
+    after = sign({**payload, "capturedAt": "2026-12-17T09:00:00+00:00"}, key)
+    with pytest.raises(ValueError, match="newer"):
+        compare_reports(before, after)
