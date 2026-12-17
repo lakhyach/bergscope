@@ -207,3 +207,25 @@ main .shell.auth-page:has(.ice){
  .ice-layout{grid-template-columns:minmax(0,1fr) 210px}
  .ice-cards{grid-template-columns:1fr 1fr}
 }
+
+/* Keep the workspace readable and information-dense on large displays. */
+@media(min-width:1051px){
+ .ice{grid-template-columns:190px minmax(0,1fr);font-size:14px;--gap:10px;line-height:1.4}
+ .ice-side{padding:14px 12px}
+ .ice-brand{font-size:18px}
+ .ice-side nav{margin-top:18px;gap:3px}
+ .ice .ice-side nav button{padding:7px 9px;gap:9px}
+ .ice-body{padding:12px}
+ .ice-top{gap:8px}
+ .ice .ice-top button{min-height:46px;padding:6px 10px}
+ .ice-layout{gap:10px;grid-template-columns:minmax(0,1fr) minmax(200px,19%)}
+ .ice-totals{height:68px}
+ .ice-totals strong{font-size:23px}
+ .ice .ice-map{min-height:clamp(240px,19vw,350px)}
+ .ice .pane,.ice .ice-layout button.pane,.ice .ice-summary>.pane{padding:8px 10px}
+ .ice-summary .halo{height:70px;margin:3px auto 0}
+ .ice .workspace-stage .surface{padding:13px 15px}
+ .ice .workspace-stage .surface h2{font-size:1.1rem}
+ .ice .ice-title{font-size:1.45em}
+ .ice .ice-summary>.ice-primary{padding:8px 10px}
+}

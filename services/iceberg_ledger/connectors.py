@@ -99,10 +99,9 @@ def capture_bundle(s3, scope, roots, *, targets=(), ownership_complete=False,
             raise BundleError("The live connector reads only conventional Iceberg metadata directories")
         if not key.endswith((".json", ".json.gz", ".avro")) or len(resources) >= MAX_MEMBERS - 2:
             raise BundleError("Unsupported or excessive metadata objects")
-        try:
-            response = s3.get_object(Bucket=bucket, Key=key)
-        except ClientError as error:
-            raise BundleError("Metadata object is missing or unreadable") from error
+        # Preserve provider error codes so the worker can distinguish access
+        # failures and missing objects from retryable service errors.
+        response = s3.get_object(Bucket=bucket, Key=key)
         with response["Body"] as body:
             raw = body.read(MAX_MEMBER + 1)
         total_size += len(raw)

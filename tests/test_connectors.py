@@ -1,6 +1,8 @@
 from time import sleep
 
 import boto3
+import pytest
+from botocore.exceptions import ClientError
 from iceberg_ledger.bundle import read_bundle
 from iceberg_ledger.connectors import capture_bundle
 from iceberg_ledger.demo import fixture
@@ -8,6 +10,23 @@ from iceberg_ledger.engine import RETAINED, analyze
 from iceberg_ledger.live import CaptureConfig, iam_policy
 from iceberg_ledger.model import AnalysisOptions
 from moto import mock_aws
+
+
+@pytest.mark.parametrize("code", ["SlowDown", "AccessDenied", "NoSuchKey"])
+def test_capture_preserves_metadata_provider_errors(monkeypatch, code):
+    from iceberg_ledger import connectors
+
+    index, inventory, _ = fixture("versioning")
+    monkeypatch.setattr(connectors, "list_inventory", lambda *_: inventory)
+    error = ClientError({"Error": {"Code": code}}, "GetObject")
+
+    class S3:
+        def get_object(self, **kwargs):
+            raise error
+
+    with pytest.raises(ClientError) as caught:
+        capture_bundle(S3(), inventory.scope, index.roots, ownership_complete=True)
+    assert caught.value is error
 
 
 @mock_aws
