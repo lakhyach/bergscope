@@ -17,7 +17,7 @@ def test_incident_feed_is_workspace_scoped_and_alert_read_authorized(monkeypatch
     class Transaction:
         def execute(self, query, params):
             assert "WHERE i.workspace_id=%s" in query
-            assert params == (workspace,)
+            assert params == (workspace, 0)
             return Result()
 
     @contextmanager
@@ -35,6 +35,33 @@ def test_incident_feed_is_workspace_scoped_and_alert_read_authorized(monkeypatch
     assert response.status_code == 200
     assert response.json()[0]["id"] == str(identity)
     assert accessed == [(workspace, {"api_scope": "alerts:read"})]
+
+
+def test_incident_feed_accepts_bounded_offset(monkeypatch):
+    workspace = uuid4()
+    queries = []
+
+    class Result:
+        def fetchall(self):
+            return []
+
+    class Transaction:
+        def execute(self, query, params):
+            queries.append((query, params))
+            return Result()
+
+    @contextmanager
+    def transaction(scope):
+        assert scope == workspace
+        yield Transaction()
+
+    monkeypatch.setattr(api_module, "transaction", transaction)
+    monkeypatch.setattr(api_module, "workspace_access", lambda *args, **kwargs: None)
+    with TestClient(api_module.app) as client:
+        assert client.get(f"/api/workspaces/{workspace}/alert-incidents?offset=100").status_code == 200
+        assert client.get(f"/api/workspaces/{workspace}/alert-incidents?offset=-1").status_code == 422
+    assert queries[0][1] == (workspace, 100)
+    assert "OFFSET %s" in queries[0][0]
 
 
 def test_incident_acknowledgement_requires_admin_session(monkeypatch):

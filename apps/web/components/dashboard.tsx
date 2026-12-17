@@ -21,6 +21,7 @@ export type DashboardRun = {
 };
 export type DashboardSummary = {
   runs: { retained:number; completed:number; failed:number };
+  incidents?: { active:number; unacknowledged:number };
   alertActivity: { day:string; alerts:number }[];
 };
 type Props = {

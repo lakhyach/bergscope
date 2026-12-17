@@ -884,6 +884,11 @@ def dashboard_summary(workspace: UUID, request: Request):
                       count(*) FILTER (WHERE status='failed') AS failed
                FROM runs WHERE workspace_id=%s""", (workspace,)
         ).fetchone()
+        incidents = tx.execute(
+            """SELECT count(*) FILTER (WHERE status IN ('open','acknowledged')) AS active,
+                      count(*) FILTER (WHERE status='open') AS unacknowledged
+               FROM alert_incidents WHERE workspace_id=%s""", (workspace,)
+        ).fetchone()
         activity = tx.execute(
             """WITH calendar AS (
                    SELECT generate_series(current_date - 29, current_date, interval '1 day')::date AS day
@@ -894,7 +899,7 @@ def dashboard_summary(workspace: UUID, request: Request):
                SELECT calendar.day, coalesce(daily.alerts, 0) AS alerts
                FROM calendar LEFT JOIN daily USING (day) ORDER BY calendar.day""", (workspace,)
         ).fetchall()
-        return {"runs": counts, "alertActivity": activity}
+        return {"runs": counts, "incidents": incidents, "alertActivity": activity}
 
 
 @api.get("/workspaces/{workspace}/scans/activity")
@@ -1438,7 +1443,7 @@ def alerts(workspace: UUID, request: Request):
 
 
 @api.get("/workspaces/{workspace}/alert-incidents")
-def alert_incidents(workspace: UUID, request: Request):
+def alert_incidents(workspace: UUID, request: Request, offset: int = Query(default=0, ge=0, le=1000000)):
     workspace_access(request, workspace, api_scope="alerts:read")
     with transaction(workspace) as tx:
         return tx.execute(
@@ -1450,8 +1455,8 @@ def alert_incidents(workspace: UUID, request: Request):
                LEFT JOIN alerts a ON a.workspace_id=i.workspace_id AND a.run_id=i.latest_run_id AND a.kind=i.kind
                WHERE i.workspace_id=%s
                ORDER BY CASE WHEN i.status IN ('open','acknowledged') THEN 0 ELSE 1 END,
-                        i.last_seen_at DESC LIMIT 100""",
-            (workspace,),
+                        i.last_seen_at DESC,i.id DESC LIMIT 100 OFFSET %s""",
+            (workspace, offset),
         ).fetchall()
 
 

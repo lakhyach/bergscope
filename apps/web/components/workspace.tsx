@@ -292,6 +292,9 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const [preflight, setPreflight] = useState<PreflightResult | null>(null);
   const [createdKey, setCreatedKey] = useState("");
   const [invitation, setInvitation] = useState("");
+  const [olderIncidents, setOlderIncidents] = useState<AlertIncident[]>([]);
+  const [incidentOffset, setIncidentOffset] = useState(100);
+  const [moreIncidents, setMoreIncidents] = useState(true);
   const [tab, setTab] = useState<PageId>(owner && (initialPlan || billingReturn) ? "billing" : "overview");
 
   const refresh = useCallback(async () => {
@@ -466,7 +469,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   }
 
   const listed = tab === "reports" ? runs.filter(run => run.status === "completed") : runs;
-  const openAlerts = incidents.filter(i => i.status !== "resolved").length;
+  const openAlerts = dashboardSummary?.incidents?.active;
+  const visibleIncidents = [...incidents, ...olderIncidents.filter(item => !incidents.some(current => current.id === item.id))];
   return <Dashboard {...{tab, current, runs, billing, runActivity, dataReady, lastRefreshed, refreshing}}
     unavailable={refreshIssues}
     aggregate={dashboardSummary}
@@ -648,8 +652,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
       </div></>}
     {tab === "alerts" && <>
       <div className="workspace-grid">
-        <div className="surface incident-surface"><div className="incident-heading"><div><h2>Monitor incidents</h2><p>Repeated findings are grouped by monitor and type. Each occurrence remains linked to its source run.</p></div><span className="incident-total">{openAlerts} active</span></div>
-          {incidents.length ? incidents.map(incident => <article className={`run-row incident-record incident-${incident.status}`} key={incident.id}>
+        <div className="surface incident-surface"><div className="incident-heading"><div><h2>Monitor incidents</h2><p>Repeated findings are grouped by monitor and type. The latest 100 incidents are shown.</p></div><span className="incident-total">{openAlerts ?? "—"} active</span></div>
+          {visibleIncidents.length ? visibleIncidents.map(incident => <article className={`run-row incident-record incident-${incident.status}`} key={incident.id}>
             <div className="incident-copy"><span className="incident-status">{incident.status.replaceAll("_", " ")}</span>
               <strong>{incident.kind.replaceAll("_", " ")}</strong>
               {incident.status !== "resolved" && incidentGuidance[incident.kind] && <small>{incidentGuidance[incident.kind]}</small>}
@@ -660,9 +664,16 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             <button className="alert-open" onClick={() => { setTab("runs"); selectRun(incident.latest_run_id); }} aria-label={`Open latest ${incident.kind.replaceAll("_", " ")} run`}><ArrowRight size={15}/></button>
             {admin && incident.status === "open" && <button className="button outline-button compact" onClick={() => void perform(async () => {
               await api(root + "alert-incidents/" + incident.id + "/acknowledge", jsonPost({}));
+              setOlderIncidents(previous => previous.map(item => item.id === incident.id ? {...item, status: "acknowledged"} : item));
               await refresh();
             })}>Acknowledge</button>}
           </article>) : <p>No monitor incidents yet. New recurring findings will be grouped here without hiding their run history.</p>}
+          {incidents.length === 100 && moreIncidents && <button className="button outline-button compact" onClick={() => void perform(async () => {
+            const page = await api<AlertIncident[]>(root + `alert-incidents?offset=${incidentOffset}`);
+            setOlderIncidents(previous => [...previous, ...page]);
+            setIncidentOffset(previous => previous + page.length);
+            setMoreIncidents(page.length === 100);
+          })}>Load older incidents</button>}
           {alerts.length > 0 && <details className="incident-history"><summary>Per-run alert history ({alerts.length})</summary>
             {alerts.map(alert => <button className="alert-history-item" key={alert.run_id + alert.kind} onClick={() => { setTab("runs"); selectRun(alert.run_id); }}>
               <span>{alert.kind.replaceAll("_", " ")}</span><small>{new Date(alert.created_at).toLocaleString()}</small><ArrowRight size={14}/>
