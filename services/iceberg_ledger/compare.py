@@ -18,7 +18,7 @@ def table_identities(payload):
     return identities
 
 
-def finding_changes(left, right, limit=100):
+def finding_changes(left, right, limit=100, offset=0):
     """Compare observed versions by identity without inferring physical deletion."""
     def index(payload):
         return {(item["path"], item["version"]): item for item in payload.get("findings", [])
@@ -50,11 +50,13 @@ def finding_changes(left, right, limit=100):
         return (-abs(candidate(change["after"]) - candidate(change["before"])), change["path"], change["version"])
 
     changes.sort(key=impact)
-    return {"total": len(changes), "counts": counts, "rows": changes[:max(0, limit)],
+    start = max(0, offset)
+    return {"total": len(changes), "counts": counts, "offset": start,
+            "rows": changes[start:start + max(0, limit)],
             "ordering": "largest absolute change in candidate bytes first"}
 
 
-def compare_reports(before, after, trusted_keys=()):
+def compare_reports(before, after, trusted_keys=(), *, offset=0, limit=100):
     for report in (before, after):
         result = verify(report, trusted_keys)
         if not result["valid"] or (trusted_keys and not result["trustedIssuer"]):
@@ -81,5 +83,5 @@ def compare_reports(before, after, trusted_keys=()):
         except (KeyError, InvalidOperation, TypeError, ValueError):
             pass
     return {"before": before["fingerprint"], "after": after["fingerprint"], "delta": delta,
-            "findingChanges": finding_changes(left, right),
+            "findingChanges": finding_changes(left, right, limit=limit, offset=offset),
             "note": "Changes are observations, not proof of deletion or realized savings."}

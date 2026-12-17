@@ -997,7 +997,8 @@ def retry_scan(workspace: UUID, identity: UUID, request: Request):
 
 
 @api.get("/workspaces/{workspace}/compare")
-def compare_workspace_runs(workspace: UUID, request: Request, before: UUID, after: UUID):
+def compare_workspace_runs(workspace: UUID, request: Request, before: UUID, after: UUID,
+                           offset: int = Query(default=0, ge=0, le=400000)):
     """Compare retained signed reports inside the caller's workspace."""
     workspace_access(request, workspace, api_scope="scans:read")
     if before == after:
@@ -1016,7 +1017,7 @@ def compare_workspace_runs(workspace: UUID, request: Request, before: UUID, afte
     if left["created_at"] > right["created_at"]:
         raise HTTPException(400, "Choose the earlier run as the baseline")
     try:
-        return compare_reports(left["report"], right["report"], trusted_keys())
+        return compare_reports(left["report"], right["report"], trusted_keys(), offset=offset)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
 

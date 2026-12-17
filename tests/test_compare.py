@@ -53,6 +53,17 @@ def test_finding_changes_prioritizes_candidate_byte_impact_and_counts_all():
     assert result["total"] == 3
 
 
+def test_finding_changes_pages_preserve_order_and_total():
+    after = {"findings": [{"path": f"s3://lake/{i}", "version": "1", "bytes": i,
+                           "eligibleEstimate": True} for i in range(5)]}
+    first = finding_changes({}, after, limit=2)
+    second = finding_changes({}, after, limit=2, offset=2)
+    last = finding_changes({}, after, limit=2, offset=4)
+    assert first["total"] == second["total"] == last["total"] == 5
+    assert [row["after"]["bytes"] for row in first["rows"] + second["rows"] + last["rows"]] == [4, 3, 2, 1, 0]
+    assert finding_changes({}, after, offset=99)["rows"] == []
+
+
 def test_comparison_requires_newer_capture_when_timestamps_available():
     key = key_from_env()
     payload = {"engine": "0.1.3", "capturedAt": "2026-12-17T10:00:00+00:00", "coverageIssues": [],

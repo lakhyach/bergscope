@@ -16,7 +16,7 @@ type RunResult = { status: string; report: Report | null; error?: string };
 
 type FindingState = { category?: string; eligibleEstimate?: boolean; bytes?: number; storageClass?: string; monthlyUsd?: string | null };
 type Comparison = { before: string; after: string; delta: Record<string, number | string>; note: string;
-  findingChanges?: { total: number; counts?: Record<string, number>; ordering?: string;
+  findingChanges?: { total: number; offset?: number; counts?: Record<string, number>; ordering?: string;
     rows: { path: string; version: string; change: string; before: FindingState | null; after: FindingState | null }[] } };
 
 function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
@@ -27,6 +27,23 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
   const [result, setResult] = useState<Comparison | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  async function moreChanges() {
+    if (!result?.findingChanges || busy) return;
+    setBusy(true); setError("");
+    try {
+      const offset = result.findingChanges.rows.length;
+      const next = await api<Comparison>(root + "compare?before=" + encodeURIComponent(before) +
+        "&after=" + encodeURIComponent(after) + "&offset=" + offset);
+      if (!next.findingChanges || next.before !== result.before || next.after !== result.after) {
+        throw new Error("Comparison changed. Run the comparison again.");
+      }
+      const page = next.findingChanges;
+      setResult(previous => previous?.findingChanges ? { ...previous, findingChanges: {
+        ...previous.findingChanges, rows: [...previous.findingChanges.rows, ...page.rows],
+      }} : previous);
+    } catch (err) { setError(err instanceof Error ? err.message : "Additional changes unavailable."); }
+    finally { setBusy(false); }
+  }
   async function compare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true); setResult(null); setError("");
@@ -78,7 +95,11 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
             <small>After: {row.after ? `${row.after.category} · ${row.after.bytes?.toLocaleString()} bytes · ${row.after.eligibleEstimate ? "eligible" : "excluded"}` : "No finding"}</small>
           </span>
         </article>)}
-        {result.findingChanges.total > result.findingChanges.rows.length && <p>Showing the first {result.findingChanges.rows.length} changes.</p>}
+        {result.findingChanges.total > result.findingChanges.rows.length && <>
+          <p>Showing {result.findingChanges.rows.length} of {result.findingChanges.total} changes.</p>
+          <button type="button" className="button outline-button compact" disabled={busy} onClick={() => void moreChanges()}>
+            {busy ? "Loading…" : "Load more changes"}</button>
+        </>}
       </details>}
     </div>}
   </section>;
@@ -631,6 +652,19 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
     view={id => {if (id !== selected) selectRun(id); setTab("reports"); window.scrollTo(0,0);}}>
     {tab === "settings" && account}
     <div aria-live="polite">{refreshIssues.length > 0 && <p className="inline-note" role="status">Some workspace data could not be refreshed ({refreshIssues.join(", ")}). Displayed values may be out of date. Use Refresh to try again.</p>}{error && <p className="errors" role="alert">{error}</p>}{message && <p className="inline-note">{message}</p>}</div>
+    {tab === "overview" && dataReady && !runs.some(run => run.status === "completed") && <section className="surface" aria-label="Getting started">
+      <h2>Complete your first evidence review</h2>
+      <p>Start with a bounded, read-only scope. A completed report will populate the overview with your results.</p>
+      <ol>
+        <li>Prepare an Iceberg metadata bundle or check your cloud connection.
+          <button className="button outline-button compact" onClick={() => { setTab(admin ? "monitor" : "runs"); window.scrollTo(0, 0); }}>
+            {admin ? "Check connection" : "Open evidence runs"}</button></li>
+        <li>Submit a scoped run and wait for the analysis to finish.
+          <button className="button outline-button compact" onClick={() => { setTab("runs"); window.scrollTo(0, 0); }}>Open evidence runs</button></li>
+        <li>Review coverage gaps, candidate versions and the signed report before making decisions.
+          <button className="button outline-button compact" onClick={() => { setTab("reports"); window.scrollTo(0, 0); }}>Open reports</button></li>
+      </ol>
+    </section>}
     {(tab === "runs" || tab === "reports") && <>
       {tab === "reports" && <CompareEvidence runs={listed} root={root}/>}
       {tab === "reports" && <section className="surface"><h2>Review queue</h2>
