@@ -20,6 +20,7 @@ type Comparison = { before: string; after: string; delta: Record<string, number 
 
 function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
   const completed = runs.filter(run => run.status === "completed");
+  const [selectedRuns, setSelectedRuns] = useState<Record<string, Run>>({});
   const [before, setBefore] = useState("");
   const [after, setAfter] = useState("");
   const [result, setResult] = useState<Comparison | null>(null);
@@ -33,17 +34,26 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
     } catch (err) { setError(err instanceof Error ? err.message : "Comparison unavailable."); }
     finally { setBusy(false); }
   }
-  const options = completed.map(run => <option key={run.id} value={run.id}>
+  const choices = [...completed, ...Object.values(selectedRuns).filter(run => !completed.some(item => item.id === run.id))];
+  const options = choices.map(run => <option key={run.id} value={run.id}>
     {new Date(run.created_at).toLocaleString()} · {run.id.slice(0, 8)}
   </option>);
   return <section className="surface">
     <h2>Compare signed evidence</h2>
     <p>Compare two completed runs with matching scope, table identities and analysis settings. Changes describe observations and do not establish deletion or savings.</p>
-    {completed.length < 2 ? <p>Complete two comparable evidence runs to enable comparison.</p> :
+    {choices.length < 2 ? <p>Complete two comparable evidence runs to enable comparison. Browse older runs below to find additional candidates.</p> :
       <form className="form-stack" onSubmit={compare}>
-        <label>Baseline run<select required value={before} onChange={e => {setBefore(e.target.value); setResult(null);}}>
+        <label>Baseline run<select required value={before} onChange={e => {
+          const id = e.target.value; const run = choices.find(item => item.id === id);
+          if (run) setSelectedRuns(previous => ({ ...previous, [id]: run }));
+          setBefore(id); setResult(null);
+        }}>
           <option value="">Select baseline</option>{options}</select></label>
-        <label>Later run<select required value={after} onChange={e => {setAfter(e.target.value); setResult(null);}}>
+        <label>Later run<select required value={after} onChange={e => {
+          const id = e.target.value; const run = choices.find(item => item.id === id);
+          if (run) setSelectedRuns(previous => ({ ...previous, [id]: run }));
+          setAfter(id); setResult(null);
+        }}>
           <option value="">Select later run</option>{options}</select></label>
         <button className="button outline-button compact" disabled={busy || !before || !after || before === after}>
           {busy ? "Comparing…" : "Compare runs"}</button>
@@ -337,6 +347,11 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const [runActivity, setRunActivity] = useState<RunActivity[]>([]);
   const [dashboardSummary, setDashboardSummary] = useState<DashboardSummary>();
   const [monitors, setMonitors] = useState<Monitor[]>([]);
+  const [historySearch, setHistorySearch] = useState("");
+  const [historyStatus, setHistoryStatus] = useState("all");
+  const [historyOffset, setHistoryOffset] = useState(0);
+  const [historyRows, setHistoryRows] = useState<Run[] | null>(null);
+  const [historyError, setHistoryError] = useState("");
   const [monitorHistory, setMonitorHistory] = useState<{ id: string; rows: MonitorSnapshot[] } | null>(null);
   const [alerts, setAlerts] = useState<Notice[]>([]);
   const [incidents, setIncidents] = useState<AlertIncident[]>([]);
@@ -545,7 +560,19 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
     });
   }
 
-  const listed = tab === "reports" ? runs.filter(run => run.status === "completed") : runs;
+  useEffect(() => {
+    if (tab !== "runs" && tab !== "reports") return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams({ offset: String(historyOffset), search: historySearch,
+        status: tab === "reports" ? "completed" : historyStatus });
+      void api<Run[]>(root + "scans?" + params).then(rows => {
+        if (active) { setHistoryRows(rows); setHistoryError(""); }
+      }).catch((error: Error) => { if (active) setHistoryError(error.message); });
+    }, 200);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [tab, root, historyOffset, historySearch, historyStatus, runs]);
+  const listed = historyRows ?? (tab === "reports" ? runs.filter(run => run.status === "completed") : runs);
   useEffect(() => {
     if (tab !== "reports") return;
     let active = true;
@@ -567,7 +594,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
     {tab === "settings" && account}
     <div aria-live="polite">{refreshIssues.length > 0 && <p className="inline-note" role="status">Some workspace data could not be refreshed ({refreshIssues.join(", ")}). Displayed values may be out of date. Use Refresh to try again.</p>}{error && <p className="errors" role="alert">{error}</p>}{message && <p className="inline-note">{message}</p>}</div>
     {(tab === "runs" || tab === "reports") && <>
-      {tab === "reports" && <CompareEvidence runs={runs} root={root}/>}
+      {tab === "reports" && <CompareEvidence runs={listed} root={root}/>}
       {tab === "reports" && <section className="surface"><h2>Review queue</h2>
         <button className="button outline-button compact" onClick={() => { setReviewQueue(null); setQueueError(""); setQueueRevision(n => n + 1); }}>Refresh queue</button>
         <label>Show<select value={queueMine ? "mine" : "all"} onChange={event => {
@@ -592,12 +619,29 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
           <Link href="/api/demo/polaris/bundle" download prefetch={false}>Download a sample bundle</Link>
         </form>}
         <div className="surface"><h2>Run history</h2>
+          <div className="field-grid">
+            <label>Search run ID or scope<input type="search" value={historySearch} onChange={event => {
+              setHistorySearch(event.target.value); setHistoryOffset(0); setHistoryRows(null);
+            }}/></label>
+            {tab === "runs" && <label>Status<select value={historyStatus} onChange={event => {
+              setHistoryStatus(event.target.value); setHistoryOffset(0); setHistoryRows(null);
+            }}>{["all", "queued", "running", "completed", "failed"].map(status => <option key={status}>{status}</option>)}</select></label>}
+          </div>
+          {historyError && <p role="alert" className="errors">{historyError}</p>}
           {listed.length ? <div className="dashboard-list">{listed.map(run => <div key={run.id} className="run-history-row">
             <button className="run-row run-row-open" onClick={() => {if (selected !== run.id) selectRun(run.id);}}>
               <span>{run.kind} <small>{new Date(run.created_at).toLocaleString()}</small></span><strong>{run.status}</strong></button>
             {admin && run.status !== "queued" && run.status !== "running" && <button type="button" className="run-delete" aria-label={`Delete ${run.kind} run from ${new Date(run.created_at).toLocaleString()}`} onClick={() => deleteRun(run)}><Trash2 size={15}/><span>Delete</span></button>}
           </div>)}</div> :
-            <p>Upload a bundle to start your first evidence run.</p>}
+            <p>{historySearch || historyStatus !== "all" ? "No runs match these filters." : "No evidence runs in this view yet."}</p>}
+          <div className="inline-actions">
+            {historyOffset > 0 && <button className="button outline-button compact" onClick={() => {
+              setHistoryOffset(Math.max(0, historyOffset - 100)); setHistoryRows(null);
+            }}>Previous</button>}
+            {listed.length === 100 && <button className="button outline-button compact" onClick={() => {
+              setHistoryOffset(historyOffset + 100); setHistoryRows(null);
+            }}>Older runs</button>}
+          </div>
         </div>
       </div>
       {selected && <div id="workspace-selected-report" className="surface workspace-report">

@@ -864,7 +864,9 @@ def get_run(workspace, identity, column="status"):
 
 
 @api.get("/workspaces/{workspace}/scans")
-def scans(workspace: UUID, request: Request):
+def scans(workspace: UUID, request: Request, offset: int = Query(default=0, ge=0, le=1000000),
+          search: str = Query(default="", max_length=100),
+          status: Literal["all", "queued", "running", "completed", "failed"] = "all"):
     workspace_access(request, workspace, api_scope="scans:read")
     with transaction(workspace) as tx:
         return tx.execute("""SELECT id,kind,status,error,created_at,changed_at,
@@ -873,8 +875,13 @@ def scans(workspace: UUID, request: Request):
                                     report->'payload'->>'capturedAt' AS captured_at,
                                     report->'payload'->'scope' AS scope,
                                     report->'payload'->'summary' AS summary
-                             FROM runs WHERE workspace_id=%s ORDER BY created_at DESC LIMIT 100""",
-                          (workspace,)).fetchall()
+                             FROM runs WHERE workspace_id=%s
+                               AND (%s='all' OR status=%s)
+                               AND (%s='' OR position(lower(%s) in lower(id::text)) > 0
+                                 OR position(lower(%s) in lower(coalesce(report->'payload'->'scope'->>'bucket',''))) > 0
+                                 OR position(lower(%s) in lower(coalesce(report->'payload'->'scope'->>'prefix',''))) > 0)
+                             ORDER BY created_at DESC,id DESC LIMIT 100 OFFSET %s""",
+                          (workspace, status, status, search, search, search, search, offset)).fetchall()
 
 
 @api.get("/workspaces/{workspace}/dashboard/summary")
