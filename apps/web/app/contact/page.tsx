@@ -10,10 +10,17 @@ export default function ContactPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [reviewHelp, setReviewHelp] = useState(false);
+  const [runReference, setRunReference] = useState("");
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("context") === "evidence-review") {
-      const frame = requestAnimationFrame(() => setReviewHelp(true));
+      const reference = params.get("run") ?? "";
+      const frame = requestAnimationFrame(() => {
+        setReviewHelp(true);
+        if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reference)) {
+          setRunReference(reference);
+        }
+      });
       return () => cancelAnimationFrame(frame);
     }
   }, []);
@@ -26,7 +33,8 @@ export default function ContactPage() {
     try {
       await api("contact", jsonPost({
         name: data.get("name"), email: data.get("email"), company: data.get("company"),
-        topic: data.get("topic"), message: data.get("message"), website: data.get("website"),
+        topic: data.get("topic"), message: String(data.get("message") ?? "") +
+          (runReference ? "\n\nEvidence run reference: " + runReference : ""), website: data.get("website"),
       }));
       trackAnalyticsEvent("generate_lead", { topic: String(data.get("topic") ?? "other") });
       setSent(true);
@@ -45,10 +53,12 @@ export default function ContactPage() {
     <form className="contact-form" onSubmit={submit}><div><p className="eyebrow">LET’S TALK</p><h2>What would you like to review?</h2><p>Share enough context for a useful first reply. Please don’t include credentials or customer data.</p></div>
       <label className="contact-honeypot" aria-hidden="true">Website<input name="website" tabIndex={-1} autoComplete="off"/></label>
       {reviewHelp && <p role="status">For review support, describe the decision or evidence gap you need help with. Leave out credentials and customer data.</p>}
+      {runReference && <p className="inline-note">Run reference to include with your message: <code>{runReference}</code>{" "}
+        <button type="button" className="button outline-button compact" onClick={() => setRunReference("")}>Remove reference</button></p>}
       <label>How can we help?<select name="topic" key={reviewHelp ? "review" : "default"} defaultValue={reviewHelp ? "Workspace or billing support" : ""} required><option value="" disabled>Select a topic</option><option>Iceberg storage review</option><option>Design-partner pilot</option><option>Security and evidence boundary</option><option>Workspace or billing support</option><option>Other product question</option></select></label>
       <div className="contact-fields"><label>Name<input name="name" autoComplete="name" required maxLength={120}/></label><label>Work email<input name="email" type="email" autoComplete="email" required maxLength={254}/></label></div>
       <label>Company <span>(optional)</span><input name="company" autoComplete="organization" maxLength={160}/></label>
-      <label>What are you working through?<textarea name="message" rows={5} required minLength={12} maxLength={3000} placeholder="For example: We need to understand whether old S3 versions are still reachable from retained Iceberg snapshots."/></label>
+      <label>What are you working through?<textarea name="message" rows={5} required minLength={12} maxLength={runReference ? 2900 : 3000} placeholder="For example: We need to understand whether old S3 versions are still reachable from retained Iceberg snapshots."/></label>
       <button className="button solid" type="submit" disabled={busy}>{busy ? <><LoaderCircle className="spin" size={16}/> Sending…</> : <>Send message <ArrowRight size={16}/></>}</button>
       {sent ? <p className="contact-success" role="status"><CheckCircle2 size={17}/> Message sent. We’ll reply by email.</p> : <small>Your message and contact details are sent securely to Bergscope through our email provider.</small>}
       {error && <p className="errors" role="alert">{error}</p>}

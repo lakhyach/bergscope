@@ -742,6 +742,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
       {selected && <div id="workspace-selected-report" className="surface workspace-report">
         <div className="report-header"><h2>Evidence run</h2><span role="status">{status}</span></div>
         {result?.status === "failed" && <><p role="alert">{result.error || "This run failed."}</p><RunRecovery error={result.error}/></>}
+        <Link className="button outline-button compact" href={"/contact?context=evidence-review&run=" + encodeURIComponent(selected)}>
+          Get help with this run</Link>
         {result?.report && <>
           <ReportView key={result.report.fingerprint} report={result.report} exportBase={"/api/" + root + "scans/" + selected + "/export"}/>
           <div className="inline-actions">

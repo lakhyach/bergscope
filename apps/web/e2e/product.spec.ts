@@ -1,6 +1,26 @@
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
+test("evidence support includes a removable run reference", async ({ page }) => {
+  const run = "12345678-1234-1234-1234-123456789abc";
+  let message = "";
+  await page.route("**/api/contact", async route => {
+    message = (await route.request().postDataJSON()).message;
+    await route.fulfill({ status: 202, json: { ok: true } });
+  });
+  await page.goto("/contact?context=evidence-review&run=" + run);
+  await expect(page.getByText(run)).toBeVisible();
+  await page.getByLabel("Name", { exact: true }).fill("Test User");
+  await page.getByLabel("Work email").fill("test@example.com");
+  await page.getByLabel("What are you working through?").fill("Please help review the evidence coverage.");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.getByText("Message sent.", { exact: false })).toBeVisible();
+  expect(message).toContain(run);
+  await page.goto("/contact?context=evidence-review&run=" + run);
+  await page.getByRole("button", { name: "Remove reference" }).click();
+  await expect(page.getByText(run)).toHaveCount(0);
+});
+
 test("sandbox findings, lineage, export and signature verify", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Find hidden storage. Prove what was deleted." })).toBeVisible();
