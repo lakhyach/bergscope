@@ -91,6 +91,7 @@ type Notice = { run_id: string; kind: string; detail: Record<string, unknown>; c
   acknowledged_at: string | null; acknowledged_by: string | null; acknowledged_by_email: string | null };
 type AlertIncident = { id: string; monitor_id: string; kind: string; status: "open" | "acknowledged" | "resolved";
   first_seen_at: string; last_seen_at: string; resolved_at: string | null; occurrence_count: number;
+  assigned_to: string | null; assigned_to_email: string | null;
   latest_run_id: string; acknowledged_at: string | null; acknowledged_by_email: string | null;
   detail: Record<string, unknown> | null };
 type PolicyChange = { table: string; field: string; before: unknown; after: unknown };
@@ -859,6 +860,20 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
                 <small>Observation changes do not establish that a table was created or deleted.</small>
               </details>}
               <small>Seen {incident.occurrence_count} {incident.occurrence_count === 1 ? "time" : "times"} · First {new Date(incident.first_seen_at).toLocaleString()} · Last {new Date(incident.last_seen_at).toLocaleString()}</small>
+              <small>Owner: {incident.assigned_to_email || "Unassigned"}</small>
+              {admin && incident.status !== "resolved" && <label>Assign incident
+                <select value={incident.assigned_to ?? ""} onChange={event => {
+                  const assignee = event.target.value || null;
+                  void perform(async () => {
+                    await api(root + "alert-incidents/" + incident.id + "/assignment", jsonPost({ assignee }));
+                    setOlderIncidents(previous => previous.map(item => item.id === incident.id
+                      ? { ...item, assigned_to: assignee, assigned_to_email: team.find(member => member.id === assignee)?.email ?? null } : item));
+                    await refresh();
+                  });
+                }}><option value="">Unassigned</option>{team.map(member =>
+                  <option key={member.id} value={member.id}>{member.email}</option>)}</select>
+              </label>}
+              <IncidentAssignmentHistory root={root} id={incident.id}/>
               {incident.status === "acknowledged" && <small>Acknowledged by {incident.acknowledged_by_email || "a former member"} · {incident.acknowledged_at ? new Date(incident.acknowledged_at).toLocaleString() : ""}</small>}
               {incident.resolved_at && <small>Resolved {new Date(incident.resolved_at).toLocaleString()}</small>}
             </div>
@@ -1005,6 +1020,22 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
     </div>
   </Dashboard>;
 }
+function IncidentAssignmentHistory({ root, id }: { root: string; id: string }) {
+  const [rows, setRows] = useState<{ created_at: string; actor_email: string | null; assignee_email: string | null }[] | null>(null);
+  const [error, setError] = useState("");
+  return <details onToggle={event => {
+    if (!event.currentTarget.open) return;
+    setError(""); setRows(null);
+    void api<NonNullable<typeof rows>>(root + "alert-incidents/" + id + "/assignments")
+      .then(setRows).catch((reason: Error) => setError(reason.message));
+  }}><summary>Assignment history</summary>
+    {error ? <small role="alert">{error}</small> : rows === null ? <small>Loading assignments…</small> :
+      rows.length ? rows.map((row, index) => <small key={index}>
+        {new Date(row.created_at).toLocaleString()} · {row.actor_email || "Former member"} → {row.assignee_email || "Unassigned"}
+      </small>) : <small>No assignment changes recorded.</small>}
+  </details>;
+}
+
 function ReportReview({ root, runId, report, admin, team }: {
   root: string; runId: string; report: Report; admin: boolean; team: TeamMember[];
 }) {

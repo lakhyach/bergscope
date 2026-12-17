@@ -1555,16 +1555,63 @@ def alert_incidents(workspace: UUID, request: Request, offset: int = Query(defau
     with transaction(workspace) as tx:
         return tx.execute(
             """SELECT i.id,i.monitor_id,i.kind,i.status,i.first_seen_at,i.last_seen_at,i.resolved_at,
-                      i.occurrence_count,i.latest_run_id,i.acknowledged_at,
+                      i.occurrence_count,i.latest_run_id,i.acknowledged_at,i.assigned_to,i.assigned_at,
+                      assignee.email AS assigned_to_email,
                       actor.email AS acknowledged_by_email,a.detail
                FROM alert_incidents i
                LEFT JOIN users actor ON actor.id=i.acknowledged_by
+               LEFT JOIN users assignee ON assignee.id=i.assigned_to
                LEFT JOIN alerts a ON a.workspace_id=i.workspace_id AND a.run_id=i.latest_run_id AND a.kind=i.kind
                WHERE i.workspace_id=%s
                ORDER BY CASE WHEN i.status IN ('open','acknowledged') THEN 0 ELSE 1 END,
                         i.last_seen_at DESC,i.id DESC LIMIT 100 OFFSET %s""",
             (workspace, offset),
         ).fetchall()
+
+
+class IncidentAssignment(Model):
+    assignee: UUID | None = None
+
+
+@api.get("/workspaces/{workspace}/alert-incidents/{identity}/assignments")
+def incident_assignments(workspace: UUID, identity: UUID, request: Request):
+    workspace_access(request, workspace, api_scope="alerts:read")
+    with transaction(workspace) as tx:
+        return tx.execute(
+            """SELECT a.created_at,actor.email AS actor_email,assignee.email AS assignee_email
+               FROM incident_assignments a LEFT JOIN users actor ON actor.id=a.actor_id
+               LEFT JOIN users assignee ON assignee.id=a.assignee_id
+               WHERE a.workspace_id=%s AND a.incident_id=%s ORDER BY a.created_at DESC,a.id DESC LIMIT 100""",
+            (workspace, identity),
+        ).fetchall()
+
+
+@api.post("/workspaces/{workspace}/alert-incidents/{identity}/assignment")
+def assign_incident(workspace: UUID, identity: UUID, data: IncidentAssignment, request: Request):
+    check_origin(request)
+    workspace_access(request, workspace, "admin", allow_key=False)
+    actor = user_for(request)
+    with transaction(workspace) as tx:
+        incident = tx.execute(
+            "SELECT status FROM alert_incidents WHERE workspace_id=%s AND id=%s FOR UPDATE", (workspace, identity),
+        ).fetchone()
+        if not incident:
+            raise HTTPException(404, "Alert incident not found")
+        if incident["status"] == "resolved":
+            raise HTTPException(409, "Resolved incidents cannot be assigned")
+        if data.assignee and not tx.execute(
+            "SELECT 1 FROM memberships WHERE workspace_id=%s AND user_id=%s", (workspace, data.assignee),
+        ).fetchone():
+            raise HTTPException(422, "Assignee must be a member of this workspace")
+        tx.execute(
+            "UPDATE alert_incidents SET assigned_to=%s,assigned_at=now() WHERE workspace_id=%s AND id=%s",
+            (data.assignee, workspace, identity),
+        )
+        tx.execute(
+            "INSERT INTO incident_assignments(id,workspace_id,incident_id,actor_id,assignee_id) VALUES (%s,%s,%s,%s,%s)",
+            (uuid4(), workspace, identity, actor["id"], data.assignee),
+        )
+    return {"assigned": True, "assignee": data.assignee}
 
 
 @api.post("/workspaces/{workspace}/alert-incidents/{identity}/acknowledge")
