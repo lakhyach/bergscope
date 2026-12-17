@@ -245,8 +245,11 @@ def connection_preflight(workspace, config: CaptureConfig):
             if not config.namespaces:
                 raise ValueError("Select at least one Glue namespace")
             glue = session.client("glue", config=CLIENT_CONFIG)
+            truncated = []
+            unmatched = []
             for namespace in config.namespaces:
                 token = None
+                found = False
                 for _ in range(10):
                     args = {"CatalogId": config.catalog, "DatabaseName": namespace, "MaxResults": 100}
                     if token:
@@ -262,13 +265,26 @@ def connection_preflight(workspace, config: CaptureConfig):
                             continue
                         if bucket == config.scope.bucket and key.startswith(config.scope.prefix):
                             glue_results.append(uri)
+                            found = True
                     token = response.get("NextToken")
-                    if not token or glue_results:
+                    if not token:
                         break
+                if token:
+                    truncated.append(namespace)
+                if not found:
+                    unmatched.append(namespace)
             if metadata_uri is None:
                 metadata_uri = next(iter(glue_results), None)
             add("Glue catalog", "pass", "The role can read the selected Glue namespaces. "
                 "Only metadata inside the configured prefix is eligible for the object read check.")
+            if truncated:
+                add("Glue discovery coverage", "warning",
+                    "Preflight reached its 1,000-table limit in one or more namespaces. "
+                    "A full capture must independently establish ownership and coverage.")
+            if unmatched:
+                add("Glue scope matches", "warning",
+                    "No in-prefix metadata was found in the bounded search for one or more selected namespaces. "
+                    "Confirm namespace selection and table locations before scanning.")
         except ValueError as error:
             add("Glue catalog", "fail", str(error))
         except (ClientError, BotoCoreError, OSError) as error:

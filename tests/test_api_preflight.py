@@ -86,6 +86,46 @@ def test_lifecycle_schedule_output_is_bounded():
     assert len(projection["schedules"]) == 100
 
 
+def test_preflight_checks_each_glue_namespace_and_reports_truncation(monkeypatch):
+    config = CaptureConfig(scope={"bucket": "customer-lake", "prefix": "warehouse"},
+                           role_arn="arn:aws:iam::123456789012:role/BergscopeReadOnly",
+                           catalog="123456789012", namespaces=["first", "second"])
+    calls = []
+
+    class Session:
+        def client(self, service, **kwargs):
+            return self
+
+        def assume_role(self, **kwargs):
+            return {"Credentials": {"AccessKeyId": "a", "SecretAccessKey": "s", "SessionToken": "t"}}
+
+        def get_tables(self, **kwargs):
+            calls.append(kwargs["DatabaseName"])
+            if kwargs["DatabaseName"] == "first":
+                return {"TableList": [{"Parameters": {"metadata_location": "s3://customer-lake/warehouse/m.json"}}]}
+            return {"TableList": [], "NextToken": "more"}
+
+    class S3:
+        def get_bucket_versioning(self, **kwargs):
+            return {"Status": "Enabled"}
+
+        def get_bucket_lifecycle_configuration(self, **kwargs):
+            return {"Rules": []}
+
+        def list_object_versions(self, **kwargs):
+            return {}
+
+        def get_object(self, **kwargs):
+            return {"Body": BytesIO(b"{")}
+
+    monkeypatch.setattr(live.boto3, "Session", lambda **kwargs: Session())
+    monkeypatch.setattr(live, "s3_client", lambda **kwargs: S3())
+    result = live.connection_preflight(uuid4(), config)
+    checks = {item["name"]: item["status"] for item in result["checks"]}
+    assert result["ok"] and checks["Glue discovery coverage"] == checks["Glue scope matches"] == "warning"
+    assert calls == ["first"] + ["second"] * 10
+
+
 def test_preflight_uses_bounded_read_only_checks_and_returns_no_object_data(monkeypatch):
     calls = []
     config = CaptureConfig(
