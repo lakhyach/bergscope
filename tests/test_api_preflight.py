@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+from io import BytesIO
 from uuid import uuid4
 
 from botocore.exceptions import ClientError, NoCredentialsError
@@ -37,9 +38,9 @@ def test_preflight_uses_bounded_read_only_checks_and_returns_no_object_data(monk
             calls.append(("list_object_versions", kwargs))
             return {"Versions": []}
 
-        def head_object(self, **kwargs):
-            calls.append(("head_object", kwargs))
-            return {"ContentLength": 100}
+        def get_object(self, **kwargs):
+            calls.append(("get_object", kwargs))
+            return {"Body": BytesIO(b"{")}
 
     monkeypatch.setattr(live.boto3, "Session", lambda **kwargs: Session())
     monkeypatch.setattr(live, "s3_client", lambda **kwargs: S3())
@@ -49,7 +50,8 @@ def test_preflight_uses_bounded_read_only_checks_and_returns_no_object_data(monk
     assert result["ok"] is True
     assert result["readOnly"] is True
     assert all(item["status"] == "pass" for item in result["checks"])
-    assert [call[0] for call in calls] == ["assume_role", "get_bucket_versioning", "list_object_versions", "head_object"]
+    assert [call[0] for call in calls] == ["assume_role", "get_bucket_versioning", "list_object_versions", "get_object"]
+    assert calls[-1][1]["Range"] == "bytes=0-0"
     inventory_call = next(args for name, args in calls if name == "list_object_versions")
     assert inventory_call == {"Bucket": "customer-lake", "Prefix": "warehouse/", "MaxKeys": 1}
     assert "ContentLength" not in str(result)
@@ -109,6 +111,31 @@ def test_preflight_sanitizes_assume_role_access_denied(monkeypatch):
     assert result["ok"] is False
     assert "private account detail" not in str(result)
     assert "trust policy" in result["checks"][0]["detail"]
+
+
+def test_preflight_rejects_metadata_read_denied(monkeypatch):
+    config = CaptureConfig(scope={"bucket": "customer-lake", "prefix": "warehouse"},
+                           connection="minio", metadata=["s3://customer-lake/warehouse/metadata/v1.json"])
+
+    class S3:
+        def get_bucket_versioning(self, **kwargs):
+            return {"Status": "Enabled"}
+
+        def list_object_versions(self, **kwargs):
+            return {}
+
+        def get_object(self, **kwargs):
+            raise ClientError({"Error": {"Code": "AccessDenied", "Message": "private detail"}}, "GetObject")
+
+    monkeypatch.setenv("CUSTOMER_MINIO_ENDPOINT", "https://example.invalid")
+    monkeypatch.setenv("CUSTOMER_MINIO_ACCESS_KEY", "test")
+    monkeypatch.setenv("CUSTOMER_MINIO_SECRET_KEY", "test")
+    monkeypatch.setattr(live.boto3, "Session", lambda **kwargs: object())
+    monkeypatch.setattr(live, "s3_client", lambda **kwargs: S3())
+    result = live.connection_preflight(uuid4(), config)
+    assert result["ok"] is False
+    assert "Access denied" in result["checks"][-1]["detail"]
+    assert "private detail" not in str(result)
 
 
 def test_preflight_explains_missing_hosted_aws_identity_and_offline_path(monkeypatch):

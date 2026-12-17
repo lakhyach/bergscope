@@ -196,8 +196,14 @@ def connection_preflight(workspace, config: CaptureConfig):
             bucket, key = location(metadata_uri)
             if bucket != config.scope.bucket or not key.startswith(config.scope.prefix):
                 raise ValueError("The metadata URI must be inside the configured bucket prefix")
-            s3.head_object(Bucket=bucket, Key=key)
-            add("Iceberg metadata", "pass", "The role can read the selected metadata object's headers within the configured prefix.")
+            response = s3.get_object(Bucket=bucket, Key=key, Range="bytes=0-0")
+            body = response["Body"]
+            try:
+                if len(body.read(1)) != 1:
+                    raise ValueError("The selected metadata object is empty")
+            finally:
+                body.close()
+            add("Iceberg metadata", "pass", "A bounded read of the selected metadata object succeeded within the configured prefix.")
         except ValueError as error:
             add("Iceberg metadata", "fail", str(error))
         except (ClientError, BotoCoreError, OSError) as error:
