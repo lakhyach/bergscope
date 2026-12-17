@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight, CheckCircle2, LoaderCircle, Mail, ShieldCheck } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api, jsonPost } from "@/lib/report";
 import { trackAnalyticsEvent } from "@/lib/analytics";
 
@@ -9,6 +9,14 @@ export default function ContactPage() {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [reviewHelp, setReviewHelp] = useState(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("context") === "evidence-review") {
+      const frame = requestAnimationFrame(() => setReviewHelp(true));
+      return () => cancelAnimationFrame(frame);
+    }
+  }, []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -36,7 +44,8 @@ export default function ContactPage() {
     </div>
     <form className="contact-form" onSubmit={submit}><div><p className="eyebrow">LET’S TALK</p><h2>What would you like to review?</h2><p>Share enough context for a useful first reply. Please don’t include credentials or customer data.</p></div>
       <label className="contact-honeypot" aria-hidden="true">Website<input name="website" tabIndex={-1} autoComplete="off"/></label>
-      <label>How can we help?<select name="topic" defaultValue="" required><option value="" disabled>Select a topic</option><option>Iceberg storage review</option><option>Design-partner pilot</option><option>Security and evidence boundary</option><option>Workspace or billing support</option><option>Other product question</option></select></label>
+      {reviewHelp && <p role="status">For review support, describe the decision or evidence gap you need help with. Leave out credentials and customer data.</p>}
+      <label>How can we help?<select name="topic" key={reviewHelp ? "review" : "default"} defaultValue={reviewHelp ? "Workspace or billing support" : ""} required><option value="" disabled>Select a topic</option><option>Iceberg storage review</option><option>Design-partner pilot</option><option>Security and evidence boundary</option><option>Workspace or billing support</option><option>Other product question</option></select></label>
       <div className="contact-fields"><label>Name<input name="name" autoComplete="name" required maxLength={120}/></label><label>Work email<input name="email" type="email" autoComplete="email" required maxLength={254}/></label></div>
       <label>Company <span>(optional)</span><input name="company" autoComplete="organization" maxLength={160}/></label>
       <label>What are you working through?<textarea name="message" rows={5} required minLength={12} maxLength={3000} placeholder="For example: We need to understand whether old S3 versions are still reachable from retained Iceberg snapshots."/></label>

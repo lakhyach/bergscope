@@ -710,6 +710,7 @@ function ReportReview({ root, runId, report, admin, team }: {
     <div><p className="eyebrow">GOVERNED REVIEW</p><h3 id="governed-review-heading">Record a decision against this report</h3>
       <p>Review decisions are linked to the signed report fingerprint. They do not change the scan or modify customer storage.</p>
       <p className="review-fingerprint">Report fingerprint: <code>{report.fingerprint}</code></p>
+      <a className="button outline-button compact" href="/contact?topic=Workspace%20or%20billing%20support&amp;context=evidence-review">Get help with this review</a>
     </div>
     {error && <p className="errors" role="alert">{error}</p>}
     {message && <p className="inline-note" role="status">{message}</p>}
