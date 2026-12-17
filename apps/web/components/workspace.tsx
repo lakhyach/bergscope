@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { Dashboard, type DashboardRun, type PageId } from "./dashboard";
 import Link from "next/link";
 import { ArrowRight, Cloud, Download, Github, LogOut, ShieldCheck, Trash2, Upload } from "lucide-react";
@@ -126,6 +127,7 @@ function Login({ reload, initialSignup = false, initialPlan }: { reload: () => P
 type BillingReturn = "return" | "cancel";
 
 export function Workspace({ initialSignup = false, initialPlan, billingReturn }: { initialSignup?: boolean; initialPlan?: PlanId; billingReturn?: BillingReturn }) {
+  const router = useRouter();
   const [user, setUser] = useState<Person | null | undefined>(undefined);
   const reload = useCallback(async () => {
     try { setUser(await api<Person>("auth/me")); }
@@ -136,6 +138,10 @@ export function Workspace({ initialSignup = false, initialPlan, billingReturn }:
     void api<Person>("auth/me").then(person => { if (active) setUser(person); }, () => { if (active) setUser(null); });
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    if (!user || !initialSignup || window.location.pathname !== "/workspace/signup") return;
+    router.replace(`/workspace${window.location.search}`);
+  }, [initialSignup, router, user]);
   if (user === undefined) return <p role="status">Loading workspace…</p>;
   if (!user) return <Login reload={reload} initialSignup={initialSignup} initialPlan={initialPlan}/>;
   return <Account user={user} reload={reload} initialPlan={initialPlan} billingReturn={billingReturn}/>;
