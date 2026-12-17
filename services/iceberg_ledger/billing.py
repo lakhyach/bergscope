@@ -283,7 +283,12 @@ def checkout(provider, plan, workspace, email):
                                     "metadata": {"workspace": str(workspace)}, "return_url": origin + "/workspace?billing=return",
                                     "customer": {"email": email}}, timeout=15)
         response.raise_for_status()
-        return response.json()["checkout_url"]
+        link = response.json().get("checkout_url")
+        parsed = urlparse(link if isinstance(link, str) else "")
+        if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+                or not (parsed.hostname == "dodopayments.com" or parsed.hostname.endswith(".dodopayments.com"))):
+            raise LookupError("Dodo returned an invalid checkout URL")
+        return link
     raise LookupError("Legacy Lemon Squeezy storefronts use their own checkout")
 
 

@@ -249,6 +249,24 @@ def test_dodo_customer_portal_rejects_untrusted_session_url(monkeypatch):
         billing.dodo_customer_portal("cus_server_record")
 
 
+@pytest.mark.parametrize("url", ["http://checkout.dodopayments.com/session", "https://dodopayments.com.evil.test/", None])
+def test_dodo_checkout_rejects_invalid_redirect(monkeypatch, url):
+    monkeypatch.setattr(billing, "provider_checkout_ready", lambda *_: True)
+    monkeypatch.setenv("DODO_PRICE_PLATFORM", "product")
+    monkeypatch.setenv("DODO_API_KEY", "test")
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"checkout_url": url}
+
+    monkeypatch.setattr(billing.httpx, "post", lambda *args, **kwargs: Response())
+    with pytest.raises(LookupError, match="invalid checkout URL"):
+        billing.checkout("dodo", "platform", uuid4(), "buyer@example.test")
+
+
 def test_checkout_is_blocked_until_signed_entitlement_delivery_is_configured(monkeypatch):
     monkeypatch.delenv("DODO_WEBHOOK_SECRET", raising=False)
     monkeypatch.setenv("DODO_API_KEY", "live_test_key")
