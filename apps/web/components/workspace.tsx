@@ -384,7 +384,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const [historyOffset, setHistoryOffset] = useState(0);
   const [historyRows, setHistoryRows] = useState<Run[] | null>(null);
   const [historyError, setHistoryError] = useState("");
-  const [monitorHistory, setMonitorHistory] = useState<{ id: string; rows: MonitorSnapshot[] } | null>(null);
+  const [monitorHistory, setMonitorHistory] = useState<{ id: string; rows: MonitorSnapshot[]; offset: number } | null>(null);
   const [alerts, setAlerts] = useState<Notice[]>([]);
   const [incidents, setIncidents] = useState<AlertIncident[]>([]);
   const [notificationPreference, setNotificationPreference] = useState<NotificationPreference>();
@@ -803,7 +803,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             <button className="button outline-button compact" onClick={() => void perform(async () => {
               if (monitorHistory?.id === monitor.id) { setMonitorHistory(null); return; }
               const rows = await api<MonitorSnapshot[]>(root + "monitors/" + monitor.id + "/history");
-              setMonitorHistory({ id: monitor.id, rows });
+              setMonitorHistory({ id: monitor.id, rows, offset: 0 });
             })}>History</button>
             {admin && <details><summary>Edit schedule</summary><form className="form-stack" onSubmit={event => {
               event.preventDefault(); const form = new FormData(event.currentTarget);
@@ -850,16 +850,16 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
           {monitorHistory && <section className="monitor-history" aria-live="polite">
             <div className="report-header"><h3>Recent evidence snapshots</h3>
               <button className="button outline-button compact" onClick={() => void perform(async () => {
-                const packet = await api<Record<string, unknown>>(root + "monitors/" + monitorHistory.id + "/history/export");
+                const packet = await api<Record<string, unknown>>(root + "monitors/" + monitorHistory.id + "/history/export?offset=" + monitorHistory.offset);
                 const url = URL.createObjectURL(new Blob([JSON.stringify(packet, null, 2)], { type: "application/json" }));
                 const link = document.createElement("a");
                 link.href = url;
-                link.download = `bergscope-drift-${monitorHistory.id}.json`;
+                link.download = `bergscope-drift-${monitorHistory.id}-${monitorHistory.offset}.json`;
                 link.click();
                 window.setTimeout(() => URL.revokeObjectURL(url), 0);
               })}><Download size={15}/> Download signed drift packet</button>
             </div>
-            <p>Showing up to 50 completed runs for this monitor. Compare estimates only when scope and coverage match; a coverage gap is inconclusive.</p>
+            <p>Completed runs {monitorHistory.offset + 1}–{monitorHistory.offset + monitorHistory.rows.length}. Compare estimates only when scope and coverage match; a coverage gap is inconclusive.</p>
             {monitorHistory.rows.length ? <div className="dashboard-list">{monitorHistory.rows.map(snapshot => <article className="run-row monitor-snapshot" key={snapshot.id}>
               <span><strong>{snapshot.verdict || "Evidence recorded"}</strong><small>{new Date(snapshot.changed_at).toLocaleString()} · {snapshot.summary?.findings ?? 0} findings · {snapshot.summary?.objects ?? 0} objects / {snapshot.summary?.versions ?? 0} versions</small>
               <small>{snapshot.summary?.wastedBytes != null ? `${(snapshot.summary.wastedBytes / 1_000_000_000).toFixed(2)} GB observed as potentially recoverable` : "Storage estimate unavailable"} · {snapshot.summary?.unpricedBytes && snapshot.summary.unpricedBytes >= snapshot.summary.wastedBytes ? "Price unavailable for candidate storage classes" : snapshot.summary?.monthlyUsd != null ? `$${snapshot.summary.monthlyUsd}/month estimated` : "No price estimate"}{!!snapshot.summary?.unpricedBytes && snapshot.summary.unpricedBytes < snapshot.summary.wastedBytes && " · Partial pricing"}</small>
@@ -887,7 +887,20 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
                 {snapshot.coverage_issues?.length > 0 && <small className="history-warning">Coverage gap: {snapshot.coverage_issues.join(" · ")}</small>}
                 <small>Report fingerprint: <code>{snapshot.fingerprint}</code></small>
               </span>
-            </article>)}</div> : <p>No completed monitor runs yet. The history will appear after its first successful scheduled scan.</p>}
+            </article>)}</div> : <p>No completed monitor runs in this view.</p>}
+            <div className="inline-actions">
+              {monitorHistory.offset > 0 && <button className="button outline-button compact" onClick={() => void perform(async () => {
+                const offset = Math.max(0, monitorHistory.offset - 50);
+                const rows = await api<MonitorSnapshot[]>(root + "monitors/" + monitorHistory.id + "/history?offset=" + offset);
+                setMonitorHistory({ ...monitorHistory, offset, rows });
+              })}>Newer runs</button>}
+              {monitorHistory.rows.length === 50 && <button className="button outline-button compact" onClick={() => void perform(async () => {
+                const offset = monitorHistory.offset + 50;
+                const rows = await api<MonitorSnapshot[]>(root + "monitors/" + monitorHistory.id + "/history?offset=" + offset);
+                if (rows.length) setMonitorHistory({ ...monitorHistory, offset, rows });
+                else setMessage("No older completed runs.");
+              })}>Older runs</button>}
+            </div>
           </section>}
            {monitors.some(monitor => monitor.scope_state !== "allowed") && <p className="inline-note">The Design Partner plan covers one agreed S3 bucket prefix. A monitor waits until that scope is confirmed and will not run outside it. <Link href="/contact">Contact Bergscope to review the scope</Link>.</p>}
         </div>

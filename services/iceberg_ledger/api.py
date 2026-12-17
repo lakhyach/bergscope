@@ -1367,7 +1367,8 @@ def resume_monitor(workspace: UUID, identity: UUID, request: Request):
 
 
 @api.get("/workspaces/{workspace}/monitors/{identity}/history")
-def monitor_history(workspace: UUID, identity: UUID, request: Request):
+def monitor_history(workspace: UUID, identity: UUID, request: Request,
+                    offset: int = Query(default=0, ge=0, le=1000000)):
     """Return bounded, tenant-scoped snapshots for a scheduled monitor."""
     def valid_table_ids(tables):
         return isinstance(tables, dict) and bool(tables) and all(isinstance(v, str) and v for v in tables.values())
@@ -1394,8 +1395,8 @@ def monitor_history(workspace: UUID, identity: UUID, request: Request):
                JOIN monitors m ON m.workspace_id=r.workspace_id AND m.id=r.monitor_id
                WHERE r.workspace_id=%s AND r.monitor_id=%s AND r.kind='monitor'
                  AND r.status='completed' AND r.report IS NOT NULL
-               ORDER BY r.changed_at DESC LIMIT 50""",
-            (workspace, identity),
+               ORDER BY r.changed_at DESC,r.id DESC LIMIT 51 OFFSET %s""",
+            (workspace, identity, offset),
         ).fetchall()
         if len(rows) > 1:
             current, previous = rows[:2]
@@ -1510,20 +1511,23 @@ def monitor_history(workspace: UUID, identity: UUID, request: Request):
                                      "after": summary(item["after"])} for item in changed[:5]],
                     }
         snapshot["comparison"] = {"status": "comparable", "delta": delta}
-    return snapshots
+    # The extra row supplies the baseline for the final visible snapshot.
+    return snapshots[:50]
 
 
 @api.get("/workspaces/{workspace}/monitors/{identity}/history/export")
-def export_monitor_history(workspace: UUID, identity: UUID, request: Request):
+def export_monitor_history(workspace: UUID, identity: UUID, request: Request,
+                           offset: int = Query(default=0, ge=0, le=1000000)):
     """Issue a signed, bounded drift packet for a monitor's completed history."""
-    snapshots = monitor_history(workspace, identity, request)
+    snapshots = monitor_history(workspace, identity, request, offset)
     packet = {
         "schema": "bergscope.monitor-drift.v1",
         "workspaceId": str(workspace),
         "monitorId": str(identity),
+        "offset": offset,
         "observations": jsonable_encoder(snapshots),
         "limitations": [
-            "History is limited to the 50 most recent completed monitor runs.",
+            "History contains up to 50 completed monitor runs at the requested offset.",
             "Comparisons are emitted only when capture settings and coverage match.",
             "A finding no longer flagged is not proof that an object was deleted or recovered.",
             "This packet records Bergscope's observations; it is not an instruction to delete data.",

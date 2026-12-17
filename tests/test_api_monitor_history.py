@@ -5,6 +5,32 @@ from fastapi.testclient import TestClient
 from iceberg_ledger import api as api_module
 
 
+def test_monitor_history_offset_is_validated_and_scoped(monkeypatch):
+    workspace, monitor = uuid4(), uuid4()
+    params_seen = []
+
+    class Transaction:
+        def execute(self, query, params):
+            params_seen.append(params)
+            return self
+
+        def fetchall(self):
+            return []
+
+    @contextmanager
+    def transaction(scope):
+        assert scope == workspace
+        yield Transaction()
+
+    monkeypatch.setattr(api_module, "transaction", transaction)
+    monkeypatch.setattr(api_module, "workspace_access", lambda *_args, **_kwargs: "member")
+    with TestClient(api_module.app) as client:
+        url = f"/api/workspaces/{workspace}/monitors/{monitor}/history"
+        assert client.get(url + "?offset=50").json() == []
+        assert client.get(url + "?offset=-1").status_code == 422
+    assert params_seen == [(workspace, monitor, 50)]
+
+
 def test_monitor_history_rejects_changed_table_identity(monkeypatch):
     rows = [{"id": uuid4(), "_engine": "0.1.2", "_tables": {"catalog.ns.table": identity},
              "coverage_issues": [], "summary": {"wastedBytes": 100}} for identity in ("new", "old")]
@@ -66,10 +92,10 @@ def test_monitor_history_returns_only_completed_snapshots_in_workspace(monkeypat
     assert response.json()[0]["comparison"] == {"status": "baseline"}
     assert "_scope" not in response.json()[0]
     assert executed["scope"] == workspace
-    assert executed["params"] == (workspace, monitor)
+    assert executed["params"] == (workspace, monitor, 0)
     assert "r.workspace_id=%s AND r.monitor_id=%s" in executed["queries"][0]
     assert "r.status='completed' AND r.report IS NOT NULL" in executed["queries"][0]
-    assert "ORDER BY r.changed_at DESC LIMIT 50" in executed["queries"][0]
+    assert "ORDER BY r.changed_at DESC,r.id DESC LIMIT 51 OFFSET %s" in executed["queries"][0]
 
 
 def test_monitor_history_computes_changes_only_between_matching_snapshots(monkeypatch):
