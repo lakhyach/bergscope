@@ -49,6 +49,21 @@ def test_lifecycle_scope_overlap_is_conservative():
     assert overlap({}, "warehouse/")
 
 
+def test_lifecycle_projection_counts_only_enabled_overlapping_actions():
+    projection = live.lifecycle_projection([
+        {"Status": "Enabled", "Filter": {"Prefix": "warehouse/"}, "Expiration": {"Days": 30},
+         "NoncurrentVersionExpiration": {"NoncurrentDays": 7}, "Transitions": [{"Days": 10}, {"Days": 20}]},
+        {"Status": "Enabled", "Filter": {"Prefix": "archive/"}, "Expiration": {"Days": 1}},
+        {"Status": "Disabled", "Expiration": {"Days": 1}},
+        {"Status": "Enabled", "Filter": {"Tag": {"Key": "env", "Value": "prod"}},
+         "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 3}},
+    ], "warehouse/events/")
+    assert projection["overlappingRules"] == 2
+    assert projection["possibleActions"] == {"current_expiration": 1, "noncurrent_expiration": 1,
+                                            "transition": 2, "noncurrent_transition": 0, "multipart_cleanup": 1}
+    assert "not evaluated" in projection["limitations"]
+
+
 def test_preflight_uses_bounded_read_only_checks_and_returns_no_object_data(monkeypatch):
     calls = []
     config = CaptureConfig(

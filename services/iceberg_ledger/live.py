@@ -109,9 +109,30 @@ def lifecycle_scope_overlap(rule, scope_prefix):
     return scope_prefix.startswith(prefix) or prefix.startswith(scope_prefix)
 
 
+def lifecycle_projection(rules, scope_prefix):
+    """Summarize possible actions for overlapping rules, without asserting object eligibility."""
+    actions = {"current_expiration": 0, "noncurrent_expiration": 0, "transition": 0,
+               "noncurrent_transition": 0, "multipart_cleanup": 0}
+    fields = {"Expiration": "current_expiration", "NoncurrentVersionExpiration": "noncurrent_expiration",
+              "Transitions": "transition", "NoncurrentVersionTransitions": "noncurrent_transition",
+              "AbortIncompleteMultipartUpload": "multipart_cleanup"}
+    overlapping = 0
+    for rule in rules:
+        if rule.get("Status") != "Enabled" or not lifecycle_scope_overlap(rule, scope_prefix):
+            continue
+        overlapping += 1
+        for field, action in fields.items():
+            value = rule.get(field)
+            if value:
+                actions[action] += len(value) if isinstance(value, list) else 1
+    return {"overlappingRules": overlapping, "possibleActions": actions,
+            "limitations": "Prefix overlap only. Tags, sizes, object ages and provider processing state are not evaluated."}
+
+
 def connection_preflight(workspace, config: CaptureConfig):
     """Run bounded read-only access checks without inventorying or storing customer data."""
     checks = []
+    projection = None
 
     def add(name, status, detail):
         checks.append({"name": name, "status": status, "detail": detail})
@@ -180,7 +201,8 @@ def connection_preflight(workspace, config: CaptureConfig):
     try:
         lifecycle = s3.get_bucket_lifecycle_configuration(Bucket=config.scope.bucket)
         enabled_rules = [rule for rule in lifecycle.get("Rules", []) if rule.get("Status") == "Enabled"]
-        overlapping = sum(lifecycle_scope_overlap(rule, config.scope.prefix) for rule in enabled_rules)
+        projection = lifecycle_projection(enabled_rules, config.scope.prefix)
+        overlapping = projection["overlappingRules"]
         if overlapping:
             add("Lifecycle context", "warning",
                 f"{overlapping} enabled lifecycle rule(s) may affect this prefix. Tags and sizes were not checked; "
@@ -246,4 +268,5 @@ def connection_preflight(workspace, config: CaptureConfig):
         except (ClientError, BotoCoreError, OSError) as error:
             add("Iceberg metadata", "fail", detail_for(error, "GetObject metadata"))
 
-    return {"ok": all(item["status"] != "fail" for item in checks), "readOnly": True, "checks": checks}
+    return {"ok": all(item["status"] != "fail" for item in checks), "readOnly": True, "checks": checks,
+            "lifecycleProjection": projection}

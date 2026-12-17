@@ -56,7 +56,8 @@ type MonitorSnapshot = { id: string; status: string; created_at: string; changed
   summary: { wastedBytes: number; monthlyUsd: string; unpricedBytes?: number; findings: number; reachable: number; objects: number; versions: number };
   coverage_issues: string[]; verdict: string;
   comparison: { status: "baseline" | "not_comparable" } | { status: "comparable"; delta: MonitorDelta } };
-type PreflightResult = { ok: boolean; readOnly: boolean; checks: { name: string; status: "pass" | "warning" | "fail"; detail: string }[] };
+type PreflightResult = { ok: boolean; readOnly: boolean; checks: { name: string; status: "pass" | "warning" | "fail"; detail: string }[];
+  lifecycleProjection?: { overlappingRules: number; possibleActions: Record<string, number>; limitations: string } | null };
 type TeamMember = { id: string; email: string; role: string };
 type Token = { id: string; label: string; created_at: string; expires_at: string | null; last_used_at: string | null; request_count: number; scopes: string[] };
 type Billing = { account: { plan: string; status: string; provider: string; past_due_ends_at: string | null } | null; runLimit: number; usedRuns: number;
@@ -580,6 +581,10 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             <strong>{check.status === "pass" ? "Passed" : check.status === "warning" ? "Review" : "Action needed"}</strong>
             <span><b>{check.name}</b><small>{check.detail}</small></span>
           </div>)}
+          {preflight.lifecycleProjection && <div className="inline-note"><strong>Possible lifecycle actions</strong>
+            <p>{preflight.lifecycleProjection.overlappingRules} overlapping rules · {Object.entries(preflight.lifecycleProjection.possibleActions)
+              .filter(([, count]) => count > 0).map(([action, count]) => `${action.replaceAll("_", " ")}: ${count}`).join(" · ") || "No recognized actions"}</p>
+            <small>{preflight.lifecycleProjection.limitations} Counts describe configured actions, not affected objects or completed deletions.</small></div>}
         </section>}
         {iam && <><div className="docs-callout"><ShieldCheck size={17}/><p><strong>Permissions policy for your customer-owned read-only role.</strong> This JSON does not create the role trust policy or grant your caller permission to use <code>sts:AssumeRole</code>. Configure the role trust to allow your capture principal and require the workspace UUID as the external ID. The hosted scan path additionally requires Bergscope’s hosted AWS caller identity. For SSE-KMS encrypted metadata, the role may also need <code>kms:Decrypt</code> on the specific customer key; add that only after confirming the key ARN with your storage administrator.</p></div><pre>{iam}</pre><a className="button outline-button compact"
           href={"data:application/json;charset=utf-8," + encodeURIComponent(iam)} download="bergscope-readonly-policy.json">Download IAM policy</a></>}
