@@ -39,7 +39,7 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
   return <div className="report-view">
     <div className="metric-row">
       <Metric label="Recoverable storage" value={number.format(Number(payload.summary.wastedGb)) + " GB"} note={number.format(payload.summary.wastedBytes) + " eligible bytes"}/>
-      <Metric label="Monthly storage cost" value={usd.format(Number(payload.summary.monthlyUsd))} note="Based on configured storage rates"/>
+      <Metric label="Monthly storage cost" value={usd.format(Number(payload.summary.monthlyUsd))} note={payload.summary.unpricedBytes ? "Partial estimate · some rates missing" : "Based on configured storage rates"}/>
       <Metric label="Evidence coverage" value={payload.coverageIssues.length ? "Partial" : "Observed"} note={number.format(payload.summary.versions) + " object versions inspected"}/>
     </div>
     <div className="report-header">
@@ -49,7 +49,11 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
           onClick={() => trackAnalyticsEvent("report_export", { format })}>{format.toUpperCase()}</a>)}
       </div>
     </div>
-    {payload.coverageIssues.length > 0 && <ul className="errors">{payload.coverageIssues.map((item) => <li key={item}>{item}</li>)}</ul>}
+    {payload.coverageIssues.length > 0 && <section className="inline-note" aria-label="Coverage limitations"><strong>Evidence needs review</strong>
+      <ul>{payload.coverageIssues.map((item) => <li key={item}>{item}</li>)}</ul>
+      <p>Confirm the declared catalog owners, read permissions, and lifecycle state before relying on absence or recovery estimates. Capture again after resolving the gaps.</p>
+      <a href="/docs#coverage">Read the evidence guidance <ArrowRight size={14}/></a>
+    </section>}
     {payload.summary.unpricedBytes > 0 && <p className="inline-note">{number.format(payload.summary.unpricedBytes)} eligible bytes are missing a storage-class rate.</p>}
     <div className="table-head">
       <div className="segmented" aria-label="Report view">
