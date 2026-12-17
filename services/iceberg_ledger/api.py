@@ -793,8 +793,7 @@ def scans(workspace: UUID, request: Request):
 @api.get("/workspaces/{workspace}/dashboard/summary")
 def dashboard_summary(workspace: UUID, request: Request):
     """Aggregate retained runs and alert events independently of paginated lists."""
-    workspace_access(request, workspace, api_scope="scans:read")
-    workspace_access(request, workspace, api_scope="alerts:read")
+    workspace_access(request, workspace, allow_key=False)
     with transaction(workspace) as tx:
         counts = tx.execute(
             """SELECT count(*) AS retained, count(*) FILTER (WHERE status='completed') AS completed,

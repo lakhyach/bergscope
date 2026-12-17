@@ -116,13 +116,13 @@ def test_dashboard_summary_uses_workspace_aggregates(monkeypatch):
         yield Transaction()
 
     monkeypatch.setattr(api_module, "workspace_access",
-                        lambda _request, identity, **kwargs: access.append((identity, kwargs["api_scope"])))
+                        lambda _request, identity, **kwargs: access.append((identity, kwargs["allow_key"])))
     monkeypatch.setattr(api_module, "transaction", transaction)
     with TestClient(api_module.app) as client:
         response = client.get(f"/api/workspaces/{workspace}/dashboard/summary")
     assert response.status_code == 200
     assert response.json()["runs"]["retained"] == 140
     assert response.json()["alertActivity"][0]["alerts"] == 125
-    assert access == [(workspace, "scans:read"), (workspace, "alerts:read")]
+    assert access == [(workspace, False)]
     assert all(params == (workspace,) for _, params in queries)
     assert all("LIMIT" not in query for query, _ in queries)
