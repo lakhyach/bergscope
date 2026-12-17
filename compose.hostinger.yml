@@ -36,7 +36,7 @@ x-engine-environment: &engine-environment
 
 services:
   api:
-    image: ghcr.io/lakhyach/bergscope-engine:release
+    image: ghcr.io/lakhyach/bergscope-engine:${BERGSCOPE_IMAGE_TAG:-release}
     pull_policy: always
     restart: unless-stopped
     environment: *engine-environment
@@ -50,7 +50,7 @@ services:
     networks: [private]
 
   worker:
-    image: ghcr.io/lakhyach/bergscope-engine:release
+    image: ghcr.io/lakhyach/bergscope-engine:${BERGSCOPE_IMAGE_TAG:-release}
     pull_policy: always
     command: ["celery", "-A", "iceberg_ledger.worker:queue", "worker", "--loglevel=INFO", "--concurrency=2"]
     restart: unless-stopped
@@ -60,7 +60,7 @@ services:
     networks: [private]
 
   scheduler:
-    image: ghcr.io/lakhyach/bergscope-engine:release
+    image: ghcr.io/lakhyach/bergscope-engine:${BERGSCOPE_IMAGE_TAG:-release}
     pull_policy: always
     command: ["celery", "-A", "iceberg_ledger.worker:queue", "beat", "--loglevel=INFO", "--schedule=/tmp/ledger-beat"]
     restart: unless-stopped
@@ -70,7 +70,7 @@ services:
     networks: [private]
 
   web:
-    image: ghcr.io/lakhyach/bergscope-web:release
+    image: ghcr.io/lakhyach/bergscope-web:${BERGSCOPE_IMAGE_TAG:-release}
     pull_policy: always
     restart: unless-stopped
     environment:
