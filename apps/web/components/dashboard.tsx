@@ -38,7 +38,9 @@ function bytes(n?:number) {
   const i = Math.min(5,Math.floor(Math.log10(Math.max(1,n))/3));
   return Number((n / 1000**i).toFixed(2))+" "+["B","KB","MB","GB","TB","PB"][i];
 }
-function Spark({values,label}:{values:number[];label:string}) {
+function Spark({values:rawValues,label}:{values:number[];label:string}) {
+  const values=rawValues.filter(Number.isFinite);
+  if (!values.length) return <small className="spark-empty">No history</small>;
   const min=Math.min(...values), span=Math.max(...values)-min;
   const points=values.map((v,i)=>[values.length===1?60:1+118*i/(values.length-1),span?18-12*(v-min)/span:12]);
   const path=points.map(([x,y],i)=>{
@@ -133,6 +135,9 @@ export function Dashboard(p:Props) {
   const completed=runs.filter(r=>r.status==="completed");
   const report=completed[0], s=report?.summary;
   const scansUnavailable=p.unavailable.includes("scans");
+  const summaryUnavailable=p.unavailable.includes("dashboard/summary");
+  const activityUnavailable=p.unavailable.includes("scans/activity");
+  const incidentsUnavailable=p.unavailable.includes("alert-incidents");
   const duration=latest?.changed_at && ["failed","completed"].includes(latest.status) ? Math.max(0,Math.round((Date.parse(latest.changed_at)-Date.parse(latest.created_at))/1000)):null;
   const percent=billing?.runLimit ? Math.round(billing.usedRuns*100/billing.runLimit) : null;
   const plan=billing?.account?.plan.replaceAll("_"," ");
@@ -160,7 +165,7 @@ export function Dashboard(p:Props) {
       <h1 className={tab==="overview"?"ice-hidden":"ice-title"}>{pages.find(([id])=>id===tab)?.[1]}</h1>
       <header className="ice-top">
         <button onClick={()=>go("monitor")}><i style={{background:p.monitors?"#16c78c":"#a8a3bc"}}/><span>{p.unavailable.includes("monitors")?"Monitor status unavailable":!p.dataReady?"Loading…":p.monitors?"Monitor Active":"No active monitors"}<small>Iceberg storage monitoring</small></span></button>
-        <button onClick={()=>go("runs")}><span><small>Latest run</small><b className={latest?.status==="completed"?"good":""}>{latest?.status??"—"}</b></span><Spark values={activity} label="Accepted runs per day · 30 days"/></button>
+        <button onClick={()=>go("runs")}><span><small>Latest run</small><b className={latest?.status==="completed"?"good":""}>{scansUnavailable?"Unavailable":latest?.status??"—"}</b></span>{!activityUnavailable && <Spark values={activity} label="Accepted runs per day · 30 days"/>}</button>
         <button onClick={open}><span><small>Tables</small>{fmt(s?.tables)}</span><span><small>Duration</small>{duration===null?"—":[Math.floor(duration/3600),Math.floor(duration/60)%60,duration%60].map(v=>String(v).padStart(2,"0")).join(":")}</span></button>
         <button onClick={()=>go(current.role==="owner"?"billing":"settings")}><span className="quota" style={{background:"conic-gradient(var(--ds-violet) "+(percent??0)+"%,var(--ops-line) 0)"}}/><span><small>Run quota</small>{percent===null?"—":percent+"%"}</span><Ellipsis/></button>
       </header>
@@ -173,9 +178,11 @@ export function Dashboard(p:Props) {
             <div>Recoverable<strong>{bytes(s?.wastedBytes)}</strong><small>{s?.coverageIssues?"Check coverage":"Estimated candidates"}</small></div>
           </div>
           <section className="ice-map pane">
-            <div><h2>Storage map (Apache Iceberg)</h2><small>{report?"Storage layout and object distribution":"Upload a bundle to see storage counts"}</small></div>
-            <button onClick={()=>dialog.current?.showModal()}>Expand view <Maximize size={14}/></button>
-            <MapArt {...{items,focus,setFocus}}/>
+            <div><h2>Storage map (Apache Iceberg)</h2><small>{report?"Reference schematic · select a category for its observed count":"Upload a bundle to see storage counts"}</small></div>
+            {report && <button onClick={()=>dialog.current?.showModal()}>Expand view <Maximize size={14}/></button>}
+            {report ? <MapArt {...{items,focus,setFocus}}/> : <div className="map-empty" role="status">
+              {scansUnavailable ? "Scan data unavailable. Refresh to try again." : p.dataReady ? "Complete an evidence run to populate the storage map." : "Loading evidence runs…"}
+            </div>}
           </section>
           <dialog ref={dialog} aria-label="Storage map"><button onClick={()=>dialog.current?.close()} aria-label="Close map"><X/></button><MapArt {...{items,focus,setFocus}} ink="expandedInk"/></dialog>
           <div className="ice-cards">
@@ -186,7 +193,7 @@ export function Dashboard(p:Props) {
               {["data","manifests","metadata","other"].map((k,i)=><span key={k} title={bytes(s?.storageMix?.[k])}><i style={{background:["#19bf94","#5995ff","#b055ff","#ffb136"][i]}}/>{["Data files","Manifests","Metadata","Other"][i]} {s?.storageMix && s.observedBytes? (100*(s.storageMix[k]??0)/s.observedBytes).toFixed(1)+"%":"—"}</span>)}</div>
             </section>
             <button className="pane" onClick={open}><h2>Tables</h2><Layers className="stack"/><strong>{fmt(s?.tables)}</strong><small>Iceberg tables</small></button>
-            <button className="pane" onClick={()=>go("alerts")}><h2>Latest alert</h2><span>{p.alert?.replaceAll("_"," ")??(p.unavailable.includes("alert-incidents")?"Status unavailable":p.dataReady?"No active alerts":"Loading…")}</span><small>{s?fmt(s.findings)+" findings in last report":"Monitor incidents"}</small><Spark values={p.aggregate?.alertActivity.map(day=>day.alerts)??[]} label="Alert events per day · 30 days"/></button>
+            <button className="pane" onClick={()=>go("alerts")}><h2>Latest alert</h2><span>{incidentsUnavailable?"Status unavailable":p.alert?.replaceAll("_"," ")??(summaryUnavailable?"Status unavailable":p.aggregate?.incidents?.active?"Active incidents":"No active alerts")}</span><small>{s?fmt(s.findings)+" findings in last report":"Monitor incidents"}</small>{!summaryUnavailable && <Spark values={p.aggregate?.alertActivity.map(day=>day.alerts)??[]} label="Alert events per day · 30 days"/>}</button>
           </div>
         </section>
 
@@ -206,7 +213,7 @@ export function Dashboard(p:Props) {
           <button className="ice-primary" onClick={open}>{report?"View report":"Start first run"}<ArrowRight size={18}/></button>
         </aside>
         <section className="ice-bottom pane">
-          <div><h2 title="All retained runs; storage estimates from latest completed run">Workspace summary</h2><div>{summary.map(([k,v])=><span key={k}><small>{k}</small>{p.dataReady?v:"—"}</span>)}</div></div>
+          <div><h2 title="All retained runs; storage estimates from latest completed run">Workspace summary</h2><div>{summary.map(([k,v],i)=><span key={k}><small>{k}</small>{i<3?summaryUnavailable?"—":v:scansUnavailable?"—":v}</span>)}</div></div>
           <div><h2>Quick actions</h2><div>
             <button disabled={p.refreshing} title={p.lastRefreshed?.toLocaleString()} onClick={p.refresh}><RefreshCw/>{p.refreshing?"Updating":"Refresh"}</button>
             <button onClick={()=>go("runs")}><Upload/>Upload bundle</button>
