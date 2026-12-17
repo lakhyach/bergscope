@@ -103,6 +103,10 @@ function policyChangeDetails(detail: AlertIncident["detail"]): PolicyChange[] {
 function policyValue(value: unknown): string {
   return value == null ? "Not set" : typeof value === "string" ? value : JSON.stringify(value);
 }
+function incidentEvidence(detail: AlertIncident["detail"], key: string): string[] {
+  const value = detail?.[key];
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
 const incidentGuidance: Record<string, string> = {
   scan_failed: "Open the source run for its error. Check the connection and permissions before resuming the monitor.",
   coverage: "Review the coverage gaps in the source report. Resolve missing access or wait for lifecycle processing before relying on estimates.",
@@ -857,6 +861,17 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             <div className="incident-copy"><span className="incident-status">{incident.status.replaceAll("_", " ")}</span>
               <strong>{incident.kind.replaceAll("_", " ")}</strong>
               {incident.status !== "resolved" && incidentGuidance[incident.kind] && <small>{incidentGuidance[incident.kind]}</small>}
+              {incident.kind === "coverage" && incidentEvidence(incident.detail, "issues").length > 0 && <details>
+                <summary>Review coverage gaps</summary>
+                {incidentEvidence(incident.detail, "issues").map((issue, index) => <small key={index}>{issue}</small>)}
+              </details>}
+              {incident.kind === "missing_referenced_object" && incidentEvidence(incident.detail, "paths").length > 0 && <details>
+                <summary>Review missing referenced paths</summary>
+                {incidentEvidence(incident.detail, "paths").map(path => <small key={path}><code>{path}</code></small>)}
+                <small>Up to 100 paths are shown. Open the source run for complete evidence.</small>
+              </details>}
+              {incident.kind === "deletion_retained" && typeof incident.detail?.targets === "number" &&
+                <small>{incident.detail.targets} requested targets in the source run. Review each verdict before taking action.</small>}
               {incident.kind === "policy_drift" && incident.detail && <details>
                 <summary>Review observed policy changes</summary>
                 {policyChangeDetails(incident.detail).map((change, index) => <small key={index}>
