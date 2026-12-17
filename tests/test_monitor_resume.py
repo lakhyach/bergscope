@@ -48,3 +48,33 @@ def test_resume_rechecks_limit_and_schedules_without_charging(monkeypatch):
         api.resume_monitor(workspace, identity, None)
     assert error.value.status_code == 402
     assert not any("UPDATE monitors" in query for query in statements)
+
+
+def test_schedule_update_is_scoped_and_preserves_history(monkeypatch):
+    workspace, identity = uuid4(), uuid4()
+    calls = []
+
+    class Result:
+        def fetchone(self):
+            return {"id": identity} if len(calls) == 1 else None
+
+    class Transaction:
+        def execute(self, query, params):
+            calls.append((query, params))
+            return Result()
+
+    @contextmanager
+    def transaction(scope):
+        assert scope == workspace
+        yield Transaction()
+
+    monkeypatch.setattr(api, "transaction", transaction)
+    monkeypatch.setattr(api, "check_origin", lambda _: None)
+    monkeypatch.setattr(api, "workspace_access", lambda *args, **kwargs: "admin")
+    data = api.MonitorSchedule(name="Daily review", schedule_hours=12)
+    assert api.update_monitor_schedule(workspace, identity, data, None) == {"updated": True}
+    assert "workspace_id=%s AND id=%s" in calls[0][0]
+    assert calls[0][1][-2:] == (workspace, identity)
+    with pytest.raises(HTTPException) as error:
+        api.update_monitor_schedule(workspace, identity, data, None)
+    assert error.value.status_code == 404

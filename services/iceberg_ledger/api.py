@@ -903,6 +903,11 @@ class Monitor(Model):
     config: CaptureConfig
 
 
+class MonitorSchedule(Model):
+    name: str = Field(min_length=2, max_length=100)
+    schedule_hours: int = Field(ge=1, le=168)
+
+
 class AlertNotificationPreference(Model):
     email_alerts: bool
 
@@ -1044,6 +1049,22 @@ def disable_monitor(workspace: UUID, identity: UUID, request: Request):
     with transaction(workspace) as tx:
         tx.execute("UPDATE monitors SET enabled=false WHERE workspace_id=%s AND id=%s", (workspace, identity))
     return {"disabled": True}
+
+
+@api.put("/workspaces/{workspace}/monitors/{identity}/schedule")
+def update_monitor_schedule(workspace: UUID, identity: UUID, data: MonitorSchedule, request: Request):
+    check_origin(request)
+    workspace_access(request, workspace, "admin", allow_key=False)
+    with transaction(workspace) as tx:
+        updated = tx.execute(
+            """UPDATE monitors SET name=%s,
+               next_run=CASE WHEN schedule_hours<>%s THEN now() + (%s * interval '1 hour') ELSE next_run END,
+               schedule_hours=%s WHERE workspace_id=%s AND id=%s RETURNING id""",
+            (data.name, data.schedule_hours, data.schedule_hours, data.schedule_hours, workspace, identity),
+        ).fetchone()
+        if not updated:
+            raise HTTPException(404, "Monitor not found")
+    return {"updated": True}
 
 
 @api.post("/workspaces/{workspace}/monitors/{identity}/resume")

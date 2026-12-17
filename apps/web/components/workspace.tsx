@@ -475,6 +475,18 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
               const rows = await api<MonitorSnapshot[]>(root + "monitors/" + monitor.id + "/history");
               setMonitorHistory({ id: monitor.id, rows });
             })}>History</button>
+            {admin && <details><summary>Edit schedule</summary><form className="form-stack" onSubmit={event => {
+              event.preventDefault(); const form = new FormData(event.currentTarget);
+              void perform(async () => {
+                await api(root + "monitors/" + monitor.id + "/schedule", {
+                  method: "PUT", headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ name: form.get("name"), schedule_hours: Number(form.get("hours")) }),
+                });
+                setMessage("Monitor schedule updated."); await refresh();
+              });
+            }}><label>Monitor name<input name="name" defaultValue={monitor.name} minLength={2} maxLength={100} required/></label>
+              <label>Interval (hours)<input name="hours" type="number" defaultValue={monitor.schedule_hours} min={1} max={168} required/></label>
+              <button className="button outline-button compact">Save schedule</button></form></details>}
             {monitor.enabled && admin && <button className="button outline-button compact" onClick={() => void perform(async () => {
               await api(root + "monitors/" + monitor.id, { method: "DELETE" }); await refresh(); })}>Disable</button>}
             {!monitor.enabled && admin && <button className="button outline-button compact" onClick={() => void perform(async () => {
