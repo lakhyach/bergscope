@@ -111,6 +111,28 @@ def test_ungated_sandbox_verifier_and_exports():
         assert client.post("/api/auth/logout", headers={"Origin": "https://invalid.example"}).status_code == 403
 
 
+@pytest.mark.parametrize("status", ["active", "trialing", "on_trial", "trial", "past_due"])
+def test_existing_subscription_cannot_start_another_checkout(monkeypatch, status):
+    from contextlib import contextmanager
+
+    class Transaction:
+        def execute(self, _query, _params):
+            return SimpleNamespace(fetchone=lambda: {"status": status})
+
+    @contextmanager
+    def transaction(_workspace):
+        yield Transaction()
+
+    monkeypatch.setattr(api_module, "transaction", transaction)
+    monkeypatch.setattr(api_module, "check_origin", lambda _request: None)
+    monkeypatch.setattr(api_module, "workspace_access", lambda *args, **kwargs: None)
+    monkeypatch.setattr(api_module, "rate", lambda *args: None)
+    monkeypatch.setattr(api_module, "checkout", lambda *args: pytest.fail("checkout must not be created"))
+    with pytest.raises(HTTPException) as error:
+        api_module.start_checkout(uuid4(), SimpleNamespace(provider="dodo", plan="platform"), None)
+    assert error.value.status_code == 409
+
+
 def test_invalid_billing_is_rejected(monkeypatch):
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_test_demo")
     monkeypatch.setenv("PADDLE_WEBHOOK_SECRET", "test_demo")
