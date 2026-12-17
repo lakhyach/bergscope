@@ -19,6 +19,34 @@ def _common(monkeypatch, role, actor):
     return access
 
 
+def test_review_queue_scopes_assignee_and_pagination(monkeypatch):
+    workspace, actor = uuid4(), uuid4()
+    queries = []
+    monkeypatch.setattr(api_module, "workspace_access", lambda request, target, **kw: target == workspace)
+    monkeypatch.setattr(api_module, "user_for", lambda request: {"id": actor})
+
+    class Result:
+        def fetchall(self):
+            return []
+
+    class Transaction:
+        def execute(self, query, params):
+            queries.append((query, params))
+            return Result()
+
+    @contextmanager
+    def transaction(scope):
+        assert scope == workspace
+        yield Transaction()
+
+    monkeypatch.setattr(api_module, "transaction", transaction)
+    with TestClient(api_module.app) as client:
+        assert client.get(f"/api/workspaces/{workspace}/review-queue?mine=true&offset=100").status_code == 200
+        assert client.get(f"/api/workspaces/{workspace}/review-queue?offset=-1").status_code == 422
+    assert queries[0][1] == (workspace, True, actor, 100)
+    assert "c.workspace_id=%s" in queries[0][0] and "c.assigned_to=%s" in queries[0][0]
+
+
 def test_review_case_open_is_tied_to_completed_report_fingerprint(monkeypatch):
     workspace, run_id, actor = uuid4(), uuid4(), uuid4()
     fingerprint = "a" * 64

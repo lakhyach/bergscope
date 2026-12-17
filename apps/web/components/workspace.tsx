@@ -19,6 +19,8 @@ type ReviewBundle = { case: { id: string; status: "pending" | "approved" | "reje
   report_fingerprint: string; assigned_to: string | null; assigned_to_email: string | null;
   opened_by_email: string | null; updated_at: string } | null;
   events: ReviewEvent[]; can_assign: boolean; can_decide: boolean };
+type ReviewQueueItem = { id: string; run_id: string; status: string; report_fingerprint: string;
+  assigned_to_email: string | null; updated_at: string };
 type Notice = { run_id: string; kind: string; detail: Record<string, unknown>; created_at: string;
   acknowledged_at: string | null; acknowledged_by: string | null; acknowledged_by_email: string | null };
 type AlertIncident = { id: string; monitor_id: string; kind: string; status: "open" | "acknowledged" | "resolved";
@@ -292,6 +294,11 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const [preflight, setPreflight] = useState<PreflightResult | null>(null);
   const [createdKey, setCreatedKey] = useState("");
   const [invitation, setInvitation] = useState("");
+  const [reviewQueue, setReviewQueue] = useState<ReviewQueueItem[] | null>(null);
+  const [queueMine, setQueueMine] = useState(true);
+  const [queueOffset, setQueueOffset] = useState(0);
+  const [queueError, setQueueError] = useState("");
+  const [queueRevision, setQueueRevision] = useState(0);
   const [olderIncidents, setOlderIncidents] = useState<AlertIncident[]>([]);
   const [incidentOffset, setIncidentOffset] = useState(100);
   const [moreIncidents, setMoreIncidents] = useState(true);
@@ -469,6 +476,14 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   }
 
   const listed = tab === "reports" ? runs.filter(run => run.status === "completed") : runs;
+  useEffect(() => {
+    if (tab !== "reports") return;
+    let active = true;
+    void api<ReviewQueueItem[]>(root + `review-queue?mine=${queueMine}&offset=${queueOffset}`).then(items => {
+      if (active) { setReviewQueue(items); setQueueError(""); }
+    }).catch((error: Error) => { if (active) setQueueError(error.message); });
+    return () => { active = false; };
+  }, [tab, root, queueMine, queueOffset, queueRevision]);
   const openAlerts = dashboardSummary?.incidents?.active;
   const visibleIncidents = [...incidents, ...olderIncidents.filter(item => !incidents.some(current => current.id === item.id))];
   return <Dashboard {...{tab, current, runs, billing, runActivity, dataReady, lastRefreshed, refreshing}}
@@ -482,6 +497,21 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
     {tab === "settings" && account}
     <div aria-live="polite">{refreshIssues.length > 0 && <p className="inline-note" role="status">Some workspace data could not be refreshed ({refreshIssues.join(", ")}). Displayed values may be out of date. Use Refresh to try again.</p>}{error && <p className="errors" role="alert">{error}</p>}{message && <p className="inline-note">{message}</p>}</div>
     {(tab === "runs" || tab === "reports") && <>
+      {tab === "reports" && <section className="surface"><h2>Review queue</h2>
+        <button className="button outline-button compact" onClick={() => { setReviewQueue(null); setQueueError(""); setQueueRevision(n => n + 1); }}>Refresh queue</button>
+        <label>Show<select value={queueMine ? "mine" : "all"} onChange={event => {
+          setReviewQueue(null); setQueueError(""); setQueueOffset(0); setQueueMine(event.target.value === "mine");
+        }}><option value="mine">Assigned to me</option><option value="all">All pending reviews</option></select></label>
+        {queueError ? <p role="alert" className="errors">{queueError}</p> : reviewQueue === null ? <p>Loading review queue…</p> :
+          reviewQueue.length ? reviewQueue.map(item => <button key={item.id} className="run-row run-row-open" onClick={() => {
+            if (selected !== item.run_id) selectRun(item.run_id);
+            document.getElementById("workspace-selected-report")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}><span>{item.status.replaceAll("_", " ")} · {item.assigned_to_email || "Unassigned"}
+            <small>Updated {new Date(item.updated_at).toLocaleString()} · {item.report_fingerprint.slice(0, 12)}</small></span><ArrowRight size={16}/></button>) :
+            <p>No pending reviews in this view.</p>}
+        <div className="inline-actions">{queueOffset > 0 && <button className="button outline-button compact" onClick={() => { setReviewQueue(null); setQueueOffset(Math.max(0, queueOffset - 100)); }}>Previous</button>}
+          {reviewQueue?.length === 100 && <button className="button outline-button compact" onClick={() => { setReviewQueue(null); setQueueOffset(queueOffset + 100); }}>Next</button>}</div>
+      </section>}
       <div className="workspace-grid">
         {tab === "runs" && <form className="surface form-stack" onSubmit={upload}>
           <h2>Upload an offline bundle</h2>
@@ -499,7 +529,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             <p>Upload a bundle to start your first evidence run.</p>}
         </div>
       </div>
-      {selected && <div className="surface workspace-report">
+      {selected && <div id="workspace-selected-report" className="surface workspace-report">
         <div className="report-header"><h2>Evidence run</h2><span role="status">{status}</span></div>
         {result?.report && <>
           <ReportView key={result.report.fingerprint} report={result.report} exportBase={"/api/" + root + "scans/" + selected + "/export"}/>
