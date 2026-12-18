@@ -1766,6 +1766,7 @@ class ReviewAction(Model):
 @api.get("/workspaces/{workspace}/review-queue")
 def review_queue(workspace: UUID, request: Request, mine: bool = True, unassigned: bool = False,
                  status: Literal["pending_work", "pending", "more_evidence", "approved", "rejected", "all"] = "pending_work",
+                 inactive_hours: int = Query(default=0, ge=0, le=8760),
                  offset: int = Query(default=0, ge=0, le=1000000)):
     """List actionable review cases without requiring a reviewer to find each report manually."""
     workspace_access(request, workspace, allow_key=False)
@@ -1781,8 +1782,9 @@ def review_queue(workspace: UUID, request: Request, mine: bool = True, unassigne
                    OR c.status=%s)
                  AND (%s=false OR c.assigned_to=%s)
                  AND (%s=false OR c.assigned_to IS NULL)
+                 AND (%s=0 OR c.updated_at <= now() - (%s * interval '1 hour'))
                ORDER BY c.updated_at,c.id LIMIT 100 OFFSET %s""",
-            (workspace, status, status, status, mine, actor["id"], unassigned, offset),
+            (workspace, status, status, status, mine, actor["id"], unassigned, inactive_hours, inactive_hours, offset),
         ).fetchall()
 
 

@@ -529,6 +529,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const [reviewQueue, setReviewQueue] = useState<ReviewQueueItem[] | null>(null);
   const [queueView, setQueueView] = useState<"mine" | "unassigned" | "all">("mine");
   const [queueStatus, setQueueStatus] = useState("pending_work");
+  const [queueInactiveHours, setQueueInactiveHours] = useState(0);
   const [queueOffset, setQueueOffset] = useState(0);
   const [queueError, setQueueError] = useState("");
   const [queueRevision, setQueueRevision] = useState(0);
@@ -796,11 +797,11 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   useEffect(() => {
     if (tab !== "reports") return;
     let active = true;
-    void api<ReviewQueueItem[]>(root + `review-queue?mine=${queueView === "mine"}&unassigned=${queueView === "unassigned"}&status=${queueStatus}&offset=${queueOffset}`).then(items => {
+    void api<ReviewQueueItem[]>(root + `review-queue?mine=${queueView === "mine"}&unassigned=${queueView === "unassigned"}&status=${queueStatus}&inactive_hours=${queueInactiveHours}&offset=${queueOffset}`).then(items => {
       if (active) { setReviewQueue(items); setQueueError(""); }
     }).catch((error: Error) => { if (active) setQueueError(error.message); });
     return () => { active = false; };
-  }, [tab, root, queueView, queueStatus, queueOffset, queueRevision]);
+  }, [tab, root, queueView, queueStatus, queueInactiveHours, queueOffset, queueRevision]);
   const openAlerts = dashboardSummary?.incidents?.active;
   const visibleIncidents = [...incidents, ...olderIncidents.filter(item => !incidents.some(current => current.id === item.id))];
   return <Dashboard {...{tab, current, runs, billing, runActivity, dataReady, lastRefreshed, refreshing}}
@@ -844,6 +845,10 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
         }}><option value="pending_work">Needs review</option><option value="pending">Pending</option>
           <option value="more_evidence">More evidence requested</option><option value="approved">Approved</option>
           <option value="rejected">Rejected</option><option value="all">All statuses</option></select></label>
+        <label>Last updated<select value={queueInactiveHours} onChange={event => {
+          setReviewQueue(null); setQueueError(""); setQueueOffset(0); setQueueInactiveHours(Number(event.target.value));
+        }}><option value={0}>Any time</option><option value={24}>At least 24 hours ago</option>
+          <option value={72}>At least 3 days ago</option><option value={168}>At least 7 days ago</option></select></label>
         {queueError ? <p role="alert" className="errors">{queueError}</p> : reviewQueue === null ? <p>Loading review queue…</p> :
           reviewQueue.length ? reviewQueue.map(item => <button key={item.id} className="run-row run-row-open" onClick={() => {
             if (selected !== item.run_id) selectRun(item.run_id);
