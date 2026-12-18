@@ -242,6 +242,9 @@ def main():
     check.add_argument("--trusted-key", help="Expected base64 Ed25519 issuer key")
     check.add_argument("--require-signed-review", action="store_true",
                        help="Require a v1.1 packet with authenticated review history")
+    triage = modes.add_parser("triage", help="Export a prioritized review queue from trusted signed evidence")
+    triage.add_argument("report")
+    triage.add_argument("--trusted-key", required=True, help="Expected base64 Ed25519 issuer key")
     replay = modes.add_parser("replay", help="Verify and reproduce a report against its original capture")
     replay.add_argument("report")
     replay.add_argument("bundle")
@@ -270,9 +273,22 @@ def main():
             return 0
         if not args.command:
             parser.error("choose a command or try --demo")
-        if args.command == "compare":
-            import base64
+        if args.command == "triage":
+            from .exports import triage_csv
 
+            key = base64.b64decode(args.trusted_key, validate=True)
+            if len(key) != 32:
+                raise ValueError("Expected a 32-byte Ed25519 public key")
+            path = Path(args.report)
+            if path.stat().st_size > 16 * 1024**2:
+                raise ValueError("Evidence JSON must be 16 MiB or smaller")
+            report = json.loads(path.read_bytes())
+            result = verify(report, [key])
+            if not result["valid"] or not result["trustedIssuer"]:
+                raise ValueError("Report must have a valid signature from the expected issuer")
+            sys.stdout.write(triage_csv(report))
+            return 0
+        if args.command == "compare":
             from .exports import comparison_csv, proof_comparison_csv
 
             if args.offset < 0 or not 1 <= args.limit <= 400000:
@@ -296,8 +312,6 @@ def main():
                 sys.stdout.write(comparison_csv(result) if args.format == "findings-csv" else proof_comparison_csv(result))
             return 0
         if args.command in {"verify", "replay"}:
-            import base64
-
             report_path = Path(args.report)
             if report_path.stat().st_size > 16 * 1024**2:
                 raise ValueError("Evidence JSON must be 16 MiB or smaller")
