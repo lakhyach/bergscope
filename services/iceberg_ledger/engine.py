@@ -179,7 +179,8 @@ def analyze(bundle, options: AnalysisOptions, *, engine_version: str = "0.1.4"):
             "storageMix": mix,
             "referenceCounts": counts,
             "snapshots": len(snapshots),
-            "tables": len({root.table for root in bundle.index.roots if not root.baseline}),
+            "tables": len({(root.catalog, root.namespace, root.table)
+                           for root in bundle.index.roots if not root.baseline}),
             "coverageIssues": len(issues),
             "objects": len(inventory),
             "versions": sum(len(versions) for versions in inventory.values()),

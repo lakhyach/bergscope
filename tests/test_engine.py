@@ -27,6 +27,15 @@ def test_inventory_accepts_version_at_capture_time():
     assert type(inventory).model_validate(data).versions[0].modified == inventory.captured_at
 
 
+def test_summary_counts_same_named_tables_in_different_namespaces():
+    index, inventory, resources = fixture("clean")
+    root = index.roots[0]
+    other = root.model_copy(update={"namespace": "another_namespace"})
+    changed = index.model_copy(update={"roots": [*index.roots, other]})
+    report = analyze(read_bundle(write_bundle(changed, inventory, resources)), AnalysisOptions())
+    assert report["summary"]["tables"] == 2
+
+
 def test_ambiguous_qualified_table_names_cannot_prove_deletion():
     index, inventory, resources = fixture("clean")
     root = index.roots[0]
