@@ -1,6 +1,17 @@
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
+test("review support link honors the requested contact topic", async ({ page }) => {
+  await page.goto("/contact?topic=Workspace%20or%20billing%20support&context=evidence-review");
+  await expect(page.getByLabel("How can we help?")).toHaveValue("Workspace or billing support");
+  await expect(page.getByText("For review support, describe", { exact: false })).toBeVisible();
+});
+
+test("unknown contact topics are ignored", async ({ page }) => {
+  await page.goto("/contact?topic=unknown");
+  await expect(page.getByLabel("How can we help?")).toHaveValue("");
+});
+
 test("calculator restores shared scenarios and rejects out-of-range values", async ({ page }) => {
   await page.goto("/calculator?current=200&noncurrent=100&rate=0.02&recoverable=50");
   await expect(page.getByText("150 eligible GiB", { exact: false })).toBeVisible();

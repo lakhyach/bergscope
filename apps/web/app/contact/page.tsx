@@ -5,6 +5,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, jsonPost } from "@/lib/report";
 import { trackAnalyticsEvent } from "@/lib/analytics";
 
+const contactTopics = ["Iceberg storage review", "Design-partner pilot", "Security and evidence boundary",
+  "Workspace or billing support", "Product feedback", "Other product question"];
+
 export default function ContactPage() {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -14,14 +17,17 @@ export default function ContactPage() {
   const [scopedReview, setScopedReview] = useState(false);
   const [planScope, setPlanScope] = useState(false);
   const [topic, setTopic] = useState("");
+  const [requestedTopic, setRequestedTopic] = useState("");
   const [rating, setRating] = useState("");
   const [runReference, setRunReference] = useState("");
   const [draft, setDraft] = useState("");
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (["evidence-review", "feedback", "scoped-review", "plan-scope"].includes(params.get("context") ?? "")) {
+    const requested = params.get("topic") ?? "";
+    if (contactTopics.includes(requested) || ["evidence-review", "feedback", "scoped-review", "plan-scope"].includes(params.get("context") ?? "")) {
       const reference = params.get("run") ?? "";
       const frame = requestAnimationFrame(() => {
+        if (contactTopics.includes(requested)) setRequestedTopic(requested);
         setReviewHelp(params.get("context") === "evidence-review");
         setFeedback(params.get("context") === "feedback");
         setScopedReview(params.get("context") === "scoped-review");
@@ -78,8 +84,8 @@ export default function ContactPage() {
       {planScope && <p role="status">Tell us which plan scope needs review and what change you need. Do not include cloud credentials or object contents.</p>}
       {runReference && <p className="inline-note">Run reference to include with your message: <code>{runReference}</code>{" "}
         <button type="button" className="button outline-button compact" onClick={() => setRunReference("")}>Remove reference</button></p>}
-      <label>How can we help?<select name="topic" key={feedback ? "feedback" : reviewHelp ? "review" : scopedReview ? "scoped" : planScope ? "plan" : "default"} defaultValue={feedback ? "Product feedback" : reviewHelp || planScope ? "Workspace or billing support" : scopedReview ? "Iceberg storage review" : ""} onChange={event => { setTopic(event.target.value); setRating(""); }} required><option value="" disabled>Select a topic</option><option>Iceberg storage review</option><option>Design-partner pilot</option><option>Security and evidence boundary</option><option>Workspace or billing support</option><option>Product feedback</option><option>Other product question</option></select></label>
-      {(topic ? topic === "Product feedback" : feedback) && <label>Product rating (optional)
+      <label>How can we help?<select name="topic" key={requestedTopic || (feedback ? "feedback" : reviewHelp ? "review" : scopedReview ? "scoped" : planScope ? "plan" : "default")} defaultValue={requestedTopic || (feedback ? "Product feedback" : reviewHelp || planScope ? "Workspace or billing support" : scopedReview ? "Iceberg storage review" : "")} onChange={event => { setTopic(event.target.value); setRating(""); }} required><option value="" disabled>Select a topic</option>{contactTopics.map(item => <option key={item}>{item}</option>)}</select></label>
+      {(topic ? topic === "Product feedback" : requestedTopic ? requestedTopic === "Product feedback" : feedback) && <label>Product rating (optional)
         <select value={rating} onChange={event => setRating(event.target.value)}>
           <option value="">Select a rating</option>
           {[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n} / 5</option>)}
