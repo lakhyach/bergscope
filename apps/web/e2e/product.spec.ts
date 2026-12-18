@@ -1,6 +1,15 @@
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
+test("calculator restores shared scenarios and rejects out-of-range values", async ({ page }) => {
+  await page.goto("/calculator?current=200&noncurrent=100&rate=0.02&recoverable=50");
+  await expect(page.getByText("150 eligible GiB", { exact: false })).toBeVisible();
+  await expect(page.getByText("$3.00", { exact: false })).toBeVisible();
+  await page.getByLabel("Eligible for recovery (%)").fill("101");
+  await expect(page.getByRole("button", { name: "Copy scenario link" })).toBeDisabled();
+  await expect(page.getByText("Enter nonnegative values", { exact: false })).toBeVisible();
+});
+
 test("evidence support includes a removable run reference", async ({ page }) => {
   const run = "12345678-1234-1234-1234-123456789abc";
   let message = "";

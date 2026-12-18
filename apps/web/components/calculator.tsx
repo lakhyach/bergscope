@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { number, usd } from "@/lib/report";
 
@@ -10,6 +10,30 @@ export function Calculator() {
   const [noncurrent, setNoncurrent] = useState("400");
   const [rate, setRate] = useState("0.023");
   const [recoverable, setRecoverable] = useState("85");
+  const [shareStatus, setShareStatus] = useState("");
+  const [shareUrl, setShareUrl] = useState("");
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const fields = [["current", setCurrent], ["noncurrent", setNoncurrent], ["rate", setRate],
+      ["recoverable", setRecoverable]] as const;
+    for (const [name, update] of fields) {
+      const value = params.get(name);
+      if (value !== null && /^\d{1,12}(\.\d{1,8})?$/.test(value) &&
+          (name !== "recoverable" || Number(value) <= 100)) update(value);
+    }
+  }, []);
+  const valid = [current, noncurrent, rate, recoverable].every(v =>
+    v.trim() !== "" && Number.isFinite(Number(v)) && Number(v) >= 0) && Number(recoverable) <= 100;
+  async function share() {
+    if (!valid) return;
+    const url = new URL(window.location.pathname, window.location.origin);
+    for (const [key, value] of Object.entries({current, noncurrent, rate, recoverable})) {
+      url.searchParams.set(key, value);
+    }
+    setShareUrl(url.href);
+    try { await navigator.clipboard.writeText(url.href); setShareStatus("Scenario link copied."); }
+    catch { setShareStatus("Copy the scenario link below."); }
+  }
   const estimatedGb = (Number(current) + Number(noncurrent)) * Number(recoverable) / 100;
   const cost = estimatedGb * Number(rate);
   const recoveryShare = Math.max(0, Math.min(100, Number(recoverable) || 0));
@@ -22,7 +46,7 @@ export function Calculator() {
     </form>
     <div className="surface calculator-result" aria-live="polite">
       <p className="eyebrow">ESTIMATED STORAGE CHARGE</p>
-      {[current, noncurrent, rate, recoverable].some(v => !v || Number(v) < 0) || Number(recoverable) > 100 ?
+      {!valid ?
         <p>Enter nonnegative values and a recovery percentage between 0 and 100.</p> :
         <><strong>{usd.format(cost)}<small> / month</small></strong>
           <p>{number.format(estimatedGb)} eligible GiB<br/>{usd.format(cost * 12)} estimated annual charge</p></>}
@@ -34,6 +58,12 @@ export function Calculator() {
       </div>
       <p className="inline-note">AWS lists storage prices per binary GB, equivalent to GiB.</p>
       <p className="inline-note">Estimate excludes minimum retention charges, restore and API fees, taxes, replicas, and storage discounts.</p>
+      <div><button type="button" className="button outline-button compact" disabled={!valid} onClick={() => void share()}>
+        Copy scenario link</button>
+        <small>Links include the quantities and rate you entered. Share only if appropriate.</small>
+        {shareStatus && <p role="status">{shareStatus}</p>}
+        {shareUrl && shareStatus.startsWith("Copy") && <input aria-label="Scenario link" readOnly value={shareUrl} onFocus={e => e.currentTarget.select()}/>}
+      </div>
     </div>
   </div>;
 }
