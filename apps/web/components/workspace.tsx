@@ -526,7 +526,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const [invitation, setInvitation] = useState("");
   const [pendingInvitations, setPendingInvitations] = useState<PendingInvitation[]>([]);
   const [reviewQueue, setReviewQueue] = useState<ReviewQueueItem[] | null>(null);
-  const [queueMine, setQueueMine] = useState(true);
+  const [queueView, setQueueView] = useState<"mine" | "unassigned" | "all">("mine");
   const [queueOffset, setQueueOffset] = useState(0);
   const [queueError, setQueueError] = useState("");
   const [queueRevision, setQueueRevision] = useState(0);
@@ -791,11 +791,11 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   useEffect(() => {
     if (tab !== "reports") return;
     let active = true;
-    void api<ReviewQueueItem[]>(root + `review-queue?mine=${queueMine}&offset=${queueOffset}`).then(items => {
+    void api<ReviewQueueItem[]>(root + `review-queue?mine=${queueView === "mine"}&unassigned=${queueView === "unassigned"}&offset=${queueOffset}`).then(items => {
       if (active) { setReviewQueue(items); setQueueError(""); }
     }).catch((error: Error) => { if (active) setQueueError(error.message); });
     return () => { active = false; };
-  }, [tab, root, queueMine, queueOffset, queueRevision]);
+  }, [tab, root, queueView, queueOffset, queueRevision]);
   const openAlerts = dashboardSummary?.incidents?.active;
   const visibleIncidents = [...incidents, ...olderIncidents.filter(item => !incidents.some(current => current.id === item.id))];
   return <Dashboard {...{tab, current, runs, billing, runActivity, dataReady, lastRefreshed, refreshing}}
@@ -831,9 +831,9 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
       {tab === "reports" && <CompareEvidence runs={[...listed, ...runs.filter(run => !listed.some(item => item.id === run.id))]} root={root}/>}
       {tab === "reports" && <section className="surface"><h2>Review queue</h2>
         <button className="button outline-button compact" onClick={() => { setReviewQueue(null); setQueueError(""); setQueueRevision(n => n + 1); }}>Refresh queue</button>
-        <label>Show<select value={queueMine ? "mine" : "all"} onChange={event => {
-          setReviewQueue(null); setQueueError(""); setQueueOffset(0); setQueueMine(event.target.value === "mine");
-        }}><option value="mine">Assigned to me</option><option value="all">All pending reviews</option></select></label>
+        <label>Show<select value={queueView} onChange={event => {
+          setReviewQueue(null); setQueueError(""); setQueueOffset(0); setQueueView(event.target.value as "mine" | "unassigned" | "all");
+        }}><option value="mine">Assigned to me</option><option value="unassigned">Unassigned</option><option value="all">All pending reviews</option></select></label>
         {queueError ? <p role="alert" className="errors">{queueError}</p> : reviewQueue === null ? <p>Loading review queue…</p> :
           reviewQueue.length ? reviewQueue.map(item => <button key={item.id} className="run-row run-row-open" onClick={() => {
             if (selected !== item.run_id) selectRun(item.run_id);

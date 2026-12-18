@@ -1746,9 +1746,12 @@ class ReviewAction(Model):
 
 
 @api.get("/workspaces/{workspace}/review-queue")
-def review_queue(workspace: UUID, request: Request, mine: bool = True, offset: int = Query(default=0, ge=0, le=1000000)):
+def review_queue(workspace: UUID, request: Request, mine: bool = True, unassigned: bool = False,
+                 offset: int = Query(default=0, ge=0, le=1000000)):
     """List actionable review cases without requiring a reviewer to find each report manually."""
     workspace_access(request, workspace, allow_key=False)
+    if mine and unassigned:
+        raise HTTPException(422, "Choose either assigned to me or unassigned.")
     actor = user_for(request)
     with transaction(workspace) as tx:
         return tx.execute(
@@ -1757,8 +1760,9 @@ def review_queue(workspace: UUID, request: Request, mine: bool = True, offset: i
                FROM review_cases c LEFT JOIN users u ON u.id=c.assigned_to
                WHERE c.workspace_id=%s AND c.status IN ('pending','more_evidence')
                  AND (%s=false OR c.assigned_to=%s)
+                 AND (%s=false OR c.assigned_to IS NULL)
                ORDER BY c.updated_at,c.id LIMIT 100 OFFSET %s""",
-            (workspace, mine, actor["id"], offset),
+            (workspace, mine, actor["id"], unassigned, offset),
         ).fetchall()
 
 
