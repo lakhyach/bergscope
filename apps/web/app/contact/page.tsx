@@ -15,6 +15,7 @@ export default function ContactPage() {
   const [topic, setTopic] = useState("");
   const [rating, setRating] = useState("");
   const [runReference, setRunReference] = useState("");
+  const [draft, setDraft] = useState("");
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("context") === "evidence-review" || params.get("context") === "feedback" || params.get("context") === "scoped-review") {
@@ -23,6 +24,12 @@ export default function ContactPage() {
         setReviewHelp(params.get("context") === "evidence-review");
         setFeedback(params.get("context") === "feedback");
         setScopedReview(params.get("context") === "scoped-review");
+        if (params.get("context") === "scoped-review") {
+          try {
+            const saved = sessionStorage.getItem("bergscope-review-draft");
+            if (saved) { setDraft(saved.slice(0, 2900)); sessionStorage.removeItem("bergscope-review-draft"); }
+          } catch { /* Storage may be unavailable. */ }
+        }
         if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reference)) {
           setRunReference(reference);
         }
@@ -48,6 +55,7 @@ export default function ContactPage() {
       }
       setSent(true);
       form.reset();
+      setDraft("");
       setRating("");
       setTopic("");
     } catch (cause) {
@@ -76,7 +84,7 @@ export default function ContactPage() {
       </label>}
       <div className="contact-fields"><label>Name<input name="name" autoComplete="name" required maxLength={120}/></label><label>Work email<input name="email" type="email" autoComplete="email" required maxLength={254}/></label></div>
       <label>Company <span>(optional)</span><input name="company" autoComplete="organization" maxLength={160}/></label>
-      <label>What are you working through?<textarea name="message" rows={5} required minLength={12} maxLength={runReference ? 2900 : 3000} placeholder="For example: We need to understand whether old S3 versions are still reachable from retained Iceberg snapshots."/></label>
+      <label>What are you working through?<textarea name="message" rows={5} required minLength={12} maxLength={runReference ? 2900 : 3000} value={draft} onChange={event => setDraft(event.target.value)} placeholder="For example: We need to understand whether old S3 versions are still reachable from retained Iceberg snapshots."/></label>
       <button className="button solid" type="submit" disabled={busy}>{busy ? <><LoaderCircle className="spin" size={16}/> Sending…</> : <>Send message <ArrowRight size={16}/></>}</button>
       {sent ? <p className="contact-success" role="status"><CheckCircle2 size={17}/> Message sent. We’ll reply by email.</p> : <small>Your message and contact details are sent securely to Bergscope through our email provider.</small>}
       {error && <p className="errors" role="alert">{error}</p>}

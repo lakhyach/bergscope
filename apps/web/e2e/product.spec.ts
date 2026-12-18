@@ -10,6 +10,16 @@ test("calculator restores shared scenarios and rejects out-of-range values", asy
   await expect(page.getByText("Enter nonnegative values", { exact: false })).toBeVisible();
 });
 
+test("calculator passes an editable estimate to the review request", async ({ page }) => {
+  await page.goto("/calculator?current=200&noncurrent=100&rate=0.02&recoverable=50");
+  await expect(page.getByText("150 eligible GiB", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Discuss this estimate" }).click();
+  await expect(page.getByLabel("How can we help?")).toHaveValue("Iceberg storage review");
+  await expect(page.getByLabel("What are you working through?")).toHaveValue(/200 GiB.*\$3\.00\/month/);
+  await page.getByLabel("What are you working through?").fill("Please review our specific storage scope.");
+  await expect(page.getByLabel("What are you working through?")).toHaveValue("Please review our specific storage scope.");
+});
+
 test("evidence support includes a removable run reference", async ({ page }) => {
   const run = "12345678-1234-1234-1234-123456789abc";
   let message = "";

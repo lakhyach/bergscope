@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import { number, usd } from "@/lib/report";
 
 export function Calculator() {
+  const router = useRouter();
   const reduceMotion = useReducedMotion();
   const [current, setCurrent] = useState("1000");
   const [noncurrent, setNoncurrent] = useState("400");
@@ -33,6 +35,12 @@ export function Calculator() {
     setShareUrl(url.href);
     try { await navigator.clipboard.writeText(url.href); setShareStatus("Scenario link copied."); }
     catch { setShareStatus("Copy the scenario link below."); }
+  }
+  function requestReview() {
+    if (!valid) return;
+    const draft = `I would like to review an Iceberg storage estimate. Current candidate objects: ${current} GiB; noncurrent versions: ${noncurrent} GiB; rate: USD ${rate}/GiB-month; estimated eligible share: ${recoverable}%. Estimated charge: ${usd.format(cost)}/month. Please help me assess the evidence and scope.`;
+    try { sessionStorage.setItem("bergscope-review-draft", draft); } catch { /* Storage may be unavailable. */ }
+    router.push("/contact?context=scoped-review");
   }
   const estimatedGb = (Number(current) + Number(noncurrent)) * Number(recoverable) / 100;
   const cost = estimatedGb * Number(rate);
@@ -64,6 +72,8 @@ export function Calculator() {
         {shareStatus && <p role="status">{shareStatus}</p>}
         {shareUrl && shareStatus.startsWith("Copy") && <input aria-label="Scenario link" readOnly value={shareUrl} onFocus={e => e.currentTarget.select()}/>}
       </div>
+      <button type="button" className="button solid compact" disabled={!valid} onClick={requestReview}>Discuss this estimate</button>
+      <small>Opens a review request draft. You can edit it before sending.</small>
     </div>
   </div>;
 }
