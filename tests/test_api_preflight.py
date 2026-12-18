@@ -119,6 +119,20 @@ def test_lifecycle_sample_excludes_conditional_noncurrent_and_date_rules():
     sample = live.lifecycle_sample(projection, versions, now)
     assert sample["currentVersionsSampled"] == 2
     assert sample["pastConfiguredAge"] == 1
+    assert sample["pastConfiguredAgeByAction"] == {"current_expiration": 1, "transition": 0}
+
+
+def test_lifecycle_sample_counts_overlapping_actions_once_per_version():
+    from datetime import timedelta
+
+    now = datetime(2026, 12, 18, tzinfo=UTC)
+    projection = live.lifecycle_projection([
+        {"Status": "Enabled", "Expiration": {"Days": 30}, "Transitions": [{"Days": 10}]},
+    ], "warehouse/")
+    versions = [{"Key": "warehouse/a", "IsLatest": True, "LastModified": now - timedelta(days=31)}]
+    sample = live.lifecycle_sample(projection, versions, now)
+    assert sample["pastConfiguredAge"] == 1
+    assert sample["pastConfiguredAgeByAction"] == {"current_expiration": 1, "transition": 1}
 
 
 def test_preflight_checks_each_glue_namespace_and_reports_truncation(monkeypatch):

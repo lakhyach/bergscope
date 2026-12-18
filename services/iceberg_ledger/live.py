@@ -152,6 +152,7 @@ def lifecycle_sample(projection, versions, now):
     schedules = projection.get("schedules", []) if projection else []
     current = [v for v in versions if v.get("IsLatest") is True and v.get("LastModified")]
     matches = set()
+    by_action = {"current_expiration": set(), "transition": set()}
     for index, version in enumerate(current):
         modified = version["LastModified"]
         if not isinstance(modified, datetime) or modified.utcoffset() is None:
@@ -166,8 +167,9 @@ def lifecycle_sample(projection, versions, now):
             days = rule["schedule"].get("Days")
             if type(days) is int and 0 < days <= 36500 and now - modified >= timedelta(days=days):
                 matches.add(index)
-                break
+                by_action[rule["action"]].add(index)
     return {"currentVersionsSampled": len(current), "pastConfiguredAge": len(matches),
+            "pastConfiguredAgeByAction": {action: len(indices) for action, indices in by_action.items()},
             "scheduleListTruncated": bool(projection and projection["scheduleCount"] > len(schedules)),
             "limitations": "Bounded listing only. Age overlap excludes tag/size rules, noncurrent versions, date rules "
                            "and provider rounding or processing. It does not establish eligibility or deletion."}

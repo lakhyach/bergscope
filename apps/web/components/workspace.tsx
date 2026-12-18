@@ -252,7 +252,7 @@ type PreflightResult = { ok: boolean; readOnly: boolean; checks: { name: string;
   lifecycleProjection?: { overlappingRules: number; possibleActions: Record<string, number>; limitations: string;
     schedules?: { action: string; schedule: Record<string, string | number | boolean>;
       scope?: "conditional" | "prefix_only"; prefix?: string | null }[]; scheduleCount?: number;
-    sample?: { currentVersionsSampled: number; pastConfiguredAge: number; listingTruncated: boolean;
+    sample?: { currentVersionsSampled: number; pastConfiguredAge: number; pastConfiguredAgeByAction?: Record<string, number>; listingTruncated: boolean;
       scheduleListTruncated: boolean; limitations: string } } | null };
 type TeamMember = { id: string; email: string; role: string };
 type Token = { id: string; label: string; created_at: string; expires_at: string | null; last_used_at: string | null; request_count: number; scopes: string[] };
@@ -951,6 +951,11 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
           {preflight.lifecycleProjection?.sample && <div className="inline-note"><strong>Lifecycle age sample</strong>
             <p>{preflight.lifecycleProjection.sample.pastConfiguredAge} of {preflight.lifecycleProjection.sample.currentVersionsSampled} sampled current versions
               {" "}overlap a prefix-only age threshold.</p>
+            {preflight.lifecycleProjection.sample.pastConfiguredAgeByAction && <p>
+              Expiration · {preflight.lifecycleProjection.sample.pastConfiguredAgeByAction.current_expiration ?? 0}
+              {" / "}Transitions · {preflight.lifecycleProjection.sample.pastConfiguredAgeByAction.transition ?? 0}
+              <small>A version can overlap both actions. These counts do not establish eligibility or execution.</small>
+            </p>}
             <small>{preflight.lifecycleProjection.sample.limitations}
               {preflight.lifecycleProjection.sample.listingTruncated && " The object listing was truncated."}
               {preflight.lifecycleProjection.sample.scheduleListTruncated && " The schedule list was truncated."}</small>
