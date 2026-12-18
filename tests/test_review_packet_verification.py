@@ -57,9 +57,23 @@ def test_signed_review_packet_detects_changed_notes_and_decisions():
     packet["authentication"] = authentication
     result = verify_review_packet(packet, [key.public_key().public_bytes_raw()])
     assert result["valid"] and result["packetSignatureValid"] and result["packetTrustedIssuer"]
+    assert result["sameIssuerKey"] is True
     assert result["reviewHistoryAuthenticated"] is True
     packet["review"]["events"][0]["note"] = "Changed after export"
     assert verify_review_packet(packet)["valid"] is False
+
+
+def test_packet_reports_distinct_signing_keys():
+    _, packet = _packet()
+    other = Ed25519PrivateKey.from_private_bytes(bytes(reversed(range(32))))
+    packet["schema_version"] = "1.1"
+    authentication = sign(packet, other)
+    authentication.pop("payload")
+    packet["authentication"] = authentication
+    result = verify_review_packet(packet)
+    assert result["valid"] is True
+    assert result["sameIssuerKey"] is False
+    assert result["trustedIssuer"] is False and result["packetTrustedIssuer"] is False
 
 
 def test_review_packet_rejects_case_or_event_fingerprint_mismatch():

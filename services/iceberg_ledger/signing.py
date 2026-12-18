@@ -90,6 +90,8 @@ def verify_review_packet(packet: dict, trusted_keys=()) -> dict:
             packet_result = verify(signed, trusted_keys)
             result["packetSignatureValid"] = packet_result["valid"]
             result["packetTrustedIssuer"] = packet_result["trustedIssuer"]
+            result["sameIssuerKey"] = (isinstance(packet["report"], dict)
+                                       and authentication.get("publicKey") == packet["report"].get("publicKey"))
             if not packet_result["valid"]:
                 return result
             result["reviewHistoryAuthenticated"] = True

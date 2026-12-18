@@ -10,6 +10,7 @@ type Result = { valid?: boolean; trustedIssuer?: boolean; registered?: boolean; 
   source?: string; fingerprint?: string; reviewPacket?: boolean; reportSignatureValid?: boolean;
   reviewPacketConsistent?: boolean; reviewHistoryAuthenticated?: boolean; reviewCaseStatus?: string;
   packetSignatureValid?: boolean; packetTrustedIssuer?: boolean;
+  sameIssuerKey?: boolean;
   reviewEventCount?: number; reviewHistoryNotice?: string };
 
 export function VerifyForm() {
@@ -66,6 +67,9 @@ export function VerifyForm() {
         {result.valid && <p>{result.trustedIssuer ? "Issuer key matches Bergscope's trusted key set." : "The signature verifies against the embedded key. Verify issuer identity separately."}</p>}
         {result.reviewPacket && result.reviewPacketConsistent && <p>Review case: {result.reviewCaseStatus ?? "unknown"} · {result.reviewEventCount ?? 0} linked events.</p>}
         {result.packetSignatureValid && <p>{result.packetTrustedIssuer ? "Review packet signature matches a trusted Bergscope key." : "Review packet signature is valid against its embedded key. Verify the issuer independently."}</p>}
+        {result.packetSignatureValid && result.sameIssuerKey === false && <p className="inline-note" role="status">
+          The report and review packet were signed by different keys. Verify both issuers independently before relying on the review history.
+        </p>}
         {result.reviewPacket && result.reviewHistoryNotice && <p className="inline-note">{result.reviewHistoryNotice}</p>}
         {result.issuedAt && <p>Signed issuance time <time dateTime={result.issuedAt}>{result.issuedAt}</time></p>}
         {result.observedAt && <p>Bergscope receipt recorded at <time dateTime={result.observedAt}>{result.observedAt}</time></p>}
