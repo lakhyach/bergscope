@@ -1,7 +1,14 @@
 import csv
 from io import StringIO
 
-from iceberg_ledger.exports import comparison_csv, estimate_notes, findings_csv, html_workpaper, pdf_workpaper
+from iceberg_ledger.exports import (
+    comparison_csv,
+    estimate_breakdown,
+    estimate_notes,
+    findings_csv,
+    html_workpaper,
+    pdf_workpaper,
+)
 
 
 def test_workpapers_explain_unpriced_storage_and_pending_lifecycle():
@@ -40,3 +47,16 @@ def test_unchanged_comparison_csv_preserves_both_fingerprints():
     assert rows[0]["later_fingerprint"] == "later"
     assert rows[0]["change"] == "no finding changes"
     assert None not in rows[0]
+
+
+def test_cost_breakdown_separates_unpriced_and_excluded_findings():
+    payload = {"findings": [
+        {"storageClass": "STANDARD", "bytes": 10, "billableBytes": 10, "monthlyUsd": "0.125", "eligibleEstimate": True},
+        {"storageClass": "GLACIER", "bytes": 20, "billableBytes": 30, "monthlyUsd": None, "eligibleEstimate": True},
+        {"storageClass": "STANDARD", "bytes": 100, "monthlyUsd": "9", "eligibleEstimate": False},
+    ]}
+    rows = {row["storageClass"]: row for row in estimate_breakdown(payload)}
+    assert rows["STANDARD"]["usd"] == "0.12500000"
+    assert rows["STANDARD"]["bytes"] == 10
+    assert rows["GLACIER"]["unpriced"] == 20
+    assert rows["GLACIER"]["billable"] == 30

@@ -1,5 +1,7 @@
 import csv
 import io
+from collections import defaultdict
+from decimal import Decimal
 from html import escape
 
 from reportlab.lib import colors
@@ -58,6 +60,8 @@ def estimate_notes(payload):
     options = payload.get("options") or {}
     summary = payload["summary"]
     notes = ["Storage estimates exclude request, retrieval, transition, and early-deletion charges."]
+    if options.get("rate_unit") in {"GiB", "GB"}:
+        notes.append(f"Configured storage rates use USD per {options['rate_unit']}-month.")
     if "minimum_age_hours" in options:
         notes.append(f"Candidate objects must meet the configured {options['minimum_age_hours']}-hour age window.")
     if options.get("lifecycle_pending"):
@@ -75,6 +79,23 @@ def estimate_display(summary):
     if summary.get("unpricedBytes", 0) and summary["unpricedBytes"] >= summary.get("wastedBytes", 0):
         return "Unavailable (candidate storage rates missing)"
     return f"USD {summary['monthlyUsd']}" + (" (partial)" if summary.get("unpricedBytes") else "")
+
+
+def estimate_breakdown(payload):
+    """Aggregate signed eligible findings by storage class without pricing unknown rates."""
+    groups = defaultdict(lambda: {"bytes": 0, "billable": 0, "unpriced": 0, "usd": Decimal(0)})
+    for finding in payload.get("findings", []):
+        if not finding["eligibleEstimate"]:
+            continue
+        group = groups[finding.get("storageClass") or "Unknown"]
+        group["bytes"] += finding["bytes"]
+        group["billable"] += finding.get("billableBytes", finding["bytes"])
+        if finding.get("monthlyUsd") is None:
+            group["unpriced"] += finding["bytes"]
+        else:
+            group["usd"] += Decimal(finding["monthlyUsd"])
+    return [{"storageClass": name, **values, "usd": format(values["usd"], ".8f")}
+            for name, values in sorted(groups.items())]
 
 
 def html_workpaper(report):
@@ -95,6 +116,11 @@ def html_workpaper(report):
     issues = "".join(f"<li>{escape(value)}</li>" for value in payload["coverageIssues"])
     dangling = "".join(f"<li><code>{escape(value)}</code></li>" for value in payload.get("danglingReferences", []))
     notes = "".join(f"<li>{escape(value)}</li>" for value in estimate_notes(payload))
+    breakdown = "".join(
+        f"<tr><td>{escape(row['storageClass'])}</td><td>{row['bytes']:,}</td><td>{row['billable']:,}</td>"
+        f"<td>{row['unpriced']:,}</td><td>{'USD ' + row['usd'] if row['bytes'] > row['unpriced'] else 'Unavailable'}</td></tr>"
+        for row in estimate_breakdown(payload)
+    )
     return f"""<!doctype html><html lang="en"><meta charset="utf-8"><title>Bergscope Workpaper</title>
 <style>body{{font:16px "Inter Tight",system-ui,sans-serif;margin:3rem auto;max-width:90rem;padding:0 2rem;color:#101a34;background:#f4f3fa}}
 h1,h2,h3{{font-family:"Space Grotesk",system-ui,sans-serif;letter-spacing:-.035em;color:#21164a}}
@@ -115,6 +141,7 @@ Use the JSON envelope to verify the signature or replay the bundle.</p>
 <h3>Coverage issues</h3><ul>{issues or "<li>None reported within declared scope</li>"}</ul>
 <h3>Referenced objects without a current version</h3><ul>{dangling or "<li>None reported</li>"}</ul>
 <h3>Estimate assumptions</h3><ul>{notes}</ul>
+<h3>Eligible cost by storage class</h3><table><tr><th>Class</th><th>Candidate bytes</th><th>Billable bytes</th><th>Unpriced bytes</th><th>Monthly estimate</th></tr>{breakdown}</table>
 <h3>Deletion targets</h3><table><tr><th>Object</th><th>Verdict</th><th>Reason</th></tr>{rows}</table>
 <h3>Storage findings</h3><table><tr><th>Object</th><th>Version</th><th>Bytes</th><th>Finding</th><th>Storage class</th><th>Estimate eligibility</th><th>Monthly USD</th></tr>{findings}</table>
 </html>"""
@@ -177,6 +204,10 @@ def pdf_workpaper(report):
 
     add_table("Deletion targets", ["Object", "Verdict", "Reason"],
               [[p["path"], p["status"], p["reason"]] for p in payload["proof"]], [190, 105, 190])
+    add_table("Eligible cost by storage class", ["Class", "Candidate bytes", "Billable bytes", "Unpriced bytes", "Monthly USD"],
+              [[row["storageClass"], f"{row['bytes']:,}", f"{row['billable']:,}", f"{row['unpriced']:,}",
+                row["usd"] if row["bytes"] > row["unpriced"] else "Unavailable"]
+               for row in estimate_breakdown(payload)], [95, 100, 100, 90, 100])
     add_table("Storage findings", ["Object / version", "Bytes", "Finding / class", "Estimate"],
               [[f"{f['path']} · {f['version']}", f"{f['bytes']:,}",
                 f"{f['category']} · {f.get('storageClass', 'Not recorded')}",
