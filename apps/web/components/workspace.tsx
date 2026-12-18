@@ -467,6 +467,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const [selected, setSelected] = useState("");
   const [result, setResult] = useState<RunResult>();
   const [status, setStatus] = useState("");
+  const [uploading, setUploading] = useState(false);
   const [dataReady, setDataReady] = useState(false);
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
   const [refreshIssues, setRefreshIssues] = useState<string[]>([]);
@@ -650,16 +651,19 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
 
   function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (uploading) return;
     const file = new FormData(event.currentTarget).get("bundle");
     if (!(file instanceof File) || !file.size) return;
     void perform(async () => {
-      setStatus("uploading");
-      const input = "file:" + JSON.stringify([file.name, file.size, file.lastModified]);
-      const data = await api<{ id: string }>(root + "scans/bundle", {
-        method: "POST", headers: { "content-type": "application/zip", "idempotency-key": submissionKey(input) }, body: file,
-      });
-      submissionKeys.current.delete(input);
-      selectRun(data.id); await refresh();
+      setUploading(true);
+      try {
+        const input = "file:" + JSON.stringify([file.name, file.size, file.lastModified]);
+        const data = await api<{ id: string }>(root + "scans/bundle", {
+          method: "POST", headers: { "content-type": "application/zip", "idempotency-key": submissionKey(input) }, body: file,
+        });
+        submissionKeys.current.delete(input);
+        selectRun(data.id); await refresh();
+      } finally { setUploading(false); }
     });
   }
 
@@ -677,8 +681,13 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
       catch { setError("Enter a valid JSON baseline selector."); return; }
     }
     if (otherRates) {
-      try { rates = JSON.parse(otherRates) as Record<string, string | number>; }
-      catch { setError("Enter a valid JSON storage-rate map."); return; }
+      try {
+        const parsed: unknown = JSON.parse(otherRates);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
+          Object.values(parsed).some(rate => (typeof rate !== "number" && typeof rate !== "string") ||
+            String(rate).trim() === "" || !Number.isFinite(Number(rate)) || Number(rate) < 0 || Number(rate) > 100)) throw new Error();
+        rates = parsed as Record<string, string | number>;
+      } catch { setError("Enter a JSON object mapping storage classes to rates between 0 and 100."); return; }
     }
     const config = {
       connection: value(input, "connection"), region: value(input, "region"),
@@ -787,7 +796,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
           <p>Capture Iceberg metadata and object-version inventory with the Inspector CLI.</p>
           {runIntent === "new" && admin && <p>For a connected cloud scan, <button type="button" className="button plain compact" onClick={() => navigate("monitor")}>open catalog monitors</button> to check your read-only scope.</p>}
           <label>Metadata ZIP<input id="workspace-bundle-input" name="bundle" type="file" accept=".zip,application/zip" required/></label>
-          <button className="button solid compact" disabled={status === "uploading"}><Upload size={16}/> Queue analysis</button>
+          <button className="button solid compact" disabled={uploading}><Upload size={16}/> {uploading ? "Uploading…" : "Queue analysis"}</button>
           <Link href="/api/demo/polaris/bundle" download prefetch={false}>Download a sample bundle</Link>
         </form>}
         <div className="surface"><h2>Run history</h2>
