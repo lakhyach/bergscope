@@ -1,5 +1,6 @@
 import pytest
-from iceberg_ledger.compare import compare_reports, finding_changes
+from iceberg_ledger.compare import compare_reports, finding_changes, proof_changes
+from iceberg_ledger.exports import proof_comparison_csv
 from iceberg_ledger.signing import key_from_env, sign
 
 
@@ -79,3 +80,21 @@ def test_comparison_requires_newer_capture_when_timestamps_available():
     after = sign({**payload, "capturedAt": "2026-12-17T09:00:00+00:00"}, key)
     with pytest.raises(ValueError, match="newer"):
         compare_reports(before, after)
+
+
+def test_target_changes_preserve_missing_targets_and_sanitize_csv():
+    import csv
+    from io import StringIO
+
+    before = {"proof": [{"path": "=unsafe", "status": "Retained / Leaked", "reason": "Version observed"}]}
+    after = {"proof": [{"path": "other", "status": "Inconclusive", "reason": "Incomplete"}]}
+    changes = proof_changes(before, after, limit=1)
+    assert changes["total"] == 2
+    assert changes["rows"][0]["after"] is None
+    assert proof_changes(before, after, offset=1)["rows"][0]["before"] is None
+    all_changes = proof_changes(before, after)
+    exported = proof_comparison_csv({"before": "a", "after": "b", "proofChanges": all_changes})
+    rows = list(csv.DictReader(StringIO(exported)))
+    assert rows[0]["path"] == "'=unsafe"
+    assert rows[0]["after_status"] == "Not requested"
+    assert rows[1]["before_status"] == "Not requested"

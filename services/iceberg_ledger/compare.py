@@ -56,6 +56,22 @@ def finding_changes(left, right, limit=100, offset=0):
             "ordering": "largest absolute change in candidate bytes first"}
 
 
+def proof_changes(left, right, limit=100, offset=0):
+    """Compare explicit deletion targets, including targets missing from either capture."""
+    def index(payload):
+        return {entry["path"]: entry for entry in payload.get("proof", [])
+                if isinstance(entry, dict) and isinstance(entry.get("path"), str)}
+
+    before, after = index(left), index(right)
+    changes = []
+    for path in sorted(before.keys() | after.keys()):
+        old, new = before.get(path), after.get(path)
+        if old != new:
+            changes.append({"path": path, "before": old, "after": new})
+    start = max(0, offset)
+    return {"total": len(changes), "offset": start, "rows": changes[start:start + max(0, limit)]}
+
+
 def compare_reports(before, after, trusted_keys=(), *, offset=0, limit=100):
     for report in (before, after):
         result = verify(report, trusted_keys)
@@ -84,4 +100,5 @@ def compare_reports(before, after, trusted_keys=(), *, offset=0, limit=100):
             pass
     return {"before": before["fingerprint"], "after": after["fingerprint"], "delta": delta,
             "findingChanges": finding_changes(left, right, limit=limit, offset=offset),
+            "proofChanges": proof_changes(left, right, limit=limit, offset=offset),
             "note": "Changes are observations, not proof of deletion or realized savings."}

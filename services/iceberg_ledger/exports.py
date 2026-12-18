@@ -41,6 +41,20 @@ def comparison_csv(comparison):
     return output.getvalue()
 
 
+def proof_comparison_csv(comparison):
+    """Export target verdict changes with both signed report fingerprints."""
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(["baseline_fingerprint", "later_fingerprint", "path", "before_status", "after_status",
+                     "before_reason", "after_reason"])
+    for row in comparison["proofChanges"]["rows"]:
+        before, after = row["before"] or {}, row["after"] or {}
+        writer.writerow(map(spreadsheet_cell, (comparison["before"], comparison["after"], row["path"],
+            before.get("status", "Not requested"), after.get("status", "Not requested"),
+            before.get("reason"), after.get("reason"))))
+    return output.getvalue()
+
+
 def findings_csv(report):
     """Export observed findings for review, neutralizing spreadsheet formulas."""
     output = io.StringIO(newline="")

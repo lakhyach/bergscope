@@ -45,6 +45,8 @@ function RunRecovery({ error, navigate, role, runId }: { error?: string; navigat
 
 type FindingState = { category?: string; eligibleEstimate?: boolean; bytes?: number; storageClass?: string; monthlyUsd?: string | null };
 type Comparison = { before: string; after: string; delta: Record<string, number | string>; note: string;
+  proofChanges?: { total: number; offset: number; rows: { path: string;
+    before: { status: string; reason: string } | null; after: { status: string; reason: string } | null }[] };
   findingChanges?: { total: number; offset?: number; counts?: Record<string, number>; ordering?: string;
     rows: { path: string; version: string; change: string; before: FindingState | null; after: FindingState | null }[] } };
 
@@ -72,6 +74,22 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
         ...previous.findingChanges, rows: [...previous.findingChanges.rows, ...page.rows],
       }} : previous);
     } catch (err) { setError(err instanceof Error ? err.message : "Additional changes unavailable."); }
+    finally { setBusy(false); }
+  }
+  async function moreProofChanges() {
+    if (!result?.proofChanges || busy) return;
+    setBusy(true); setError("");
+    try {
+      const next = await api<Comparison>(root + "compare?before=" + encodeURIComponent(before)
+        + "&after=" + encodeURIComponent(after) + "&offset=" + result.proofChanges.rows.length);
+      if (!next.proofChanges || next.before !== result.before || next.after !== result.after) {
+        throw new Error("Comparison changed. Run the comparison again.");
+      }
+      const page = next.proofChanges;
+      setResult(previous => previous?.proofChanges ? { ...previous, proofChanges: {
+        ...previous.proofChanges, rows: [...previous.proofChanges.rows, ...page.rows],
+      }} : previous);
+    } catch (err) { setError(err instanceof Error ? err.message : "Additional proof changes unavailable."); }
     finally { setBusy(false); }
   }
   async function compare(event: FormEvent<HTMLFormElement>) {
@@ -130,6 +148,21 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
         findings: "Findings", monthlyUsd: "Estimated monthly USD"
       } as Record<string,string>)[key] ?? key} change: {delta}</li>)}</ul>
       <p>{result.note}</p>
+      {result.proofChanges && <details>
+        <summary>Deletion target changes ({result.proofChanges.total.toLocaleString()})</summary>
+        <p>Compare bounded verdicts for requested targets. A missing target was not requested in that capture.</p>
+        <a className="button outline-button compact" download="bergscope-proof-comparison.csv"
+          href={"/api/" + root + "compare?before=" + encodeURIComponent(before) + "&after=" + encodeURIComponent(after) + "&format=proof-csv"}>
+          <Download size={15}/> Download target changes CSV</a>
+        {result.proofChanges.rows.map(row => <article className="run-row" key={row.path}>
+          <span className="wrap"><strong>{row.path}</strong>
+            <small>Before: {row.before ? `${row.before.status} · ${row.before.reason}` : "Not requested"}</small>
+            <small>After: {row.after ? `${row.after.status} · ${row.after.reason}` : "Not requested"}</small></span>
+        </article>)}
+        {result.proofChanges.total > result.proofChanges.rows.length && <button type="button"
+          className="button outline-button compact" disabled={busy} onClick={() => void moreProofChanges()}>
+          {busy ? "Loading…" : "Load more target changes"}</button>}
+      </details>}
       {result.findingChanges && <details>
         <summary>Object-level changes ({result.findingChanges.total.toLocaleString()})</summary>
         {result.findingChanges.counts && <p>{Object.entries(result.findingChanges.counts)
