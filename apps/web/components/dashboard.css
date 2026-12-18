@@ -1,5 +1,6 @@
 body:has(.ice) :is(.site-header,.site-footer){display:none}
-.auth-page:has(.workspace-loading){display:grid;place-items:center;min-height:calc(100svh - 78px);padding:0}
+body:has(.workspace-loading) :is(.site-header,.site-footer){display:none}
+main .shell.auth-page:has(.workspace-loading){display:grid;place-items:center;width:100%;max-width:none;min-height:100svh;margin:0;padding:0}
 .workspace-loading{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;color:var(--ds-body);font-size:14px}
 .workspace-loading-indicator{width:18px;height:18px;border:2px solid var(--ds-border);border-top-color:var(--ds-violet);border-radius:50%;animation:iceOrbit .85s linear infinite}
 @media(prefers-reduced-motion:reduce){.workspace-loading-indicator{animation:none}}
