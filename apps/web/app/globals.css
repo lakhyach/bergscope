@@ -2228,3 +2228,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 .field-note-actions > div:not([role=status]) { display: flex; flex-wrap: wrap; gap: .6rem; }
 .field-note-actions [role=status]:not(:empty) { margin-top: .65rem; font-size: .9rem; }
 .field-note-actions input { width: 100%; }
+
+/* Full workspace captures retain their native aspect ratio. */
+.product-shot.dashboard-shot { padding: 0; }
+.product-shot.dashboard-shot img { left: 0 !important; width: 100% !important; object-fit: contain; }

@@ -9,19 +9,12 @@ import {
 } from "lucide-react";
 import { Sandbox, SandboxTrigger } from "@/components/sandbox";
 import { Solutions } from "@/components/solutions";
-import { BergscopeMark } from "@/components/brand-mark";
 import { WorkspaceEntryLink } from "@/components/workspace-entry-link";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
-function ProductShot({ src, alt, className = "", active = "findings" }: { src: string; alt: string; className?: string; active?: "findings" | "lineage" | "deletion" }) {
-  const rail = [
-    { id: "findings", icon: ScanSearch },
-    { id: "lineage", icon: GitBranch },
-    { id: "deletion", icon: ShieldCheck },
-    { id: "signature", icon: Fingerprint },
-  ];
-  return <div className={`product-shot ${className}`}><aside className="product-shot-rail" aria-hidden="true"><span className="rail-brand"><BergscopeMark className="product-brand-mark"/></span>{rail.map(({id, icon: Icon}) => <span key={id} className={active === id ? "rail-active" : ""}><Icon/></span>)}</aside><Image src={src} alt={alt} fill sizes="(max-width: 780px) 100vw, 56vw" preload={className.includes("hero-product-shot")} /></div>;
+function ProductShot({ src, alt, className = "" }: { src: string; alt: string; className?: string; active?: "findings" | "lineage" | "deletion" }) {
+  return <div className={`product-shot dashboard-shot ${className}`}><Image src={src} alt={alt} fill sizes="(max-width: 780px) 100vw, 56vw" preload={className.includes("hero-product-shot")} /></div>;
 }
 
 function EcosystemMark({ icon, title }: { icon: { title: string; path: string }; title: string }) {
@@ -62,7 +55,7 @@ export default function Home({ productPage = false }: { productPage?: boolean })
           <div><Fingerprint/><span><strong>Replayable evidence</strong><small>SHA-256 workpapers</small></span></div>
         </div>
       </div>
-      <ProductShot src={productPage ? "/product/catalog-lineage.png" : "/product/storage-scan.png"} className="hero-product-shot" active={productPage ? "lineage" : "findings"} alt={productPage ? "Bergscope file lineage view tracing Iceberg snapshots through manifests to object files" : "Bergscope scan results showing measured recoverable Iceberg storage, object findings, and report fingerprint"} />
+      <ProductShot src={productPage ? "/product/workspace-storage-map.webp" : "/product/workspace-overview.webp"} className="hero-product-shot" alt={productPage ? "Expanded Bergscope storage map with synthetic evidence" : "Bergscope workspace overview showing synthetic storage evidence and recovery estimates"} />
     </section>
 
     {!productPage && <section className="ecosystem-section" aria-label="Supported ecosystem">
@@ -96,8 +89,26 @@ export default function Home({ productPage = false }: { productPage?: boolean })
     </section>
 
     <section id="in-product" className="in-product-section">
-      <div className="shell"><div className="section-head section-head-single"><div><p className="eyebrow">IN THE PRODUCT</p><h2>Inspect the real output before connecting a cloud account.</h2></div></div><p className="section-note">Every view below comes from Bergscope’s working synthetic scan: reconciled object findings, file-level lineage, and deletion checks.</p>
-        <div className="product-gallery"><article><ProductShot src="/product/storage-scan.png" active="findings" alt="Storage findings and cost recovery from a live synthetic scan"/><h3>Storage findings</h3><p>Measured object versions, eligible storage, and a signed report fingerprint.</p></article><article><ProductShot src="/product/catalog-lineage.png" active="lineage" alt="File-level lineage from Iceberg metadata through manifests to data files"/><h3>File-level lineage</h3><p>Follow table snapshots to manifest lists, manifests, and individual data files.</p></article><article><ProductShot src="/product/deletion-proof.png" active="deletion" alt="Deletion proof checks and observation reasons from a live scan"/><h3>Deletion workpaper</h3><p>Review target-level classifications and the evidence behind each result.</p></article></div>
+      <div className="shell"><div className="section-head section-head-single"><div><p className="eyebrow">IN THE PRODUCT</p><h2>Explore the workspace before connecting a cloud account.</h2></div></div><p className="section-note">Explore the workspace screens for evidence collection, monitoring, review, and administration.</p>
+        <div className="product-gallery">
+          {[
+            ["overview", "Workspace overview", "Review observed storage and evidence status."],
+            ["storage-map", "Storage map", "Explore the expanded storage schematic."],
+            ["evidence-summary", "Evidence summary", "Review findings for the latest completed run."],
+            ["runs", "Evidence runs", "Upload metadata bundles and inspect run history."],
+            ["monitor", "Catalog monitors", "Configure read-only scopes and scheduled checks."],
+            ["alerts", "Alerts", "Review monitor incidents and delivery history."],
+            ["reports", "Reports", "Compare signed evidence and review decisions."],
+            ["keys", "API keys", "Manage scoped integration keys."],
+            ["team", "Team", "Manage workspace membership."],
+            ["billing", "Billing", "Review subscription allowances."],
+            ["settings", "Settings", "Manage workspace preferences."]
+          ].map(([id, title, description]) => <article key={id}>
+            <ProductShot src={`/product/workspace-${id}.webp`} alt={`Bergscope ${title} workspace screen with example data`}/>
+            <h3>{title}</h3><p>{description}</p>
+          </article>)}
+        </div>
+        <p className="sandbox-caption">Workspace screens use synthetic example data. Available actions depend on your role and plan.</p>
       </div>
     </section>
 
