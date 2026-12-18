@@ -56,6 +56,7 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
   const [result, setResult] = useState<Comparison | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const captureTime = (run: Run) => Date.parse(run.captured_at ?? run.created_at);
   async function moreChanges() {
     if (!result?.findingChanges || busy) return;
     setBusy(true); setError("");
@@ -82,8 +83,15 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
     finally { setBusy(false); }
   }
   const choices = [...completed, ...Object.values(selectedRuns).filter(run => !completed.some(item => item.id === run.id))];
-  const options = choices.map(run => <option key={run.id} value={run.id}>
-    {new Date(run.created_at).toLocaleString()} · {run.id.slice(0, 8)}
+  const baseline = choices.find(run => run.id === before);
+  const later = choices.find(run => run.id === after);
+  const ordered = !baseline || !later || (captureTime(baseline) < captureTime(later) &&
+    Date.parse(baseline.created_at) <= Date.parse(later.created_at));
+  const options = (side: "before" | "after") => choices.map(run => <option key={run.id} value={run.id}
+    disabled={side === "before" ? !!later && (captureTime(run) >= captureTime(later) ||
+      Date.parse(run.created_at) > Date.parse(later.created_at)) : !!baseline &&
+      (captureTime(run) <= captureTime(baseline) || Date.parse(run.created_at) < Date.parse(baseline.created_at))}>
+    {new Date(run.captured_at ?? run.created_at).toLocaleString()} · {run.id.slice(0, 8)}
   </option>);
   return <section className="surface">
     <h2>Compare signed evidence</h2>
@@ -93,20 +101,25 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
         <label>Baseline run<select required disabled={busy} value={before} onChange={e => {
           const id = e.target.value; const run = choices.find(item => item.id === id);
           if (run) setSelectedRuns(previous => ({ ...previous, [id]: run }));
-          setBefore(id); setResult(null);
+          setBefore(id); setResult(null); setError("");
         }}>
-          <option value="">Select baseline</option>{options}</select></label>
+          <option value="">Select baseline</option>{options("before")}</select></label>
         <label>Later run<select required disabled={busy} value={after} onChange={e => {
           const id = e.target.value; const run = choices.find(item => item.id === id);
           if (run) setSelectedRuns(previous => ({ ...previous, [id]: run }));
-          setAfter(id); setResult(null);
+          setAfter(id); setResult(null); setError("");
         }}>
-          <option value="">Select later run</option>{options}</select></label>
-        <button className="button outline-button compact" disabled={busy || !before || !after || before === after}>
+          <option value="">Select later run</option>{options("after")}</select></label>
+        {!ordered && <p role="status">Choose a later capture created after the baseline run.</p>}
+        <button className="button outline-button compact" disabled={busy || !before || !after || before === after || !ordered}>
           {busy ? "Comparing…" : "Compare runs"}</button>
       </form>}
     {error && <p className="errors" role="alert">{error}</p>}
     {result && <div role="status"><p>Signatures and comparison scope verified.</p>
+      <dl className="comparison-fingerprints">
+        <div><dt>Baseline SHA-256</dt><dd><code>{result.before}</code></dd></div>
+        <div><dt>Later SHA-256</dt><dd><code>{result.after}</code></dd></div>
+      </dl>
       <a className="button outline-button compact" href={"/api/" + root + "compare?before=" + encodeURIComponent(before)
         + "&after=" + encodeURIComponent(after) + "&format=csv"} download="bergscope-comparison.csv">
         <Download size={15}/> Download comparison CSV
@@ -752,7 +765,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
       </ol>
     </section>}
     {(tab === "runs" || tab === "reports") && <>
-      {tab === "reports" && <CompareEvidence runs={listed} root={root}/>}
+      {tab === "reports" && <CompareEvidence runs={[...listed, ...runs.filter(run => !listed.some(item => item.id === run.id))]} root={root}/>}
       {tab === "reports" && <section className="surface"><h2>Review queue</h2>
         <button className="button outline-button compact" onClick={() => { setReviewQueue(null); setQueueError(""); setQueueRevision(n => n + 1); }}>Refresh queue</button>
         <label>Show<select value={queueMine ? "mine" : "all"} onChange={event => {
