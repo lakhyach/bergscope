@@ -14,7 +14,8 @@ def test_deletion_impact_is_admin_scoped_and_reports_linked_records(monkeypatch)
 
     class Result:
         def fetchone(self):
-            return {"status": "completed", "public_receipt": True, "review": True, "alerts": 2, "monitor_run": True}
+            return {"status": "completed", "public_receipt": True, "review": True, "alerts": 2,
+                    "incidents": 1, "monitor_run": True}
 
     class Transaction:
         def execute(self, query, params):
@@ -30,9 +31,10 @@ def test_deletion_impact_is_admin_scoped_and_reports_linked_records(monkeypatch)
     with TestClient(api_module.app) as client:
         response = client.get(f"/api/workspaces/{workspace}/scans/{run_id}/deletion-impact")
     assert response.json() == {"deletable": True, "public_receipt": True, "review": True,
-                               "alerts": 2, "monitor_run": True}
+                               "alerts": 2, "incidents": 1, "monitor_run": True}
     assert access == [((workspace, "admin"), {"allow_key": False})]
     assert queries[0][1] == (workspace, run_id)
+    assert "i.workspace_id=r.workspace_id" in queries[0][0] and "i.latest_run_id=r.id" in queries[0][0]
 
 
 @pytest.mark.parametrize("status", ["completed", "failed"])

@@ -1111,13 +1111,16 @@ def scan_deletion_impact(workspace: UUID, identity: UUID, request: Request):
                       EXISTS(SELECT 1 FROM receipts p WHERE p.fingerprint=r.report->>'fingerprint') AS public_receipt,
                       EXISTS(SELECT 1 FROM review_cases c WHERE c.workspace_id=r.workspace_id AND c.run_id=r.id) AS review,
                       (SELECT count(*) FROM alerts a WHERE a.workspace_id=r.workspace_id AND a.run_id=r.id) AS alerts,
+                      (SELECT count(*) FROM alert_incidents i WHERE i.workspace_id=r.workspace_id
+                         AND i.latest_run_id=r.id) AS incidents,
                       (r.monitor_id IS NOT NULL) AS monitor_run
                FROM runs r WHERE r.workspace_id=%s AND r.id=%s""", (workspace, identity),
         ).fetchone()
         if not row:
             raise HTTPException(404, "Evidence run not found")
     return {"deletable": row["status"] not in {"queued", "running"}, "public_receipt": row["public_receipt"],
-            "review": row["review"], "alerts": row["alerts"], "monitor_run": row["monitor_run"]}
+            "review": row["review"], "alerts": row["alerts"], "incidents": row["incidents"],
+            "monitor_run": row["monitor_run"]}
 
 
 @api.get("/workspaces/{workspace}/scans/{identity}/stream")
