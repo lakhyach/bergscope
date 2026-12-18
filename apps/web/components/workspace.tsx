@@ -822,9 +822,12 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
     view={id => {if (id !== selected) selectRun(id); navigate("reports");}}>
     {tab === "settings" && account}
     <div aria-live="polite">{refreshIssues.length > 0 && <p className="inline-note" role="status">Some workspace data could not be refreshed ({refreshIssues.join(", ")}). Displayed values may be out of date. Use Refresh to try again.</p>}{error && <p className="errors" role="alert">{error}</p>}{message && <p className="inline-note">{message}</p>}</div>
-    {tab === "overview" && dataReady && !runs.some(run => run.status === "completed") && <section className="surface" aria-label="Getting started">
+    {tab === "overview" && dataReady && !runs.some(run => run.status === "completed" && run.source !== "Synthetic sandbox") && <section className="surface" aria-label="Getting started">
       <h2>Complete your first evidence review</h2>
-      <p>Start with a bounded, read-only scope. A completed report will populate the overview with your results.</p>
+      <p>Start with a bounded, read-only scope. A completed report from your own scope will populate the overview with your results.</p>
+      {runs.some(run => run.status === "completed" && run.source === "Synthetic sandbox") && <p className="inline-note">
+        A synthetic report is available for practice. Connect your own scope or upload your own metadata to review customer evidence.
+      </p>}
       <p>Need to learn the workflow first? Download a synthetic metadata bundle and upload it from Evidence runs. Sample runs use your workspace’s monthly allowance and do not inspect your cloud.</p>
       <Link className="button outline-button compact" href="/api/demo/polaris/bundle" download prefetch={false}>
         <Download size={15}/> Download synthetic bundle</Link>
