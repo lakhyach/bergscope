@@ -15,7 +15,9 @@ test("unknown contact topics are ignored", async ({ page }) => {
 test("calculator restores shared scenarios and rejects out-of-range values", async ({ page }) => {
   await page.goto("/calculator?current=200&noncurrent=100&rate=0.02&recoverable=50");
   await expect(page.getByText("150 eligible GiB", { exact: false })).toBeVisible();
-  await expect(page.getByText("$3.00", { exact: false })).toBeVisible();
+  await expect(page.locator(".calculator-result > strong")).toHaveText("$3.00 / month");
+  await page.getByLabel("Plan", { exact: true }).selectOption("enterprise");
+  await expect(page.getByText("versus $1,499.00", { exact: false })).toBeVisible();
   await page.getByLabel("Eligible for recovery (%)").fill("101");
   await expect(page.getByRole("button", { name: "Copy scenario link" })).toBeDisabled();
   await expect(page.getByText("Enter nonnegative values", { exact: false })).toBeVisible();
@@ -413,7 +415,7 @@ test("versioning and clean cases run and the mobile calculator works", async ({ 
   await page.getByRole("button", { name: "Run scan" }).click();
   await expect(page.getByText("Verified Purged", { exact: true })).toBeVisible();
   await page.goto("/calculator");
-  await expect(page.getByText("$27.37", { exact: false })).toBeVisible();
+  await expect(page.locator(".calculator-result > strong")).toHaveText("$27.37 / month");
   const widths = await page.evaluate(() => ({ screen: window.innerWidth, document: document.documentElement.scrollWidth }));
   expect(widths.document).toBeLessThanOrEqual(widths.screen);
 });
