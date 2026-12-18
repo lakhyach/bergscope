@@ -20,7 +20,7 @@ const workspacePages: PageId[] = ["overview", "runs", "monitor", "alerts", "repo
 function recoverySteps(message?: string): string[] {
   if (!message) return ["Review the run status and contact support if the failure persists."];
   const text = message.toLowerCase();
-  if (text.includes("monthly scan allowance")) return ["Review your monthly usage and plan in Billing.", "Wait for the next scheduled attempt or change your plan."];
+  if (text.includes("monthly scan allowance")) return ["Review your monthly usage and plan in Billing.", "Wait for the allowance to reset or change your plan before submitting another run."];
   if (text.includes("hosted aws identity")) return ["Contact Bergscope support to confirm hosted AWS access.", "Alternatively, use the Inspector CLI to create an offline bundle."];
   if (text.includes("cloud access was denied") || text.includes("credentials were rejected")) return [
     "Verify the role trust policy and scoped read-only permissions.", "Run the connection check before retrying."];
@@ -29,9 +29,16 @@ function recoverySteps(message?: string): string[] {
   return ["Check the configured scope and bundle format.", "Contact support if the failure persists."];
 }
 
-function RunRecovery({ error }: { error?: string }) {
+function RunRecovery({ error, navigate, role }: { error?: string; navigate: (page: PageId) => void; role: Membership["role"] }) {
+  const text = (error ?? "").toLowerCase();
+  const destination = text.includes("monthly scan allowance") ? "billing" :
+    text.includes("cloud") || text.includes("credentials") || text.includes("resource") ? "monitor" : "runs";
   return <details><summary>Recovery guidance</summary>
     <ul>{recoverySteps(error).map(step => <li key={step}>{step}</li>)}</ul>
+    {(destination !== "billing" || role === "owner") && (destination !== "monitor" || role !== "member") &&
+    <button type="button" className="button outline-button compact" onClick={() => navigate(destination)}>
+      {destination === "billing" ? "Open billing" : destination === "monitor" ? "Open connection settings" : "Open evidence runs"}
+    </button>}{" "}
     <Link href="/contact?context=evidence-review">Contact support</Link>
   </details>;
 }
@@ -557,7 +564,6 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
       setResult(data); setStatus(data.status);
       if (data.status === "completed" || data.status === "failed") {
         stream.close(); clearInterval(polling);
-        if (data.error) setError(data.error);
       }
     }).catch((error: Error) => { if (active) setError(error.message); });
     void load();
@@ -570,7 +576,6 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
     stream.addEventListener("scan", (event: MessageEvent<string>) => {
       const data = JSON.parse(event.data) as RunResult;
       setStatus(data.status);
-      if (data.error) setError(data.error);
       if (data.status === "completed" || data.status === "failed") {
         void load();
         void refresh().catch((error: Error) => setError(error.message));
@@ -595,7 +600,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   }
 
   function retryRun(run: Run) {
-    if (!window.confirm("Queue a new run using the retained inputs? An accepted retry uses one monthly run and preserves the original failure.")) return;
+    if (!window.confirm("Queue a new run using the retained inputs? An accepted retry uses one monthly run and preserves the original failure. Confirm that the cause has been resolved first.")) return;
     void perform(async () => {
       const input = "retry:" + run.id;
       const next = await api<{ id: string }>(root + "scans/" + run.id + "/retry", {
@@ -789,7 +794,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
                   <small>Retry {run.retry_count} scheduled after {new Date(run.retry_after).toLocaleString()}</small>}
               </span><strong>{run.status}</strong></button>
             {run.status === "failed" && <div className="run-recovery">
-              {run.error && <small>{run.error}</small>}<RunRecovery error={run.error}/>
+              {run.error && <small>{run.error}</small>}<RunRecovery error={run.error} navigate={navigate} role={current.role}/>
             </div>}
             {admin && run.status === "failed" && <button type="button" className="button outline-button compact" onClick={() => retryRun(run)}>Retry</button>}
             {admin && run.status !== "queued" && run.status !== "running" && <button type="button" className="run-delete" aria-label={`Delete ${run.kind} run from ${new Date(run.created_at).toLocaleString()}`} onClick={() => deleteRun(run)}><Trash2 size={15}/><span>Delete</span></button>}
@@ -807,7 +812,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
       </div>
       {selected && <div id="workspace-selected-report" className="surface workspace-report">
         <div className="report-header"><h2>Evidence run</h2><span role="status">{status}</span></div>
-        {result?.status === "failed" && <><p role="alert">{result.error || "This run failed."}</p><RunRecovery error={result.error}/></>}
+        {result?.status === "failed" && <><p role="alert">{result.error || "This run failed."}</p><RunRecovery error={result.error} navigate={navigate} role={current.role}/></>}
         <Link className="button outline-button compact" href={"/contact?context=evidence-review&run=" + encodeURIComponent(selected)}>
           Get help with this run</Link>
         {result?.status === "completed" && <Link className="button outline-button compact"
@@ -891,7 +896,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
              <span>{monitor.name}<small>{monitor.scope_state === "needs_confirmation" ? "Paused · confirm the plan scope first" : monitor.scope_state === "outside_scope" ? "Paused · outside the active plan scope" : monitor.enabled ? "Every " + monitor.schedule_hours + " h" : "Disabled"}</small>
                <small>Next scheduled attempt: {new Date(monitor.next_run).toLocaleString()} · Last attempt: {monitor.last_run_error?.startsWith("Monitor was not run because the monthly scan allowance is exhausted") ? "not run · plan limit" : monitor.last_run_status ?? "none yet"}{monitor.last_run_at ? ` · ${new Date(monitor.last_run_at).toLocaleString()}` : ""}</small>
                {monitor.last_run_error && <><small className="history-warning">{monitor.last_run_error}</small>
-                 <RunRecovery error={monitor.last_run_error}/></>}
+                 <RunRecovery error={monitor.last_run_error} navigate={navigate} role={current.role}/></>}
                <small>Last successful scan: {monitor.last_success_at ? new Date(monitor.last_success_at).toLocaleString() : "none yet"}{monitor.last_failure_at ? ` · Last failure: ${new Date(monitor.last_failure_at).toLocaleString()}` : ""}</small>
              </span>
             <button className="button outline-button compact" onClick={() => void perform(async () => {
