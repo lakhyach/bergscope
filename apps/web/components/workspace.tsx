@@ -14,6 +14,7 @@ type Person = { email: string; workspaces: Membership[] };
 type Run = DashboardRun & { id: string; status: string; kind: string; created_at: string; error?: string;
   retry_count?: number; retry_after?: string | null };
 type RunResult = { status: string; report: Report | null; error?: string };
+const workspacePages: PageId[] = ["overview", "runs", "monitor", "alerts", "reports", "keys", "team", "billing", "settings"];
 
 function recoverySteps(message?: string): string[] {
   if (!message) return ["Review the run status and contact support if the failure persists."];
@@ -449,6 +450,28 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const [incidentOffset, setIncidentOffset] = useState(100);
   const [moreIncidents, setMoreIncidents] = useState(true);
   const [tab, setTab] = useState<PageId>(owner && (initialPlan || billingReturn) ? "billing" : "overview");
+  useEffect(() => {
+    const sync = () => {
+      const page = new URLSearchParams(window.location.hash.slice(1)).get("page") as PageId | null;
+      if (page && workspacePages.includes(page)) setTab(page);
+      else if (!initialPlan && !billingReturn) setTab("overview");
+    };
+    sync();
+    window.addEventListener("popstate", sync);
+    window.addEventListener("hashchange", sync);
+    return () => {
+      window.removeEventListener("popstate", sync);
+      window.removeEventListener("hashchange", sync);
+    };
+  }, [initialPlan, billingReturn]);
+  function navigate(next: PageId) {
+    setTab(next);
+    const hash = new URLSearchParams({ page: next });
+    if (window.location.hash !== "#" + hash) {
+      window.history.pushState(null, "", window.location.pathname + window.location.search + "#" + hash);
+    }
+    window.scrollTo(0, 0);
+  }
 
   const refresh = useCallback(async () => {
     const load = async <T,>(path: string, update: (data: T) => void) => {
@@ -556,7 +579,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
       });
       submissionKeys.current.delete(input);
       selectRun(next.id);
-      setTab("runs");
+      navigate("runs");
       await refresh();
       setMessage("Retry queued as a new evidence run.");
     });
@@ -648,7 +671,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
         ...jsonPost(config), headers: { "content-type": "application/json", "idempotency-key": submissionKey(inputKey) },
       });
       submissionKeys.current.delete(inputKey);
-      setTab("runs"); selectRun(data.id); await refresh();
+      navigate("runs"); selectRun(data.id); await refresh();
     });
   }
 
@@ -680,9 +703,9 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
     aggregate={dashboardSummary}
     alert={incidents.find(i => i.status !== "resolved")?.kind}
     monitors={monitors.filter(m => m.enabled && m.scope_state === "allowed").length}
-    go={next => {setTab(next); window.scrollTo(0,0);}}
+    go={navigate}
     refresh={() => {setRefreshing(true); void perform(refresh).finally(() => setRefreshing(false));}}
-    view={id => {if (id !== selected) selectRun(id); setTab("reports"); window.scrollTo(0,0);}}>
+    view={id => {if (id !== selected) selectRun(id); navigate("reports");}}>
     {tab === "settings" && account}
     <div aria-live="polite">{refreshIssues.length > 0 && <p className="inline-note" role="status">Some workspace data could not be refreshed ({refreshIssues.join(", ")}). Displayed values may be out of date. Use Refresh to try again.</p>}{error && <p className="errors" role="alert">{error}</p>}{message && <p className="inline-note">{message}</p>}</div>
     {tab === "overview" && dataReady && !runs.some(run => run.status === "completed") && <section className="surface" aria-label="Getting started">
@@ -690,12 +713,12 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
       <p>Start with a bounded, read-only scope. A completed report will populate the overview with your results.</p>
       <ol>
         <li>Prepare an Iceberg metadata bundle or check your cloud connection.
-          <button className="button outline-button compact" onClick={() => { setTab(admin ? "monitor" : "runs"); window.scrollTo(0, 0); }}>
+          <button className="button outline-button compact" onClick={() => navigate(admin ? "monitor" : "runs")}>
             {admin ? "Check connection" : "Open evidence runs"}</button></li>
         <li>Submit a scoped run and wait for the analysis to finish.
-          <button className="button outline-button compact" onClick={() => { setTab("runs"); window.scrollTo(0, 0); }}>Open evidence runs</button></li>
+          <button className="button outline-button compact" onClick={() => navigate("runs")}>Open evidence runs</button></li>
         <li>Review coverage gaps, candidate versions and the signed report before making decisions.
-          <button className="button outline-button compact" onClick={() => { setTab("reports"); window.scrollTo(0, 0); }}>Open reports</button></li>
+          <button className="button outline-button compact" onClick={() => navigate("reports")}>Open reports</button></li>
       </ol>
     </section>}
     {(tab === "runs" || tab === "reports") && <>
@@ -1006,7 +1029,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
               {incident.status === "acknowledged" && <small>Acknowledged by {incident.acknowledged_by_email || "a former member"} · {incident.acknowledged_at ? new Date(incident.acknowledged_at).toLocaleString() : ""}</small>}
               {incident.resolved_at && <small>Resolved {new Date(incident.resolved_at).toLocaleString()}</small>}
             </div>
-            <button className="alert-open" onClick={() => { setTab("runs"); selectRun(incident.latest_run_id); }} aria-label={`Open latest ${incident.kind.replaceAll("_", " ")} run`}><ArrowRight size={15}/></button>
+            <button className="alert-open" onClick={() => { navigate("runs"); selectRun(incident.latest_run_id); }} aria-label={`Open latest ${incident.kind.replaceAll("_", " ")} run`}><ArrowRight size={15}/></button>
             {admin && incident.status === "open" && <button className="button outline-button compact" onClick={() => void perform(async () => {
               await api(root + "alert-incidents/" + incident.id + "/acknowledge", jsonPost({}));
               setOlderIncidents(previous => previous.map(item => item.id === incident.id ? {...item, status: "acknowledged"} : item));
@@ -1020,7 +1043,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             setMoreIncidents(page.length === 100);
           })}>Load older incidents</button>}
           {alerts.length > 0 && <details className="incident-history"><summary>Per-run alert history ({alerts.length})</summary>
-            {alerts.map(alert => <button className="alert-history-item" key={alert.run_id + alert.kind} onClick={() => { setTab("runs"); selectRun(alert.run_id); }}>
+            {alerts.map(alert => <button className="alert-history-item" key={alert.run_id + alert.kind} onClick={() => { navigate("runs"); selectRun(alert.run_id); }}>
               <span>{alert.kind.replaceAll("_", " ")}</span><small>{new Date(alert.created_at).toLocaleString()}</small><ArrowRight size={14}/>
             </button>)}
           </details>}
