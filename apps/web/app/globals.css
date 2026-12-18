@@ -2221,3 +2221,10 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   *,*::before,*::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
 }
 
+
+.field-note-actions { margin: 2rem 0; padding: 1.25rem; border: 1px solid var(--ds-border); border-radius: 12px; background: var(--ds-surface); }
+.field-note-actions h2 { margin: 0 0 .4rem; font-size: 1.3rem; }
+.field-note-actions p { margin: 0 0 1rem; }
+.field-note-actions > div:not([role=status]) { display: flex; flex-wrap: wrap; gap: .6rem; }
+.field-note-actions [role=status]:not(:empty) { margin-top: .65rem; font-size: .9rem; }
+.field-note-actions input { width: 100%; }

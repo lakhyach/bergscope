@@ -11,16 +11,18 @@ export default function ContactPage() {
   const [error, setError] = useState("");
   const [reviewHelp, setReviewHelp] = useState(false);
   const [feedback, setFeedback] = useState(false);
+  const [scopedReview, setScopedReview] = useState(false);
   const [topic, setTopic] = useState("");
   const [rating, setRating] = useState("");
   const [runReference, setRunReference] = useState("");
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("context") === "evidence-review" || params.get("context") === "feedback") {
+    if (params.get("context") === "evidence-review" || params.get("context") === "feedback" || params.get("context") === "scoped-review") {
       const reference = params.get("run") ?? "";
       const frame = requestAnimationFrame(() => {
         setReviewHelp(params.get("context") === "evidence-review");
         setFeedback(params.get("context") === "feedback");
+        setScopedReview(params.get("context") === "scoped-review");
         if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reference)) {
           setRunReference(reference);
         }
@@ -62,9 +64,10 @@ export default function ContactPage() {
     <form className="contact-form" onSubmit={submit}><div><p className="eyebrow">LET’S TALK</p><h2>What would you like to review?</h2><p>Share enough context for a useful first reply. Please don’t include credentials or customer data.</p></div>
       <label className="contact-honeypot" aria-hidden="true">Website<input name="website" tabIndex={-1} autoComplete="off"/></label>
       {reviewHelp && <p role="status">For review support, describe the decision or evidence gap you need help with. Leave out credentials and customer data.</p>}
+      {scopedReview && <p role="status">Describe the storage question, the approximate scope, and the decision you need to make. Avoid sharing credentials or customer data.</p>}
       {runReference && <p className="inline-note">Run reference to include with your message: <code>{runReference}</code>{" "}
         <button type="button" className="button outline-button compact" onClick={() => setRunReference("")}>Remove reference</button></p>}
-      <label>How can we help?<select name="topic" key={feedback ? "feedback" : reviewHelp ? "review" : "default"} defaultValue={feedback ? "Product feedback" : reviewHelp ? "Workspace or billing support" : ""} onChange={event => { setTopic(event.target.value); setRating(""); }} required><option value="" disabled>Select a topic</option><option>Iceberg storage review</option><option>Design-partner pilot</option><option>Security and evidence boundary</option><option>Workspace or billing support</option><option>Product feedback</option><option>Other product question</option></select></label>
+      <label>How can we help?<select name="topic" key={feedback ? "feedback" : reviewHelp ? "review" : scopedReview ? "scoped" : "default"} defaultValue={feedback ? "Product feedback" : reviewHelp ? "Workspace or billing support" : scopedReview ? "Iceberg storage review" : ""} onChange={event => { setTopic(event.target.value); setRating(""); }} required><option value="" disabled>Select a topic</option><option>Iceberg storage review</option><option>Design-partner pilot</option><option>Security and evidence boundary</option><option>Workspace or billing support</option><option>Product feedback</option><option>Other product question</option></select></label>
       {(topic ? topic === "Product feedback" : feedback) && <label>Product rating (optional)
         <select value={rating} onChange={event => setRating(event.target.value)}>
           <option value="">Select a rating</option>
