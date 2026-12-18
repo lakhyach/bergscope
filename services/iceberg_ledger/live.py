@@ -123,6 +123,10 @@ def lifecycle_projection(rules, scope_prefix):
         if rule.get("Status") != "Enabled" or not lifecycle_scope_overlap(rule, scope_prefix):
             continue
         overlapping += 1
+        filters = rule.get("Filter") or {}
+        combined = filters.get("And") or filters
+        rule_prefix = combined.get("Prefix", rule.get("Prefix", ""))
+        conditional = any(key in combined for key in ("Tag", "Tags", "ObjectSizeGreaterThan", "ObjectSizeLessThan"))
         for field, action in fields.items():
             value = rule.get(field)
             if value:
@@ -135,7 +139,9 @@ def lifecycle_projection(rules, scope_prefix):
                         "Days", "Date", "NoncurrentDays", "NewerNoncurrentVersions",
                         "StorageClass", "DaysAfterInitiation", "ExpiredObjectDeleteMarker"
                     ) if key in entry}
-                    schedules.append({"action": action, "schedule": schedule})
+                    schedules.append({"action": action, "schedule": schedule,
+                                      "scope": "conditional" if conditional else "prefix_only",
+                                      "prefix": rule_prefix if isinstance(rule_prefix, str) else None})
     return {"overlappingRules": overlapping, "possibleActions": actions,
             "schedules": schedules[:100], "scheduleCount": len(schedules),
             "limitations": "Prefix overlap only. Tags, sizes, object ages and provider processing state are not evaluated."}

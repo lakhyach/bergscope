@@ -73,8 +73,10 @@ def test_lifecycle_schedule_is_serializable_and_does_not_expose_filter_tags():
     }], "warehouse/")
     assert projection["scheduleCount"] == 2
     assert projection["schedules"] == [
-        {"action": "current_expiration", "schedule": {"Date": "2027-01-01T00:00:00+00:00"}},
-        {"action": "noncurrent_expiration", "schedule": {"NoncurrentDays": 30, "NewerNoncurrentVersions": 2}},
+        {"action": "current_expiration", "schedule": {"Date": "2027-01-01T00:00:00+00:00"},
+         "scope": "conditional", "prefix": ""},
+        {"action": "noncurrent_expiration", "schedule": {"NoncurrentDays": 30, "NewerNoncurrentVersions": 2},
+         "scope": "conditional", "prefix": ""},
     ]
 
 
@@ -84,6 +86,21 @@ def test_lifecycle_schedule_output_is_bounded():
     ], "warehouse/")
     assert projection["scheduleCount"] == 105
     assert len(projection["schedules"]) == 100
+
+
+def test_lifecycle_schedule_distinguishes_prefix_and_conditional_rules():
+    projection = live.lifecycle_projection([
+        {"Status": "Enabled", "Filter": {"Prefix": "warehouse/events/"}, "Expiration": {"Days": 60}},
+        {"Status": "Enabled", "Filter": {"And": {"Prefix": "warehouse/", "Tags": [
+            {"Key": "private", "Value": "secret"}], "ObjectSizeGreaterThan": 1024}},
+         "Transitions": [{"Days": 30, "StorageClass": "GLACIER"}]},
+        {"Status": "Enabled", "Filter": {"Prefix": "elsewhere/"}, "Expiration": {"Days": 1}},
+    ], "warehouse/")
+    assert projection["schedules"][0]["scope"] == "prefix_only"
+    assert projection["schedules"][0]["prefix"] == "warehouse/events/"
+    assert projection["schedules"][1]["scope"] == "conditional"
+    assert "secret" not in str(projection)
+    assert projection["overlappingRules"] == 2
 
 
 def test_preflight_checks_each_glue_namespace_and_reports_truncation(monkeypatch):

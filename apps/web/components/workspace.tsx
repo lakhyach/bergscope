@@ -210,7 +210,8 @@ type MonitorSnapshot = { id: string; status: string; created_at: string; changed
   comparison: { status: "baseline" | "not_comparable" } | { status: "comparable"; delta: MonitorDelta } };
 type PreflightResult = { ok: boolean; readOnly: boolean; checks: { name: string; status: "pass" | "warning" | "fail"; detail: string }[];
   lifecycleProjection?: { overlappingRules: number; possibleActions: Record<string, number>; limitations: string;
-    schedules?: { action: string; schedule: Record<string, string | number | boolean> }[]; scheduleCount?: number } | null };
+    schedules?: { action: string; schedule: Record<string, string | number | boolean>;
+      scope?: "conditional" | "prefix_only"; prefix?: string | null }[]; scheduleCount?: number } | null };
 type TeamMember = { id: string; email: string; role: string };
 type Token = { id: string; label: string; created_at: string; expires_at: string | null; last_used_at: string | null; request_count: number; scopes: string[] };
 type Billing = { account: { plan: string; status: string; provider: string; past_due_ends_at: string | null } | null; runLimit: number; usedRuns: number;
@@ -896,6 +897,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             {preflight.lifecycleProjection.schedules.map((item, index) => <p key={index}>
               <strong>{item.action.replaceAll("_", " ")}</strong>{" · "}
               {Object.entries(item.schedule).map(([key, value]) => `${key}: ${String(value)}`).join(" · ") || "No threshold returned"}
+              <small>{item.scope === "conditional" ? "Additional tag or size conditions apply" : "Prefix overlap only"}
+                {item.prefix != null ? ` · Rule prefix: ${item.prefix || "(entire bucket)"}` : ""}</small>
             </p>)}
             {(preflight.lifecycleProjection.scheduleCount ?? 0) > 100 && <small>Showing the first 100 schedules.</small>}
           </details>}
