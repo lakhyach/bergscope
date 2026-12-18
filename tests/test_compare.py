@@ -28,7 +28,18 @@ def test_compare_omits_partial_cost_delta():
     payload = {"engine": "0.1.2", "coverageIssues": [], "policy": {"table": {"tableUuid": "one"}},
                "summary": {"wastedBytes": 10, "monthlyUsd": "1", "unpricedBytes": 5}}
     report = sign(payload, key)
-    assert "monthlyUsd" not in compare_reports(report, report, [key.public_key().public_bytes_raw()])["delta"]
+    result = compare_reports(report, report, [key.public_key().public_bytes_raw()])
+    assert "monthlyUsd" not in result["delta"]
+    assert result["costComparison"] == {"status": "partial_pricing", "beforeUnpricedBytes": 5, "afterUnpricedBytes": 5}
+
+
+def test_compare_marks_missing_or_nonfinite_cost_unavailable():
+    key = key_from_env()
+    payload = {"engine": "0.1.2", "policy": {"table": {"tableUuid": "one"}},
+               "summary": {"wastedBytes": 0, "monthlyUsd": "NaN"}}
+    result = compare_reports(sign(payload, key), sign(payload, key))
+    assert result["costComparison"]["status"] == "unavailable"
+    assert "monthlyUsd" not in result["delta"]
 
 
 def test_compare_rejects_pending_lifecycle_processing():

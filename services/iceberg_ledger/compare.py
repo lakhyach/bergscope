@@ -101,12 +101,20 @@ def compare_reports(before, after, trusted_keys=(), *, offset=0, limit=100):
     a, b = left["summary"], right["summary"]
     delta = {key: b[key] - a[key] for key in ("wastedBytes", "objects", "versions", "findings")
              if type(a.get(key)) is int and type(b.get(key)) is int}
-    if not a.get("unpricedBytes") and not b.get("unpricedBytes"):
+    cost_status = "unavailable"
+    if a.get("unpricedBytes") or b.get("unpricedBytes"):
+        cost_status = "partial_pricing"
+    else:
         try:
-            delta["monthlyUsd"] = format(Decimal(b["monthlyUsd"]) - Decimal(a["monthlyUsd"]), ".8f")
+            old_cost, new_cost = Decimal(a["monthlyUsd"]), Decimal(b["monthlyUsd"])
+            if old_cost.is_finite() and new_cost.is_finite():
+                delta["monthlyUsd"] = format(new_cost - old_cost, ".8f")
+                cost_status = "comparable"
         except (KeyError, InvalidOperation, TypeError, ValueError):
             pass
     return {"before": before["fingerprint"], "after": after["fingerprint"], "delta": delta,
+            "costComparison": {"status": cost_status, "beforeUnpricedBytes": a.get("unpricedBytes", 0),
+                               "afterUnpricedBytes": b.get("unpricedBytes", 0)},
             "findingChanges": finding_changes(left, right, limit=limit, offset=offset),
             "proofChanges": proof_changes(left, right, limit=limit, offset=offset),
             "note": "Changes are observations, not proof of deletion or realized savings."}

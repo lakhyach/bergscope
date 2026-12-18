@@ -45,6 +45,7 @@ function RunRecovery({ error, navigate, role, runId }: { error?: string; navigat
 
 type FindingState = { category?: string; eligibleEstimate?: boolean; bytes?: number; storageClass?: string; monthlyUsd?: string | null };
 type Comparison = { before: string; after: string; delta: Record<string, number | string>; note: string;
+  costComparison?: { status: "comparable" | "partial_pricing" | "unavailable"; beforeUnpricedBytes: number; afterUnpricedBytes: number };
   proofChanges?: { total: number; offset: number; unchanged?: number;
     transitions?: { before: string; after: string; count: number }[]; rows: { path: string;
     before: { status: string; reason: string } | null; after: { status: string; reason: string } | null }[] };
@@ -148,6 +149,11 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
         wastedBytes: "Candidate bytes", objects: "Objects", versions: "Versions",
         findings: "Findings", monthlyUsd: "Estimated monthly USD"
       } as Record<string,string>)[key] ?? key} change: {delta}</li>)}</ul>
+      {result.costComparison?.status === "partial_pricing" && <p className="inline-note">
+        Cost change unavailable because candidate storage is partly unpriced. Baseline: {result.costComparison.beforeUnpricedBytes.toLocaleString()} bytes unpriced.
+        {" "}Later: {result.costComparison.afterUnpricedBytes.toLocaleString()} bytes unpriced.
+      </p>}
+      {result.costComparison?.status === "unavailable" && <p className="inline-note">Cost change unavailable for these reports.</p>}
       <p>{result.note}</p>
       {result.proofChanges && <details>
         <summary>Deletion target changes ({result.proofChanges.total.toLocaleString()})</summary>
