@@ -64,6 +64,13 @@ def test_finding_changes_pages_preserve_order_and_total():
     assert finding_changes({}, after, offset=99)["rows"] == []
 
 
+def test_finding_changes_ranks_decreases_by_absolute_delta():
+    old = {"path": "s3://lake/old", "version": "1", "bytes": 100, "eligibleEstimate": True}
+    new = {"path": "s3://lake/new", "version": "1", "bytes": 20, "eligibleEstimate": True}
+    rows = finding_changes({"findings": [old]}, {"findings": [new]})["rows"]
+    assert [row["path"] for row in rows] == [old["path"], new["path"]]
+
+
 def test_comparison_requires_newer_capture_when_timestamps_available():
     key = key_from_env()
     payload = {"engine": "0.1.3", "capturedAt": "2026-12-17T10:00:00+00:00", "coverageIssues": [],
