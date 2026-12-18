@@ -393,6 +393,7 @@ test("workspace offline scan queues, streams and publishes a receipt", async ({ 
   await page.getByRole("button", { name: "Overview", exact: true }).click();
   await expect(page.getByText("Complete an evidence run to populate the storage map.")).toBeVisible();
   await page.getByRole("button", { name: "Upload bundle" }).click();
+  await expect(page.getByLabel("Metadata ZIP")).toBeFocused();
   const file = await request.get("/api/demo/clean/bundle");
   expect(file.ok()).toBeTruthy();
   await page.getByLabel("Metadata ZIP").setInputFiles({ name: "clean.zip", mimeType: "application/zip", buffer: await file.body() });

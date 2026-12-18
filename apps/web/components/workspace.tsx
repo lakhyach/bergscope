@@ -467,6 +467,13 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const [incidentOffset, setIncidentOffset] = useState(100);
   const [moreIncidents, setMoreIncidents] = useState(true);
   const [tab, setTab] = useState<PageId>(owner && (initialPlan || billingReturn) ? "billing" : "overview");
+  const [runIntent, setRunIntent] = useState<"upload" | "new" | null>(null);
+  useEffect(() => {
+    if (tab !== "runs" || !runIntent) return;
+    const target = document.getElementById(runIntent === "upload" ? "workspace-bundle-input" : "workspace-run-start");
+    target?.focus();
+    target?.scrollIntoView({ block: "nearest" });
+  }, [tab, runIntent]);
   useEffect(() => {
     const sync = () => {
       const page = new URLSearchParams(window.location.hash.slice(1)).get("page") as PageId | null;
@@ -721,6 +728,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
     alert={incidents.find(i => i.status !== "resolved")?.kind}
     monitors={monitors.filter(m => m.enabled && m.scope_state === "allowed").length}
     go={navigate}
+    startRun={upload => { setRunIntent(upload ? "upload" : "new"); navigate("runs"); }}
     refresh={() => {setRefreshing(true); void perform(refresh).finally(() => setRefreshing(false));}}
     view={id => {if (id !== selected) selectRun(id); navigate("reports");}}>
     {tab === "settings" && account}
@@ -757,9 +765,10 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
       </section>}
       <div className="workspace-grid">
         {tab === "runs" && <form className="surface form-stack" onSubmit={upload}>
-          <h2>Upload an offline bundle</h2>
+          <h2 id="workspace-run-start" tabIndex={-1}>Upload an offline bundle</h2>
           <p>Capture Iceberg metadata and object-version inventory with the Inspector CLI.</p>
-          <label>Metadata ZIP<input name="bundle" type="file" accept=".zip,application/zip" required/></label>
+          {runIntent === "new" && admin && <p>For a connected cloud scan, <button type="button" className="button plain compact" onClick={() => navigate("monitor")}>open catalog monitors</button> to check your read-only scope.</p>}
+          <label>Metadata ZIP<input id="workspace-bundle-input" name="bundle" type="file" accept=".zip,application/zip" required/></label>
           <button className="button solid compact" disabled={status === "uploading"}><Upload size={16}/> Queue analysis</button>
           <Link href="/api/demo/polaris/bundle" download prefetch={false}>Download a sample bundle</Link>
         </form>}

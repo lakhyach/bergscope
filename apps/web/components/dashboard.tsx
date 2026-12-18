@@ -30,6 +30,7 @@ type Props = {
   billing?:{account:{plan:string}|null;runLimit:number;usedRuns:number}; monitors:number;
   runActivity:{day:string;runs:number}[]; alert?:string; aggregate?:DashboardSummary; dataReady:boolean; unavailable:string[]; lastRefreshed:Date|null;
   refreshing:boolean; refresh:()=>void; go:(page:PageId)=>void; view:(id:string)=>void; children:ReactNode;
+  startRun:(upload:boolean)=>void;
 };
 const colors = ["#a252ff","#bf94ff","#538eff","#43cfc6","#879be9"];
 const priceAvailable = (s?: Summary | null) => !!s && !(s.unpricedBytes > 0 && s.unpricedBytes >= s.wastedBytes);
@@ -225,8 +226,8 @@ export function Dashboard(p:Props) {
           <div><h2 title="All retained runs; storage estimates from latest completed run">Workspace summary</h2><div>{summary.map(([k,v],i)=><span key={k}><small>{k}</small>{i<3?summaryUnavailable?"—":v:scansUnavailable?"—":v}</span>)}</div></div>
           <div><h2>Quick actions</h2><div>
             <button disabled={p.refreshing} title={p.lastRefreshed?.toLocaleString()} onClick={p.refresh}><RefreshCw/>{p.refreshing?"Updating":"Refresh"}</button>
-            <button onClick={()=>go("runs")}><Upload/>Upload bundle</button>
-            <button className="ice-primary" onClick={()=>go("runs")}><Play/>New run</button>
+            <button onClick={()=>p.startRun(true)}><Upload/>Upload bundle</button>
+            <button className="ice-primary" onClick={()=>p.startRun(false)}><Play/>New run</button>
           </div></div>
         </section>
       </div>}
