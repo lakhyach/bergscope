@@ -1,7 +1,7 @@
 import csv
 from io import StringIO
 
-from iceberg_ledger.exports import estimate_notes, findings_csv, html_workpaper, pdf_workpaper
+from iceberg_ledger.exports import comparison_csv, estimate_notes, findings_csv, html_workpaper, pdf_workpaper
 
 
 def test_workpapers_explain_unpriced_storage_and_pending_lifecycle():
@@ -30,3 +30,13 @@ def test_findings_csv_escapes_spreadsheet_formulas_and_preserves_fingerprint():
     assert rows[0]["path"] == "s3://lake/a,b"
     assert rows[0]["version"] == "'=1+1"
     assert rows[0]["monthly_usd"] == ""
+
+
+def test_unchanged_comparison_csv_preserves_both_fingerprints():
+    comparison = {"before": "baseline", "after": "later", "findingChanges": {"rows": []}}
+    rows = list(csv.DictReader(StringIO(comparison_csv(comparison))))
+    assert len(rows) == 1
+    assert rows[0]["baseline_fingerprint"] == "baseline"
+    assert rows[0]["later_fingerprint"] == "later"
+    assert rows[0]["change"] == "no finding changes"
+    assert None not in rows[0]

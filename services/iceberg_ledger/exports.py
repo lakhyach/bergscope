@@ -20,10 +20,14 @@ def comparison_csv(comparison):
     """Export a derived comparison with its source fingerprints for review."""
     output = io.StringIO(newline="")
     writer = csv.writer(output)
-    writer.writerow(["baseline_fingerprint", "later_fingerprint", "change", "path", "version",
+    headers = ["baseline_fingerprint", "later_fingerprint", "change", "path", "version",
                      "before_category", "after_category", "before_bytes", "after_bytes",
                      "before_eligible", "after_eligible", "before_storage_class", "after_storage_class",
-                     "before_monthly_usd", "after_monthly_usd"])
+                     "before_monthly_usd", "after_monthly_usd"]
+    writer.writerow(headers)
+    if not comparison["findingChanges"]["rows"]:
+        # Preserve provenance even when both captures contain identical findings.
+        writer.writerow([comparison["before"], comparison["after"], "no finding changes", *([""] * (len(headers) - 3))])
     for row in comparison["findingChanges"]["rows"]:
         before, after = row["before"] or {}, row["after"] or {}
         writer.writerow(map(spreadsheet_cell, (
