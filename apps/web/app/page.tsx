@@ -10,6 +10,7 @@ import {
 import { Sandbox, SandboxTrigger } from "@/components/sandbox";
 import { Solutions } from "@/components/solutions";
 import { BergscopeMark } from "@/components/brand-mark";
+import { WorkspaceEntryLink } from "@/components/workspace-entry-link";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
@@ -52,7 +53,7 @@ export default function Home({ productPage = false }: { productPage?: boolean })
         <h1>{productPage ? <>The evidence layer for Iceberg storage you run in production today.</> : <>Find hidden storage.<br/> <em>Prove what was deleted.</em></>}</h1>
         <p>{productPage ? "Reconcile Iceberg’s declared file references with observable object versions. Find reviewable recovery candidates and produce scope-bounded evidence without changing your tables or deleting storage." : "Trace orphan files and hidden S3 versions back to Iceberg metadata. Estimate potentially recoverable storage spend and give reviewers signed, replayable evidence."}</p>
         <div className="hero-actions">
-          <Link className="button solid" href="/workspace/signup">Create a workspace <ArrowRight size={17}/></Link>
+          <WorkspaceEntryLink/>
           <Link className="button plain" href="/reports/polaris">Explore a sample report <ArrowRight size={17}/></Link>
         </div>
         <div className="hero-proof-grid" aria-label="Bergscope evidence characteristics">

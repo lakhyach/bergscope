@@ -325,6 +325,23 @@ test("API keys enforce scopes, count authorized requests and revoke cleanly", as
   }
 });
 
+test("public hero links return signed-in users to their workspace", async ({ page }) => {
+  await page.route("**/api/auth/me", route => route.fulfill({
+    status: 200, contentType: "application/json",
+    body: JSON.stringify({ email: "member@example.test", workspaces: [{ id: "test", name: "Team", role: "owner" }] }),
+  }));
+  for (const path of ["/", "/product"]) {
+    await page.goto(path);
+    await expect(page.getByRole("link", { name: "Enter the workspace" })).toHaveAttribute("href", "/workspace");
+  }
+});
+
+test("public hero links offer signup without a session", async ({ page }) => {
+  await page.route("**/api/auth/me", route => route.fulfill({ status: 401, body: "{}" }));
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Create a workspace" })).toHaveAttribute("href", "/workspace/signup");
+});
+
 test("versioning and clean cases run and the mobile calculator works", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");

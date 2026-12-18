@@ -351,7 +351,9 @@ export function Workspace({ initialSignup = false, initialPlan, billingReturn }:
       router.replace(`/workspace${window.location.search}`);
     }
   }, [user, initialSignup, router]);
-  if (user === undefined) return <p role="status">Loading workspace…</p>;
+  if (user === undefined) return <div className="workspace-loading" role="status">
+    <span className="workspace-loading-indicator" aria-hidden="true"/>Loading workspace…
+  </div>;
   if (!user || resetLink) return <Login reload={async () => {setResetLink(false); await reload();}} initialSignup={initialSignup} initialPlan={initialPlan}/>;
   return <Account user={user} reload={reload} initialPlan={initialPlan} billingReturn={billingReturn}/>;
 }

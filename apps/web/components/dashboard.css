@@ -1,4 +1,8 @@
 body:has(.ice) :is(.site-header,.site-footer){display:none}
+.auth-page:has(.workspace-loading){display:grid;place-items:center;min-height:calc(100svh - 78px);padding:0}
+.workspace-loading{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;color:var(--ds-body);font-size:14px}
+.workspace-loading-indicator{width:18px;height:18px;border:2px solid var(--ds-border);border-top-color:var(--ds-violet);border-radius:50%;animation:iceOrbit .85s linear infinite}
+@media(prefers-reduced-motion:reduce){.workspace-loading-indicator{animation:none}}
 main .shell.auth-page:has(.ice){
  --ops-text:var(--ds-ink);--ops-muted:var(--ds-body);--ops-cyan:var(--ds-violet-deep);--ops-good:var(--ds-success);--ops-line:var(--ds-border);--ops-line-strong:var(--ds-border-strong);--ops-panel:var(--ds-surface);--ops-rose:var(--ds-danger);--ops-amber:var(--ds-warning);
  margin:0;padding:0;background:radial-gradient(ellipse at 58% 41%,#eee7ff88,transparent 56%),var(--ds-ground);color:var(--ops-text);min-height:100svh
