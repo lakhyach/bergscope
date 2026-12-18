@@ -696,6 +696,25 @@ def accept_invitation(data: AcceptInvitation, request: Request):
     return {"workspace": invitation["workspace_id"]}
 
 
+@api.get("/workspaces/{workspace}/invitations")
+def pending_invitations(workspace: UUID, request: Request):
+    workspace_access(request, workspace, "owner", allow_key=False)
+    with transaction() as tx:
+        return tx.execute("""SELECT recipient,role,expires_at FROM invitations
+                             WHERE workspace_id=%s AND expires_at>now() ORDER BY expires_at""",
+                          (workspace,)).fetchall()
+
+
+@api.delete("/workspaces/{workspace}/invitations")
+def revoke_invitation(workspace: UUID, data: ResetRequest, request: Request):
+    check_origin(request)
+    workspace_access(request, workspace, "owner", allow_key=False)
+    with transaction() as tx:
+        removed = tx.execute("DELETE FROM invitations WHERE workspace_id=%s AND recipient=%s",
+                             (workspace, data.email)).rowcount
+    return {"revoked": bool(removed)}
+
+
 @api.delete("/workspaces/{workspace}/members/{identity}")
 def remove_member(workspace: UUID, identity: UUID, request: Request):
     check_origin(request)

@@ -14,6 +14,7 @@ type Person = { email: string; workspaces: Membership[] };
 type Run = DashboardRun & { id: string; status: string; kind: string; created_at: string; error?: string;
   retry_count?: number; retry_after?: string | null };
 type RunResult = { status: string; report: Report | null; error?: string };
+type PendingInvitation = { recipient: string; role: string; expires_at: string };
 const workspacePages: PageId[] = ["overview", "runs", "monitor", "alerts", "reports", "keys", "team", "billing", "settings"];
 
 function recoverySteps(message?: string): string[] {
@@ -456,6 +457,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const [preflight, setPreflight] = useState<PreflightResult | null>(null);
   const [createdKey, setCreatedKey] = useState("");
   const [invitation, setInvitation] = useState("");
+  const [pendingInvitations, setPendingInvitations] = useState<PendingInvitation[]>([]);
   const [reviewQueue, setReviewQueue] = useState<ReviewQueueItem[] | null>(null);
   const [queueMine, setQueueMine] = useState(true);
   const [queueOffset, setQueueOffset] = useState(0);
@@ -499,7 +501,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
       load("alerts", setAlerts), load("alert-incidents", setIncidents), load("members", setTeam),
       load("notification-preferences", setNotificationPreference),
       ...(admin ? [load("keys", setTokens), load("analytics", setAnalytics), load("alert-deliveries", setAlertDeliveries)] : []),
-      ...(owner ? [load("billing", setBilling)] : []),
+      ...(owner ? [load("billing", setBilling), load("invitations", setPendingInvitations)] : []),
     ]);
     const failed = results.filter((path): path is string => path !== null);
     setRefreshIssues(failed);
@@ -1103,7 +1105,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
         {owner && <form className="form-stack" onSubmit={event => {
           event.preventDefault(); const data = new FormData(event.currentTarget);
           void perform(async () => { const created = await api<{ invitation: string }>(root + "members",
-            jsonPost({ email: value(data, "email"), role: value(data, "role") })); setInvitation(created.invitation); });
+            jsonPost({ email: value(data, "email"), role: value(data, "role") })); setInvitation(created.invitation); await refresh(); });
         }}><label>Teammate email<input name="email" type="email" required/></label>
           <label>Role<select name="role"><option value="member">Member</option><option value="admin">Admin</option></select></label>
           <button className="button outline-button compact">Create invitation</button></form>}
@@ -1111,6 +1113,15 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
           <button className="button outline-button compact" type="button" onClick={() => void perform(async () => {
             await navigator.clipboard.writeText(`${window.location.origin}/workspace#invite=${encodeURIComponent(invitation)}`);
           })}>Copy invitation link</button><p className="wrap"><code>{invitation}</code></p></div>}
+        {owner && <section><h3>Pending invitations</h3>
+          {pendingInvitations.length ? pendingInvitations.map(invite => <div className="run-row" key={invite.recipient}>
+            <span>{invite.recipient} · {invite.role}<small>Expires {new Date(invite.expires_at).toLocaleString()}</small></span>
+            <button className="button outline-button compact" onClick={() => void perform(async () => {
+              await api(root + "invitations", { ...jsonPost({ email: invite.recipient }), method: "DELETE" });
+              setInvitation(""); await refresh(); setMessage("Invitation revoked.");
+            })}>Revoke</button>
+          </div>) : <p>No pending invitations.</p>}
+        </section>}
       </div>
     </>}
       {tab === "keys" && admin && <div className="surface"><h2>API keys</h2>
