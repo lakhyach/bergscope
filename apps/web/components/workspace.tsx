@@ -675,9 +675,13 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
 
   function deleteRun(run: Run) {
     void perform(async () => {
-      const impact = await api<{ deletable: boolean; public_receipt: boolean; review: boolean; alerts: number; incidents: number; monitor_run: boolean }>(
+      const impact = await api<{ deletable: boolean; protected_incident_history: boolean; public_receipt: boolean; review: boolean; alerts: number; incidents: number; monitor_run: boolean }>(
         root + "scans/" + run.id + "/deletion-impact",
       );
+      if (impact.protected_incident_history) {
+        setMessage("This run anchors an incident with other evidence and cannot be deleted.");
+        return;
+      }
       if (!impact.deletable) { setMessage("Wait for this run to finish before deleting it."); return; }
       const accepted = window.confirm(
         `Permanently delete this run and its bundle and report?\n\nLinked review: ${impact.review ? "will be removed" : "none"}. Alert records: ${impact.alerts}. Incidents currently linked to this run: ${impact.incidents}; these will be removed. Monitor history: ${impact.monitor_run ? "affected" : "no linked monitor"}.\n\n${impact.public_receipt ? "A published fingerprint receipt remains public. " : ""}Downloaded copies cannot be recalled. The minimal usage record remains and the run allowance is not refunded.`,

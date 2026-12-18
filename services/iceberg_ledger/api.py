@@ -1091,6 +1091,15 @@ def delete_scan(workspace: UUID, identity: UUID, request: Request):
             raise HTTPException(404, "Evidence run not found")
         if run["status"] in {"queued", "running"}:
             raise HTTPException(409, "Wait for the evidence run to finish before deleting it")
+        linked = tx.execute(
+            """SELECT EXISTS(SELECT 1 FROM alert_incidents i
+                 JOIN alert_incident_events e ON e.workspace_id=i.workspace_id AND e.incident_id=i.id
+                 WHERE i.workspace_id=%s AND i.latest_run_id=%s AND e.run_id<>%s) AS protected""",
+            (workspace, identity, identity),
+        ).fetchone()
+        if linked and linked["protected"]:
+            raise HTTPException(409, "This run anchors an incident with other evidence. Retain it until the linked "
+                                     "incident history can be preserved.")
         receipt = False
         if run["fingerprint"]:
             receipt_row = tx.execute(
@@ -1113,12 +1122,17 @@ def scan_deletion_impact(workspace: UUID, identity: UUID, request: Request):
                       (SELECT count(*) FROM alerts a WHERE a.workspace_id=r.workspace_id AND a.run_id=r.id) AS alerts,
                       (SELECT count(*) FROM alert_incidents i WHERE i.workspace_id=r.workspace_id
                          AND i.latest_run_id=r.id) AS incidents,
-                      (r.monitor_id IS NOT NULL) AS monitor_run
+                      (r.monitor_id IS NOT NULL) AS monitor_run,
+                      EXISTS(SELECT 1 FROM alert_incidents i
+                        JOIN alert_incident_events e ON e.workspace_id=i.workspace_id AND e.incident_id=i.id
+                        WHERE i.workspace_id=r.workspace_id AND i.latest_run_id=r.id
+                          AND e.run_id<>r.id) AS protected
                FROM runs r WHERE r.workspace_id=%s AND r.id=%s""", (workspace, identity),
         ).fetchone()
         if not row:
             raise HTTPException(404, "Evidence run not found")
-    return {"deletable": row["status"] not in {"queued", "running"}, "public_receipt": row["public_receipt"],
+    return {"deletable": row["status"] not in {"queued", "running"} and not row["protected"],
+            "protected_incident_history": row["protected"], "public_receipt": row["public_receipt"],
             "review": row["review"], "alerts": row["alerts"], "incidents": row["incidents"],
             "monitor_run": row["monitor_run"]}
 
