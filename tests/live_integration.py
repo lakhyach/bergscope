@@ -76,6 +76,10 @@ def main():
         assert not report["coverageIssues"], report["coverageIssues"]
         assert report["verdict"] == "Retained / Leaked"
         assert any(not finding["latest"] and finding["path"] == CONFIG["targets"][0] for finding in report["findings"])
+        analytics = client.get(base + "/analytics")
+        assert analytics.status_code == 200, analytics.text
+        sources = analytics.json()["retainedRunsBySource"]
+        assert sources == [{"kind": "live", "completed": 1, "coverage_complete": 1}], sources
         review = base + "/scans/" + live.json()["id"] + "/reviews"
         for action, expected in (("open", "opened"), ("approve", "approved"),
                                  ("reopen", "reopened"), ("reject", "rejected")):
@@ -105,6 +109,8 @@ def main():
             recover.delay()
             monitor_run(client, base, known)
             assert any(alert["kind"] == "policy_drift" for alert in client.get(base + "/alerts").json())
+            sources = client.get(base + "/analytics").json()["retainedRunsBySource"]
+            assert {row["kind"]: row["completed"] for row in sources} == {"live": 1, "monitor": 2}, sources
             print("Live MinIO scan observed noncurrent version; scheduled monitor emitted policy drift.")
         finally:
             client.delete(base + "/monitors/" + monitor_id, headers=ORIGIN)

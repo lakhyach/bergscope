@@ -1334,7 +1334,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
         <p>First coverage-complete run: {analytics.timeToCompleteSeconds == null ? "Pending or not recorded" : Math.round(analytics.timeToCompleteSeconds / 60) + " min"}</p>
         {analytics.retainedRunsBySource && <section><h3>Evidence sources</h3>
           {analytics.retainedRunsBySource.length ? analytics.retainedRunsBySource.map(source => <p key={source.kind}>
-            {source.kind === "offline" ? "Offline bundles" : source.kind === "monitor" ? "Scheduled monitor captures" : "Live cloud captures"} · {source.completed} completed · {source.coverage_complete} coverage-complete
+            {source.kind === "synthetic" ? "Synthetic practice" : source.kind === "offline" ? "Offline bundles" : source.kind === "monitor" ? "Scheduled monitor captures" : "Live cloud captures"} · {source.completed} completed · {source.coverage_complete} coverage-complete
           </p>) : <p>No retained completed runs.</p>}
           <small>Counts reflect retained reports. Coverage completeness is limited to the declared scope.</small>
         </section>}

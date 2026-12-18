@@ -1983,11 +1983,12 @@ def analytics(workspace: UUID, request: Request):
                                   count(DISTINCT date_trunc('day',happened_at)) AS active_days
                                   FROM telemetry WHERE workspace_id=%s AND name='scan_completed'
                                   AND happened_at >= now()-interval '90 days'""", (workspace,)).fetchone()
-        sources = tx.execute("""SELECT kind,count(*) AS completed,
+        sources = tx.execute("""SELECT CASE WHEN report->'payload'->>'source'='Synthetic sandbox'
+                                   THEN 'synthetic' ELSE kind END AS kind,count(*) AS completed,
                                  count(*) FILTER (WHERE coalesce(jsonb_array_length(report->'payload'->'coverageIssues'),1)=0
                                    AND coalesce(report->'payload'->'options'->>'lifecycle_pending','false')='false') AS coverage_complete
                                  FROM runs WHERE workspace_id=%s AND status='completed' AND report IS NOT NULL
-                                 GROUP BY kind ORDER BY kind""", (workspace,)).fetchall()
+                                 GROUP BY 1 ORDER BY 1""", (workspace,)).fetchall()
     return {"events": events, "activity": activity, "timeToValueSeconds": conversion["time_to_value"],
             "timeToCompleteSeconds": complete["time_to_complete"],
             "retention90Days": retention, "retainedRunsBySource": sources}
