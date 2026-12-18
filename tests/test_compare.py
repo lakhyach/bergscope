@@ -102,3 +102,17 @@ def test_target_changes_preserve_missing_targets_and_sanitize_csv():
     assert rows[0]["path"] == "'=unsafe"
     assert rows[0]["after_status"] == "Not requested"
     assert rows[1]["before_status"] == "Not requested"
+
+
+def test_unchanged_target_export_keeps_both_fingerprints():
+    import csv
+    from io import StringIO
+
+    payload = {"proof": [{"path": "s3://lake/a", "status": "Verified Purged", "reason": "Scoped absence"}]}
+    changes = proof_changes(payload, payload)
+    exported = proof_comparison_csv({"before": "baseline", "after": "later", "proofChanges": changes})
+    rows = list(csv.DictReader(StringIO(exported)))
+    assert len(rows) == 1
+    assert rows[0]["baseline_fingerprint"] == "baseline"
+    assert rows[0]["later_fingerprint"] == "later"
+    assert rows[0]["before_status"] == "No target changes"

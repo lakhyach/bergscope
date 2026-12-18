@@ -47,6 +47,8 @@ def proof_comparison_csv(comparison):
     writer = csv.writer(output)
     writer.writerow(["baseline_fingerprint", "later_fingerprint", "path", "before_status", "after_status",
                      "before_reason", "after_reason"])
+    if not comparison["proofChanges"]["rows"]:
+        writer.writerow([comparison["before"], comparison["after"], "", "No target changes", "", "", ""])
     for row in comparison["proofChanges"]["rows"]:
         before, after = row["before"] or {}, row["after"] or {}
         writer.writerow(map(spreadsheet_cell, (comparison["before"], comparison["after"], row["path"],
