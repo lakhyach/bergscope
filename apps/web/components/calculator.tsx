@@ -73,7 +73,7 @@ export function Calculator() {
       <p className="inline-note">Estimate excludes minimum retention charges, restore and API fees, taxes, replicas, and storage discounts.</p>
       {valid && <section className="inline-note" aria-label="Plan cost comparison">
         <h2>Compare with a subscription</h2>
-        <label>Plan<select value={plan} onChange={event => setPlan(event.target.value as PlanId)}>
+        <label>Plan<select aria-label="Plan" value={plan} onChange={event => setPlan(event.target.value as PlanId)}>
           {(Object.entries(planPrices) as [PlanId, typeof planPrices[PlanId]][]).map(([id, item]) =>
             <option key={id} value={id}>{item.name} · {planPriceLabel(item.monthlyUsd)}/month</option>)}
         </select></label>
