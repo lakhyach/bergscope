@@ -809,6 +809,11 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
     {tab === "overview" && dataReady && !runs.some(run => run.status === "completed") && <section className="surface" aria-label="Getting started">
       <h2>Complete your first evidence review</h2>
       <p>Start with a bounded, read-only scope. A completed report will populate the overview with your results.</p>
+      <p>Need to learn the workflow first? Download a synthetic metadata bundle and upload it from Evidence runs. Sample runs use your workspace’s monthly allowance and do not inspect your cloud.</p>
+      <Link className="button outline-button compact" href="/api/demo/polaris/bundle" download prefetch={false}>
+        <Download size={15}/> Download synthetic bundle</Link>
+      <button type="button" className="button plain compact" onClick={() => { setRunIntent("upload"); navigate("runs"); }}>
+        Open upload</button>
       <ol>
         <li>Prepare an Iceberg metadata bundle or check your cloud connection.
           <button className="button outline-button compact" onClick={() => navigate(admin ? "monitor" : "runs")}>
