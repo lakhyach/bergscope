@@ -1252,7 +1252,7 @@ def update_notification_preferences(workspace: UUID, data: AlertNotificationPref
 
 
 @api.get("/workspaces/{workspace}/alert-deliveries")
-def alert_deliveries(workspace: UUID, request: Request):
+def alert_deliveries(workspace: UUID, request: Request, offset: int = Query(default=0, ge=0, le=1000000)):
     workspace_access(request, workspace, "admin", allow_key=False)
     with transaction(workspace) as tx:
         return tx.execute(
@@ -1260,8 +1260,8 @@ def alert_deliveries(workspace: UUID, request: Request):
                       d.last_error,d.created_at
                FROM alert_deliveries d
                WHERE d.workspace_id=%s
-               ORDER BY d.created_at DESC LIMIT 50""",
-            (workspace,),
+               ORDER BY d.created_at DESC,d.id DESC LIMIT 50 OFFSET %s""",
+            (workspace, offset),
         ).fetchall()
 
 

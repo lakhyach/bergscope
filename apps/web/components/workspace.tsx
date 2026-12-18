@@ -462,6 +462,9 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const [incidents, setIncidents] = useState<AlertIncident[]>([]);
   const [notificationPreference, setNotificationPreference] = useState<NotificationPreference>();
   const [alertDeliveries, setAlertDeliveries] = useState<AlertDelivery[]>([]);
+  const [deliveryOffset, setDeliveryOffset] = useState(0);
+  const [olderDeliveries, setOlderDeliveries] = useState<AlertDelivery[]>([]);
+  const [deliveryMore, setDeliveryMore] = useState(true);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [tokens, setTokens] = useState<Token[]>([]);
   const [billing, setBilling] = useState<Billing>();
@@ -1137,7 +1140,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
         {notificationPreference?.email_configured && <p className="muted">Email alerts are off by default and sent only to members who opt in.</p>}
       </div>
       {admin && <div className="surface"><h2>Alert delivery history</h2>
-        {alertDeliveries.length ? <div className="dashboard-list">{alertDeliveries.map(delivery => <article className="run-row" key={delivery.id}>
+        <p>Provider acceptance does not confirm inbox delivery. Failed deliveries can be retried while the recipient remains opted in.</p>
+        {alertDeliveries.length ? <div className="dashboard-list">{[...alertDeliveries, ...olderDeliveries.filter(d => !alertDeliveries.some(a => a.id === d.id))].map(delivery => <article className="run-row" key={delivery.id}>
           <span>{delivery.kind.replaceAll("_", " ")}<small>{delivery.status === "sent" ? `Accepted by email provider · ${delivery.sent_at ? new Date(delivery.sent_at).toLocaleString() : ""}`
             : delivery.status === "failed" ? `Failed after ${delivery.attempt_count} attempt${delivery.attempt_count === 1 ? "" : "s"}`
               : delivery.status === "cancelled" ? "Cancelled after the member disabled email alerts"
@@ -1145,8 +1149,14 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             {delivery.last_error && <small>{delivery.last_error}</small>}</span>
           {delivery.status === "failed" && <button className="button outline-button compact" onClick={() => void perform(async () => {
             await api(root + "alert-deliveries/" + delivery.id + "/retry", jsonPost({})); await refresh();
+            setOlderDeliveries([]); setDeliveryOffset(0); setDeliveryMore(true);
           })}>Retry delivery</button>}
         </article>)}</div> : <p>No alert emails have been queued. Enable email alerts to receive future monitor notifications.</p>}
+        {alertDeliveries.length === 50 && deliveryMore && <button className="button outline-button compact" onClick={() => void perform(async () => {
+          const offset = deliveryOffset + 50;
+          const page = await api<AlertDelivery[]>(root + "alert-deliveries?offset=" + offset);
+          setOlderDeliveries(previous => [...previous, ...page]); setDeliveryOffset(offset); setDeliveryMore(page.length === 50);
+        })}>Load older deliveries</button>}
       </div>}
     </>}
     {tab === "team" && <>
