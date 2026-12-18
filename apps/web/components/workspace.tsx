@@ -216,6 +216,7 @@ function PasswordReset({ onClose }: { onClose: () => void }) {
   const [ready, setReady] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [completed, setCompleted] = useState(false);
   useEffect(() => {
     let active = true;
     const value = new URLSearchParams(window.location.hash.slice(1)).get("reset");
@@ -238,6 +239,7 @@ function PasswordReset({ onClose }: { onClose: () => void }) {
         if (data.get("password") !== data.get("confirm")) throw new Error("Passwords do not match.");
         await api("auth/password-reset/complete", jsonPost({token, password:String(data.get("password"))}));
         setToken("");
+        setCompleted(true);
         setMessage("Password updated. Return to sign in.");
       } else {
         await api("auth/password-reset/request", jsonPost({email:value(data,"email")}));
@@ -247,6 +249,10 @@ function PasswordReset({ onClose }: { onClose: () => void }) {
     finally { setBusy(false); }
   }
   if (!ready) return <p role="status">Loading…</p>;
+  if (completed) return <div className="surface form-stack">
+    <p className="inline-note" role="status">{message}</p>
+    <button className="button solid" type="button" onClick={onClose}>Return to sign in</button>
+  </div>;
   return <form className="surface form-stack" onSubmit={submit}>
     <h2>{token ? "Choose a new password" : "Reset your password"}</h2>
     {token ? <><p>Resetting your password signs out existing sessions.</p>

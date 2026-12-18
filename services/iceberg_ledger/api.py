@@ -428,7 +428,9 @@ def deliver_password_reset(email):
                               (email,)).fetchone()
             if not user:
                 return
-            tx.execute("DELETE FROM password_resets WHERE user_id=%s OR expires_at<=now()", (user["id"],))
+            # Keep previously delivered links valid if a later email fails.
+            # Completing any valid link revokes all links for the account.
+            tx.execute("DELETE FROM password_resets WHERE expires_at<=now()", ())
             tx.execute("INSERT INTO password_resets(digest,user_id,expires_at) VALUES (%s,%s,now()+interval '30 minutes')",
                        (digest(token), user["id"]))
         origin = os.environ.get("APP_ORIGIN", "http://localhost:3000")

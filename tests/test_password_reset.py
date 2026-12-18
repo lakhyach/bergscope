@@ -5,6 +5,28 @@ from fastapi.testclient import TestClient
 from iceberg_ledger import api as api_module
 
 
+def test_new_reset_does_not_invalidate_previously_delivered_links(monkeypatch):
+    queries = []
+    user = uuid4()
+    class Transaction:
+        def execute(self, query, params):
+            queries.append((query, params))
+            return type("Result", (), {"fetchone": lambda self: {"id": user}})()
+
+    @contextmanager
+    def transaction():
+        yield Transaction()
+
+    monkeypatch.setattr(api_module, "transaction", transaction)
+    monkeypatch.setenv("RESEND_API_KEY", "test")
+    monkeypatch.setenv("EMAIL_FROM", "test@example.com")
+    monkeypatch.setattr(api_module.httpx, "post", lambda *a, **kw: type("Response", (), {"raise_for_status": lambda self: None})())
+    api_module.deliver_password_reset("a@example.com")
+    deletion = next(query for query, _ in queries if "DELETE FROM password_resets" in query)
+    assert "user_id" not in deletion
+    assert "expires_at<=now()" in deletion
+
+
 def test_reset_request_is_uniform_and_requires_origin(monkeypatch):
     sent = []
     monkeypatch.setenv("APP_ORIGIN", "https://bergscope.com")
