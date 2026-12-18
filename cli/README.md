@@ -37,9 +37,13 @@ Compare signed reports using the issuer public key obtained through a trusted ch
 
 ```console
 iceberg-ledger compare before.json after.json --trusted-key BASE64_ED25519_PUBLIC_KEY
+iceberg-ledger compare before.json after.json --trusted-key BASE64_ED25519_PUBLIC_KEY --format proof-csv
+iceberg-ledger compare before.json after.json --trusted-key BASE64_ED25519_PUBLIC_KEY --format findings-csv
 ```
 
 Comparison requires matching scope, source, engine and settings, and complete coverage. Cost changes are omitted when either report lacks storage rates. Changes describe observations and do not establish realized savings or deletion.
+CSV output includes all changes and both report fingerprints. Redirect it to a file for review.
+For JSON, use `--offset` and `--limit` to page through each change list.
 
 ## Read-only live capture
 

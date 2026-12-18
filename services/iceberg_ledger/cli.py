@@ -249,6 +249,10 @@ def main():
     compare.add_argument("before")
     compare.add_argument("after")
     compare.add_argument("--trusted-key", required=True, help="Expected base64 Ed25519 issuer key")
+    compare.add_argument("--format", choices=["json", "findings-csv", "proof-csv"], default="json",
+                         help="Output format; CSV includes all changes")
+    compare.add_argument("--offset", type=int, default=0, help="JSON change offset")
+    compare.add_argument("--limit", type=int, default=100, help="JSON rows per change type")
     sample = modes.add_parser("sample", help="Write a synthetic metadata-only bundle")
     sample.add_argument("scenario", choices=["polaris", "versioning", "clean"])
     sample.add_argument("--out", required=True)
@@ -269,6 +273,12 @@ def main():
         if args.command == "compare":
             import base64
 
+            from .exports import comparison_csv, proof_comparison_csv
+
+            if args.offset < 0 or not 1 <= args.limit <= 400000:
+                raise ValueError("Comparison offset must be nonnegative and limit between 1 and 400000")
+            if args.format != "json" and (args.offset != 0 or args.limit != 100):
+                raise ValueError("CSV exports include all changes; pagination applies to JSON only")
             key = base64.b64decode(args.trusted_key, validate=True)
             if len(key) != 32:
                 raise ValueError("Expected a 32-byte Ed25519 public key")
@@ -277,7 +287,13 @@ def main():
                 if path.stat().st_size > 16 * 1024**2:
                     raise ValueError("Evidence JSON must be 16 MiB or smaller")
                 reports.append(json.loads(path.read_bytes()))
-            print_json(compare_reports(*reports, trusted_keys=[key]))
+            limit = args.limit if args.format == "json" else sum(
+                len(report["payload"].get(field, [])) for report in reports for field in ("findings", "proof"))
+            result = compare_reports(*reports, trusted_keys=[key], offset=args.offset, limit=limit)
+            if args.format == "json":
+                print_json(result)
+            else:
+                sys.stdout.write(comparison_csv(result) if args.format == "findings-csv" else proof_comparison_csv(result))
             return 0
         if args.command in {"verify", "replay"}:
             import base64
