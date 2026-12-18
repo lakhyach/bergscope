@@ -703,7 +703,10 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
     void perform(async () => {
       setUploading(true);
       try {
-        const input = "file:" + JSON.stringify([file.name, file.size, file.lastModified]);
+          // File names and timestamps can collide across different exports. Bind retries to bytes.
+          if (file.size > 32 * 1024 ** 2) throw new Error("Metadata ZIP must be 32 MiB or smaller.");
+          const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+          const input = "file:" + Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
         const data = await api<{ id: string }>(root + "scans/bundle", {
           method: "POST", headers: { "content-type": "application/zip", "idempotency-key": submissionKey(input) }, body: file,
         });
