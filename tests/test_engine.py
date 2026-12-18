@@ -12,6 +12,21 @@ from iceberg_ledger.model import AnalysisOptions
 from iceberg_ledger.signing import key_from_env, sign, verify
 
 
+def test_inventory_rejects_versions_from_after_capture():
+    _, inventory, _ = fixture("clean")
+    data = inventory.model_dump()
+    data["versions"][0]["modified"] = inventory.captured_at + timedelta(seconds=1)
+    with pytest.raises(ValueError, match="later than the inventory capture"):
+        type(inventory).model_validate(data)
+
+
+def test_inventory_accepts_version_at_capture_time():
+    _, inventory, _ = fixture("clean")
+    data = inventory.model_dump()
+    data["versions"][0]["modified"] = inventory.captured_at
+    assert type(inventory).model_validate(data).versions[0].modified == inventory.captured_at
+
+
 def test_ambiguous_qualified_table_names_cannot_prove_deletion():
     index, inventory, resources = fixture("clean")
     root = index.roots[0]

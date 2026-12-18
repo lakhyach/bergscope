@@ -70,6 +70,8 @@ class Inventory(Model):
                 raise ValueError("Delete markers must have zero bytes")
             if item.modified.utcoffset() is None:
                 raise ValueError("Object version timestamps must include a timezone")
+            if self.captured_at.utcoffset() is not None and item.modified > self.captured_at:
+                raise ValueError("Object version timestamp is later than the inventory capture")
             seen.add(identity)
             if item.latest:
                 latest.add(item.key)
