@@ -14,7 +14,9 @@ def test_workpapers_preserve_provenance_and_evidence(monkeypatch):
     assert report["fingerprint"] in html
     assert report["payload"]["source"] in html
     assert "Storage findings" in html
+    assert "HTML rendering is not itself signed" in html
     pdf = pdf_workpaper(report)
     assert pdf.startswith(b"%PDF")
     assert b"Storage findings" in pdf
     assert b"Deletion targets" in pdf
+    assert b"PDF rendering is not itself signed" in pdf

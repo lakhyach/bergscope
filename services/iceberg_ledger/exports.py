@@ -188,6 +188,8 @@ Estimated monthly storage charge: {escape(estimate_display(summary))}.</p>
 <p>Fingerprint: <code>{escape(report["fingerprint"])}</code></p>
 <p>Evidence is bounded by the supplied baseline, declared ownership, and observed object versions.
 Use the JSON envelope to verify the signature or replay the bundle.</p>
+<p>This HTML rendering is not itself signed. Verify the original JSON envelope against an independently
+trusted Bergscope issuer key.</p>
 <h3>Coverage issues</h3><ul>{issues or "<li>None reported within declared scope</li>"}</ul>
 <h3>Referenced objects without a current version</h3><ul>{dangling or "<li>None reported</li>"}</ul>
 <h3>Estimate assumptions</h3><ul>{notes}</ul>
@@ -230,6 +232,8 @@ def pdf_workpaper(report):
         f"Estimated monthly storage charge: {estimate_display(summary)}",
         f"Storage findings: {summary['findings']:,} | Deletion targets: {summary['proofTargets']:,}",
         f"SHA-256: {report['fingerprint']}",
+        ("This PDF rendering is not itself signed. Verify the original JSON envelope against an independently "
+         "trusted Bergscope issuer key. The fingerprint identifies the signed envelope contents."),
         "Coverage: " + ("; ".join(payload["coverageIssues"]) or "Declared scope observed"),
         *estimate_notes(payload),
         "Use the signed JSON and original metadata bundle for file-level evidence and repeatable analysis.",
@@ -272,7 +276,7 @@ def pdf_workpaper(report):
     def footer(canvas, doc):
         canvas.setFont("Helvetica", 8)
         canvas.setFillColor(colors.HexColor("#5836c6"))
-        canvas.drawString(40, 24, "Bergscope | Signed evidence workpaper")
+        canvas.drawString(40, 24, "Bergscope | Evidence workpaper")
         canvas.drawRightString(A4[0] - 40, 24, str(doc.page))
 
     SimpleDocTemplate(output, pagesize=A4, leftMargin=40, rightMargin=40,
