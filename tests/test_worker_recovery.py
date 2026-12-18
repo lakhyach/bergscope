@@ -7,6 +7,13 @@ from botocore.exceptions import EndpointConnectionError, NoCredentialsError, Rea
 from iceberg_ledger import worker
 
 
+@pytest.mark.parametrize(("issues", "pending", "complete"), [
+    ([], False, True), (["missing metadata"], False, False), ([], True, False),
+])
+def test_coverage_complete_is_distinct_from_finished_analysis(issues, pending, complete):
+    assert worker.coverage_complete({"coverageIssues": issues, "options": {"lifecycle_pending": pending}}) is complete
+
+
 def test_recover_reports_scope_block_without_charging_or_dispatch(monkeypatch):
     workspace, monitor = uuid4(), uuid4()
     statements, incidents = [], []

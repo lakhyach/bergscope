@@ -1971,11 +1971,16 @@ def analytics(workspace: UUID, request: Request):
                                    FROM workspaces w LEFT JOIN telemetry t ON t.workspace_id=w.id
                                    AND t.name='scan_completed' WHERE w.id=%s GROUP BY w.created_at""",
                                 (workspace,)).fetchone()
+        complete = tx.execute("""SELECT extract(epoch FROM (min(t.happened_at)-w.created_at))::int AS time_to_complete
+                                 FROM workspaces w LEFT JOIN telemetry t ON t.workspace_id=w.id
+                                 AND t.name='scan_coverage_complete' WHERE w.id=%s GROUP BY w.created_at""",
+                              (workspace,)).fetchone()
         retention = tx.execute("""SELECT count(DISTINCT date_trunc('week',happened_at)) AS active_weeks,
                                   count(DISTINCT date_trunc('day',happened_at)) AS active_days
                                   FROM telemetry WHERE workspace_id=%s AND name='scan_completed'
                                   AND happened_at >= now()-interval '90 days'""", (workspace,)).fetchone()
     return {"events": events, "activity": activity, "timeToValueSeconds": conversion["time_to_value"],
+            "timeToCompleteSeconds": complete["time_to_complete"],
             "retention90Days": retention}
 
 

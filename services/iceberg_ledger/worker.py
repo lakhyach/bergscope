@@ -50,6 +50,11 @@ queue.conf.update(
 )
 
 
+def coverage_complete(payload):
+    """A finished analysis can still have incomplete observation coverage."""
+    return not payload["coverageIssues"] and not payload["options"].get("lifecycle_pending", False)
+
+
 @queue.task(name="ledger.run", bind=True, max_retries=2)
 def run_scan(self, workspace, run_id):
     workspace, run_id, attempt = UUID(workspace), UUID(run_id), uuid4()
@@ -84,6 +89,10 @@ def run_scan(self, workspace, run_id):
             if not updated.rowcount:
                 return
             tx.execute("INSERT INTO telemetry(workspace_id,name) VALUES (%s,'scan_completed')", (workspace,))
+            payload = report["payload"]
+            if coverage_complete(payload):
+                tx.execute("INSERT INTO telemetry(workspace_id,name) VALUES (%s,'scan_coverage_complete')",
+                           (workspace,))
             if os.environ.get("STRIPE_USAGE_METER_ENABLED") == "true":
                 tx.execute("INSERT INTO meter_outbox(workspace_id,run_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
                            (workspace, run_id))

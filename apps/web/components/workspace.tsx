@@ -262,6 +262,7 @@ type Billing = { account: { plan: string; status: string; provider: string; past
   profile: { buyer_name: string; country: string; tax_id: string | null } | null;
   providers: string[]; invoicesHaveMore: boolean; invoices: { provider: string; provider_invoice: string; currency: string; minor_amount: number; paid_at: string }[] };
 type Analytics = { events: { name: string; count: number }[]; timeToValueSeconds: number | null;
+  timeToCompleteSeconds: number | null;
   activity: { day: string; runs: number }[]; retention90Days: { active_days: number; active_weeks: number } };
 type RunActivity = { day: string; runs: number };
 
@@ -1304,6 +1305,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
         <ul><li>Workspace created</li><li>{analytics.timeToValueSeconds === null ? "Pending: complete a first analysis" : "First analysis completed"}</li>
           <li>{monitors.some(item => item.enabled) ? "Monitor active" : "Optional: schedule a read-only monitor"}</li></ul>
         <p>First successful run: {analytics.timeToValueSeconds === null ? "Pending" : Math.round(analytics.timeToValueSeconds / 60) + " min"}</p>
+        <p>First coverage-complete run: {analytics.timeToCompleteSeconds == null ? "Pending or not recorded" : Math.round(analytics.timeToCompleteSeconds / 60) + " min"}</p>
         <p>{analytics.retention90Days.active_days} active days · {analytics.retention90Days.active_weeks} active weeks in the past 90 days</p>
         {analytics.events.map(event => <div className="run-row" key={event.name}>{event.name.replaceAll("_", " ")} <strong>{event.count}</strong></div>)}
       </div>}
