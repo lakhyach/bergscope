@@ -244,6 +244,26 @@ test("consented GA4 bootstrap preserves Google Tag command arguments", async ({ 
   expect(commands[1]?.[1]).toBe(measurementId);
 });
 
+test("consented navigation records clean page paths once", async ({ page }) => {
+  test.skip(!process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID, "GA4 measurement ID is required.");
+  await page.addInitScript(() => localStorage.setItem("bergscope.analytics-consent.v1", "accepted"));
+  await page.route("https://www.googletagmanager.com/gtag/js**", route => route.fulfill({
+    status: 200, contentType: "application/javascript", body: "",
+  }));
+  await page.goto("/calculator?private=value#token");
+  await expect.poll(async () => page.evaluate(() => {
+    const layer = (window as Window & { dataLayer?: ArrayLike<unknown>[] }).dataLayer ?? [];
+    return Array.from(layer).filter(entry => entry[0] === "event" && entry[1] === "page_view")
+      .map(entry => entry[2]);
+  })).toEqual([{ page_path: "/calculator", page_location: expect.stringMatching(/\/calculator$/), page_referrer: "" }]);
+  await page.getByRole("link", { name: "Documentation", exact: true }).first().click();
+  await expect.poll(async () => page.evaluate(() => {
+    const layer = (window as Window & { dataLayer?: ArrayLike<unknown>[] }).dataLayer ?? [];
+    return Array.from(layer).filter(entry => entry[0] === "event" && entry[1] === "page_view")
+      .map(entry => (entry[2] as { page_path: string }).page_path);
+  })).toEqual(["/calculator", "/docs"]);
+});
+
 test("consented analytics records aggregate sandbox events without report identifiers", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("bergscope.analytics-consent.v1", "accepted");

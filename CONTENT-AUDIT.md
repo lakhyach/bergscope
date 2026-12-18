@@ -57,3 +57,9 @@
 3. A public health response and GitHub provider flag do not prove a complete login callback, scheduled scan, alert email delivery, or paid plan transition.
 4. Compare a real customer’s measured candidate storage and review labor against the selected subscription price before making an ROI claim. The public synthetic sample is not customer ROI.
 5. Collect candid product feedback after the user completes a useful workflow. Do not fabricate ratings, reviews, customer names, savings, or social proof.
+# Analytics navigation measurement
+
+The site sends consented page views for pathname changes without query strings or fragments.
+In the GA4 web data stream, disable “Page changes based on browser history events” under
+Enhanced Measurement to prevent duplicate automatic history events. Verify navigation in
+DebugView after changing the setting. See [Google’s pageview guidance](https://developers.google.com/analytics/devguides/collection/ga4/views).

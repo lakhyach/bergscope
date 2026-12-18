@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
 
 const CONSENT_KEY = "bergscope.analytics-consent.v1";
 
@@ -32,6 +33,8 @@ function subscribe(callback: () => void) {
 export function AnalyticsConsent({ measurementId }: { measurementId?: string }) {
   const choice = useSyncExternalStore(subscribe, readChoice, () => null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const pathname = usePathname();
+  const lastPage = useRef<string | null>(null);
 
   useEffect(() => {
     const openPreferences = (event: MouseEvent) => {
@@ -49,6 +52,7 @@ export function AnalyticsConsent({ measurementId }: { measurementId?: string }) 
     const disableFlag = `ga-disable-${measurementId}`;
     if (choice !== "accepted") {
       gaDisabled[disableFlag] = true;
+      lastPage.current = null;
       document.getElementById("bergscope-gtag")?.remove();
       return;
     }
@@ -60,13 +64,23 @@ export function AnalyticsConsent({ measurementId }: { measurementId?: string }) 
     // eslint-disable-next-line prefer-rest-params -- required by Google's dataLayer bootstrap contract
     window.gtag = window.gtag || function gtag() { window.dataLayer.push(arguments); };
     window.gtag("js", new Date());
-    window.gtag("config", measurementId, { anonymize_ip: true });
+    window.gtag("config", measurementId, { anonymize_ip: true, send_page_view: false,
+      page_location: window.location.origin + window.location.pathname, page_referrer: "" });
     const script = document.createElement("script");
     script.id = "bergscope-gtag";
     script.async = true;
     script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`;
     document.head.appendChild(script);
   }, [choice, measurementId]);
+
+  useEffect(() => {
+    if (!measurementId || choice !== "accepted" || !pathname || lastPage.current === pathname || !window.gtag) return;
+    const previous = lastPage.current;
+    lastPage.current = pathname;
+    // Exclude query strings and fragments, which can contain account or reset tokens.
+    window.gtag("event", "page_view", { page_path: pathname, page_location: window.location.origin + pathname,
+      page_referrer: previous ? window.location.origin + previous : "" });
+  }, [choice, measurementId, pathname]);
 
   function choose(value: "accepted" | "rejected") {
     try {
