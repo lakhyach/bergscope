@@ -482,14 +482,16 @@ TERMS_VERSION = "2026-12-12"
 PRIVACY_VERSION = "2026-12-12"
 
 
-def auth_rate():
-    rate("account:global", 120)
+def auth_rate(request: Request):
+    # Isolate authentication traffic by client so one busy network cannot
+    # exhaust the sign-in allowance for every customer.
+    rate("account:auth-ip", 120, request=request)
 
 
 @api.post("/auth/signup")
 def signup(request: Request, data: Signup):
     check_origin(request)
-    auth_rate()
+    auth_rate(request)
     rate("account:signup:" + digest(data.email), 4, 3600)
     if data.website or os.environ.get("REGISTRATION_ENABLED", "true") != "true":
         raise HTTPException(403, "Registration is unavailable")
@@ -512,7 +514,7 @@ def signup(request: Request, data: Signup):
 @api.post("/auth/login")
 def login(request: Request, data: Credentials):
     check_origin(request)
-    auth_rate()
+    auth_rate(request)
     rate("account:login:" + digest(data.email), 8, 600)
     with transaction() as tx:
         user = tx.execute("SELECT id,password_hash FROM users WHERE email=%s", (data.email,)).fetchone()
@@ -529,8 +531,8 @@ def providers():
 
 
 @api.get("/auth/github")
-def github_start(signup: bool = False, legal_acceptance: bool = False):
-    auth_rate()
+def github_start(request: Request, signup: bool = False, legal_acceptance: bool = False):
+    auth_rate(request)
     if signup and not legal_acceptance:
         raise HTTPException(400, "Accept the Terms and acknowledge the Privacy notice before creating an account")
     client = os.environ.get("GITHUB_CLIENT_ID")
@@ -556,7 +558,7 @@ def github_start(signup: bool = False, legal_acceptance: bool = False):
 
 @api.get("/auth/github/callback")
 def github_finish(request: Request, code: str, state: str):
-    auth_rate()
+    auth_rate(request)
     if not oauth_state_matches(request, state):
         raise HTTPException(403, "OAuth state expired or invalid")
     origin = os.environ.get("APP_ORIGIN", "http://localhost:3000")
