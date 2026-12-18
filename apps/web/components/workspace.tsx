@@ -269,6 +269,7 @@ type Billing = { account: { plan: string; status: string; provider: string; past
   providers: string[]; invoicesHaveMore: boolean; invoices: { provider: string; provider_invoice: string; currency: string; minor_amount: number; paid_at: string }[] };
 type Analytics = { events: { name: string; count: number }[]; timeToValueSeconds: number | null;
   timeToCompleteSeconds: number | null;
+  retainedRunsBySource?: { kind: string; completed: number; coverage_complete: number }[];
   activity: { day: string; runs: number }[]; retention90Days: { active_days: number; active_weeks: number } };
 type RunActivity = { day: string; runs: number };
 
@@ -1328,6 +1329,12 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
           <li>{monitors.some(item => item.enabled) ? "Monitor active" : "Optional: schedule a read-only monitor"}</li></ul>
         <p>First successful run: {analytics.timeToValueSeconds === null ? "Pending" : Math.round(analytics.timeToValueSeconds / 60) + " min"}</p>
         <p>First coverage-complete run: {analytics.timeToCompleteSeconds == null ? "Pending or not recorded" : Math.round(analytics.timeToCompleteSeconds / 60) + " min"}</p>
+        {analytics.retainedRunsBySource && <section><h3>Evidence sources</h3>
+          {analytics.retainedRunsBySource.length ? analytics.retainedRunsBySource.map(source => <p key={source.kind}>
+            {source.kind === "offline" ? "Offline bundles" : source.kind === "monitor" ? "Scheduled monitor captures" : "Live cloud captures"} · {source.completed} completed · {source.coverage_complete} coverage-complete
+          </p>) : <p>No retained completed runs.</p>}
+          <small>Counts reflect retained reports. Coverage completeness is limited to the declared scope.</small>
+        </section>}
         <p>{analytics.retention90Days.active_days} active days · {analytics.retention90Days.active_weeks} active weeks in the past 90 days</p>
         {analytics.events.map(event => <div className="run-row" key={event.name}>{event.name.replaceAll("_", " ")} <strong>{event.count}</strong></div>)}
       </div>}
