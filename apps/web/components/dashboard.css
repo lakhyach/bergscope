@@ -234,3 +234,39 @@ main .shell.auth-page:has(.ice){
  .ice .ice-title{font-size:1.45em}
  .ice .ice-summary>.ice-primary{padding:8px 10px}
 }
+
+/* Compact desktop workspace. Let content determine card height. */
+@media(min-width:1051px){
+ .ice{grid-template-columns:174px minmax(0,1fr);font-size:13px;--gap:10px}
+ .ice-side{padding:12px 10px}
+ .ice-brand{font-size:17px}
+ .ice-side nav{gap:3px;margin-top:16px}
+ .ice .ice-side nav button{padding:7px 8px;gap:8px}
+ .ice-side nav svg{width:17px;height:17px}
+ .ice-body{padding:12px;min-height:0}
+ .ice-top{gap:8px}
+ .ice .ice-top button{min-height:42px;padding:6px 9px;gap:8px}
+ .ice-layout{flex:0 1 auto;align-items:start;grid-template-columns:minmax(0,1fr) minmax(190px,19%);gap:10px}
+ .ice-center{gap:8px}
+ .ice-totals{height:60px;font-size:13px}
+ .ice-totals strong{font-size:22px}
+ .ice .ice-totals .halo svg,.ice .ice-summary .halo svg{width:40px;height:40px}
+ .ice .ice-map{flex:none;min-height:clamp(215px,18vw,320px)}
+ .ice .pane,.ice .ice-layout button.pane,.ice .ice-summary>.pane{padding:8px 10px;border-radius:9px}
+ .ice-cards{gap:7px}
+ .ice-cards>.pane,.ice-summary{gap:6px}
+ .ice-summary .halo{height:60px;margin:2px auto 0}
+ .ice .ice-summary>.ice-primary{padding:7px 9px}
+ .ice-bottom{gap:12px}
+ .ice .ice-bottom button{padding:7px 8px}
+ .ice .workspace-stage .surface{padding:12px 14px}
+ .ice .workspace-stage .workspace-grid{gap:10px}
+ .ice .workspace-stage .surface h2{font-size:1.05rem}
+ .ice .ice-title{font-size:1.35em;margin-bottom:6px}
+ .ice .workspace-stage :is(input:not([type=checkbox]),select,textarea){font-size:14px}
+ .ice .workspace-stage :is(input:not([type=checkbox]),select){min-height:36px;padding:7px 10px}
+}
+@media(min-width:1051px) and (max-width:1350px){
+ .ice{grid-template-columns:164px minmax(0,1fr)}
+ .ice-layout{grid-template-columns:minmax(0,1fr) 185px}
+}
