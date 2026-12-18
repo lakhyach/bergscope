@@ -92,7 +92,8 @@ def compare_reports(before, after, trusted_keys=(), *, offset=0, limit=100):
         raise ValueError("Reports have different scope, engine, or analysis settings")
     if table_identities(left) is None or table_identities(left) != table_identities(right):
         raise ValueError("Reports have different or unavailable table identities")
-    if left.get("coverageIssues") or right.get("coverageIssues"):
+    if any(payload.get("coverageIssues") or (payload.get("options") or {}).get("lifecycle_pending")
+           for payload in (left, right)):
         raise ValueError("Reports with incomplete coverage cannot be compared")
     if (left.get("capturedAt") and right.get("capturedAt")
             and datetime.fromisoformat(left["capturedAt"]) >= datetime.fromisoformat(right["capturedAt"])):

@@ -31,6 +31,16 @@ def test_compare_omits_partial_cost_delta():
     assert "monthlyUsd" not in compare_reports(report, report, [key.public_key().public_bytes_raw()])["delta"]
 
 
+def test_compare_rejects_pending_lifecycle_processing():
+    key = key_from_env()
+    payload = {"engine": "0.1.3", "coverageIssues": [], "options": {"lifecycle_pending": True},
+               "policy": {"table": {"tableUuid": "one"}},
+               "summary": {"wastedBytes": 10, "monthlyUsd": "1"}}
+    report = sign(payload, key)
+    with pytest.raises(ValueError, match="incomplete coverage"):
+        compare_reports(report, report, [key.public_key().public_bytes_raw()])
+
+
 def test_finding_changes_preserve_versions_and_do_not_claim_deletion():
     a = {"path": "s3://lake/p", "version": "1", "bytes": 10, "eligibleEstimate": True}
     b = {**a, "version": "2"}
