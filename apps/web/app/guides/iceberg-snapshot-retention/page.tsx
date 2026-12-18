@@ -23,7 +23,7 @@ export default function Page() {
       <h2>How to verify an Iceberg deletion request</h2>
       <p>Define the table, partition or time window first. Reconcile declared metadata references against observed object versions, then classify each target with the relevant observation boundary. A successful request, a delete marker, and proof of physical removal are different facts; preserve that distinction in the workpaper.</p>
       <aside className="trust-boundary"><span><ShieldCheck size={17}/></span><div><strong>Preserve the evidence boundary.</strong><p>Bergscope supports read-only review and signed reports. It does not change snapshot retention, run object lifecycle policies, or certify a complete purge beyond the observed scope.</p></div></aside>
-      <p>For orphan-file risks, see <Link href="/guides/iceberg-orphan-files">the Iceberg orphan-file review guide</Link>. To try the workflow with synthetic inputs, open the <Link href="/#sandbox">Bergscope sandbox</Link>.</p>
+      <p>For orphan-file risks, see <Link href="/guides/iceberg-orphan-files">the Iceberg orphan-file review guide</Link> and <Link href="/guides/s3-delete-markers">the S3 delete-marker guide</Link>. To try the workflow with synthetic inputs, open the <Link href="/#sandbox">Bergscope sandbox</Link>.</p>
       <p className="guide-sources">Primary references: <a href="https://iceberg.apache.org/docs/latest/maintenance/" target="_blank" rel="noreferrer">Apache Iceberg maintenance documentation <ArrowUpRight size={13}/></a> · <a href="https://iceberg.apache.org/docs/latest/configuration/" target="_blank" rel="noreferrer">Iceberg table configuration <ArrowUpRight size={13}/></a></p>
     </div>
   </article>;
