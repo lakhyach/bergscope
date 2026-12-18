@@ -43,10 +43,10 @@ def selected_targets(graph, selection):
     return targets, incomplete or not targets
 
 
-def analyze(bundle, options: AnalysisOptions, *, engine_version: str = "0.1.3"):
-    if engine_version not in {"0.1.0", "0.1.1", "0.1.2", "0.1.3"}:
+def analyze(bundle, options: AnalysisOptions, *, engine_version: str = "0.1.4"):
+    if engine_version not in {"0.1.0", "0.1.1", "0.1.2", "0.1.3", "0.1.4"}:
         raise ValueError("Unsupported evidence engine version")
-    graph = walk_roots(bundle.index.roots, bundle.load)
+    graph = walk_roots(bundle.index.roots, bundle.load, check_qualified_names=engine_version == "0.1.4")
     scope = bundle.inventory.scope
     prefix = f"s3://{scope.bucket}/{scope.prefix}"
     inventory = defaultdict(list)
@@ -76,7 +76,7 @@ def analyze(bundle, options: AnalysisOptions, *, engine_version: str = "0.1.3"):
     observed = sum(v.bytes for versions in inventory.values() for v in versions)
     mix["other"] += observed - sum(mix.values())
     issues = list(graph.errors)
-    if engine_version in {"0.1.2", "0.1.3"} and options.lifecycle_pending:
+    if engine_version in {"0.1.2", "0.1.3", "0.1.4"} and options.lifecycle_pending:
         issues.append("Lifecycle processing is pending")
     if not bundle.index.ownership_complete:
         issues.append("Catalog ownership is incomplete for this prefix")
@@ -87,7 +87,7 @@ def analyze(bundle, options: AnalysisOptions, *, engine_version: str = "0.1.3"):
     dangling = sorted(uri for uri in graph.links if uri.startswith(prefix) and not any(
         version.latest for version in inventory.get(uri, [])
     )) if bundle.inventory.coverage == "complete" else []
-    if engine_version == "0.1.3" and dangling:
+    if engine_version in {"0.1.3", "0.1.4"} and dangling:
         issues.append(f"{len(dangling)} referenced objects have no current version in the captured inventory")
     targets = {canonical_uri(target) for target in bundle.index.targets}
     if bundle.index.selection:

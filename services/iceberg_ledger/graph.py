@@ -33,7 +33,7 @@ def iceberg_records(raw, *, validated=False):
         yield record
 
 
-def walk_roots(roots, load):
+def walk_roots(roots, load, *, check_qualified_names=True):
     graph = Graph()
     list_cache = {}
     manifest_cache = {}
@@ -136,12 +136,18 @@ def walk_roots(roots, load):
                         raise BundleError("Unknown Iceberg manifest entry status")
 
     identities = set()
+    policy_names = {}
     for root in roots:
         identity = (root.catalog, root.namespace, root.table, root.baseline)
         if identity in identities:
             graph.errors.append(f"{root.table}: duplicate root")
             continue
         identities.add(identity)
+        if not root.baseline and check_qualified_names:
+            name = f"{root.catalog}.{root.namespace}.{root.table}"
+            if name in policy_names and policy_names[name] != identity:
+                graph.errors.append("Ambiguous qualified table identity")
+            policy_names[name] = identity
         try:
             walk(root)
         except (ValueError, OSError, KeyError, TypeError, EOFError, RuntimeError, OverflowError, IndexError):

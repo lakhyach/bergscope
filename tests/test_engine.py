@@ -12,6 +12,18 @@ from iceberg_ledger.model import AnalysisOptions
 from iceberg_ledger.signing import key_from_env, sign, verify
 
 
+def test_ambiguous_qualified_table_names_cannot_prove_deletion():
+    index, inventory, resources = fixture("clean")
+    root = index.roots[0]
+    first = root.model_copy(update={"catalog": "a.b", "namespace": "c", "table": "d"})
+    second = root.model_copy(update={"catalog": "a", "namespace": "b.c", "table": "d"})
+    changed = index.model_copy(update={"roots": [first, second, *index.roots[1:]]})
+    result = analyze(read_bundle(write_bundle(changed, inventory, resources)), AnalysisOptions())
+    assert "Ambiguous qualified table identity" in result["coverageIssues"]
+    assert result["summary"]["wastedBytes"] == 0
+    assert result["verdict"] != VERIFIED
+
+
 @pytest.mark.parametrize(("scenario", "status", "count"), [
     ("polaris", RETAINED, 3), ("versioning", RETAINED, 1), ("clean", VERIFIED, 0),
 ])
