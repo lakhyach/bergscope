@@ -7,6 +7,47 @@ from botocore.exceptions import EndpointConnectionError, NoCredentialsError, Rea
 from iceberg_ledger import worker
 
 
+def test_recover_reports_scope_block_without_charging_or_dispatch(monkeypatch):
+    workspace, monitor = uuid4(), uuid4()
+    statements, incidents = [], []
+    config = {"scope": {"bucket": "lake", "prefix": "other/"}}
+
+    class Result:
+        def __init__(self, rows=()):
+            self.rows = list(rows)
+
+        def fetchall(self):
+            return self.rows
+
+    class Transaction:
+        def execute(self, query, params=()):
+            statements.append((query, params))
+            if "UPDATE monitors SET next_run" in query:
+                return Result([{"id": monitor, "config": config, "next_run": datetime.now(UTC)}])
+            return Result()
+
+    @contextmanager
+    def transaction(*_args):
+        yield Transaction()
+
+    def blocked(*_args, **_kwargs):
+        raise worker.PlanScopeExceeded("Confirm the prefix first.")
+
+    monkeypatch.setattr(worker, "transaction", transaction)
+    monkeypatch.setattr(worker, "enforce_design_partner_scope", blocked)
+    monkeypatch.setattr(worker, "charge_run", lambda *_: pytest.fail("must not charge"))
+    monkeypatch.setattr(worker, "record_incident", lambda *args: incidents.append(args))
+    worker.recover_workspace(workspace)
+    run = next(params for query, params in statements if "INSERT INTO runs" in query)
+    alert = next(params for query, params in statements if "INSERT INTO alerts" in query)
+    assert run[0] == workspace and run[2] == monitor
+    assert run[-1] == "Confirm the prefix first."
+    assert alert[1] == run[1]
+    assert alert[2].obj["reason"] == "plan_scope_mismatch"
+    assert len(incidents) == 1
+    assert incidents[0][1:] == (workspace, monitor, run[1], "plan_limit")
+
+
 def test_recover_records_plan_limited_monitor_without_queueing(monkeypatch):
     workspace, monitor_id = uuid4(), uuid4()
     retry_at = datetime(2026, 12, 15, 12, tzinfo=UTC)

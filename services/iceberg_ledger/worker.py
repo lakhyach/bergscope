@@ -338,9 +338,20 @@ def recover_workspace(workspace):
                 enforce_design_partner_scope(
                     tx, workspace, monitor["config"]["scope"], bind_if_unset=False
                 )
-            except PlanScopeExceeded:
-                # Keep the monitor enabled for visibility and recovery, but
-                # do not run it outside the plan's single agreed prefix.
+            except PlanScopeExceeded as error:
+                # Preserve the blocked attempt without charging or dispatching.
+                run_id = uuid4()
+                tx.execute(
+                    """INSERT INTO runs(workspace_id,id,monitor_id,kind,status,config,error)
+                       VALUES (%s,%s,%s,'monitor','failed',%s,%s)""",
+                    (workspace, run_id, monitor["id"], Jsonb(monitor["config"]), str(error)),
+                )
+                tx.execute(
+                    """INSERT INTO alerts(workspace_id,run_id,kind,detail)
+                       VALUES (%s,%s,'plan_limit',%s) ON CONFLICT DO NOTHING""",
+                    (workspace, run_id, Jsonb({"reason": "plan_scope_mismatch", "message": str(error)})),
+                )
+                record_incident(tx, workspace, monitor["id"], run_id, "plan_limit")
                 continue
             if not charge_run(tx, workspace):
                 # Keep quota-blocked scheduled attempts visible to workspace
