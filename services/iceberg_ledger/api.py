@@ -1765,6 +1765,7 @@ class ReviewAction(Model):
 
 @api.get("/workspaces/{workspace}/review-queue")
 def review_queue(workspace: UUID, request: Request, mine: bool = True, unassigned: bool = False,
+                 status: Literal["pending_work", "pending", "more_evidence", "approved", "rejected", "all"] = "pending_work",
                  offset: int = Query(default=0, ge=0, le=1000000)):
     """List actionable review cases without requiring a reviewer to find each report manually."""
     workspace_access(request, workspace, allow_key=False)
@@ -1776,11 +1777,12 @@ def review_queue(workspace: UUID, request: Request, mine: bool = True, unassigne
             """SELECT c.id,c.run_id,c.status,c.report_fingerprint,c.assigned_to,c.updated_at,
                       u.email AS assigned_to_email
                FROM review_cases c LEFT JOIN users u ON u.id=c.assigned_to
-               WHERE c.workspace_id=%s AND c.status IN ('pending','more_evidence')
+               WHERE c.workspace_id=%s AND (%s='all' OR (%s='pending_work' AND c.status IN ('pending','more_evidence'))
+                   OR c.status=%s)
                  AND (%s=false OR c.assigned_to=%s)
                  AND (%s=false OR c.assigned_to IS NULL)
                ORDER BY c.updated_at,c.id LIMIT 100 OFFSET %s""",
-            (workspace, mine, actor["id"], unassigned, offset),
+            (workspace, status, status, status, mine, actor["id"], unassigned, offset),
         ).fetchall()
 
 

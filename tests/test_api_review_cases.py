@@ -46,8 +46,11 @@ def test_review_queue_scopes_assignee_and_pagination(monkeypatch):
         assert client.get(f"/api/workspaces/{workspace}/review-queue?offset=-1").status_code == 422
         assert client.get(f"/api/workspaces/{workspace}/review-queue?mine=false&unassigned=true").status_code == 200
         assert client.get(f"/api/workspaces/{workspace}/review-queue?mine=true&unassigned=true").status_code == 422
-    assert queries[0][1] == (workspace, True, actor, False, 100)
-    assert queries[1][1] == (workspace, False, actor, True, 0)
+        assert client.get(f"/api/workspaces/{workspace}/review-queue?mine=false&status=approved").status_code == 200
+        assert client.get(f"/api/workspaces/{workspace}/review-queue?status=invalid").status_code == 422
+    assert queries[0][1] == (workspace, "pending_work", "pending_work", "pending_work", True, actor, False, 100)
+    assert queries[1][1] == (workspace, "pending_work", "pending_work", "pending_work", False, actor, True, 0)
+    assert queries[2][1] == (workspace, "approved", "approved", "approved", False, actor, False, 0)
     assert "c.assigned_to IS NULL" in queries[1][0]
     assert "c.workspace_id=%s" in queries[0][0] and "c.assigned_to=%s" in queries[0][0]
 
