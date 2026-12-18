@@ -367,6 +367,21 @@ export function Workspace({ initialSignup = false, initialPlan, billingReturn }:
 
 function Account({ user, reload, initialPlan, billingReturn }: { user: Person; reload: () => Promise<void>; initialPlan?: PlanId; billingReturn?: BillingReturn }) {
   const [workspace, setWorkspace] = useState(user.workspaces[0]?.id ?? "");
+  const preferenceKey = "bergscope-workspace:" + user.email;
+  useEffect(() => {
+    let active = true;
+    try {
+      const saved = localStorage.getItem(preferenceKey);
+      if (saved && user.workspaces.some(item => item.id === saved)) {
+        void Promise.resolve().then(() => { if (active) setWorkspace(saved); });
+      }
+    } catch { /* Storage may be disabled. */ }
+    return () => { active = false; };
+  }, [preferenceKey, user.workspaces]);
+  function chooseWorkspace(id: string) {
+    setWorkspace(id);
+    try { localStorage.setItem(preferenceKey, id); } catch { /* Selection still works for this visit. */ }
+  }
   const [inviteError, setInviteError] = useState("");
   const [inviteToken, setInviteToken] = useState("");
   useEffect(() => {
@@ -382,7 +397,7 @@ function Account({ user, reload, initialPlan, billingReturn }: { user: Person; r
     <div className="workspace-top">
       <div><p className="eyebrow">PRIVATE WORKSPACE</p><h1>{current?.name ?? "Workspace"}</h1></div>
       <div className="workspace-switch">
-        <label>Workspace<select value={current?.id ?? ""} onChange={event => setWorkspace(event.target.value)}>
+        <label>Workspace<select value={current?.id ?? ""} onChange={event => chooseWorkspace(event.target.value)}>
           {user.workspaces.map(item => <option key={item.id} value={item.id}>{item.name} · {item.role}</option>)}
         </select></label>
         <button className="button outline-button compact" onClick={async () => { await api("auth/logout", jsonPost({})); await reload(); }}>
@@ -394,7 +409,7 @@ function Account({ user, reload, initialPlan, billingReturn }: { user: Person; r
         event.preventDefault(); const data = new FormData(event.currentTarget);
         setInviteError("");
         void api<{ workspace: string }>("invitations/accept", jsonPost({ token: value(data, "token") }))
-          .then(async accepted => { sessionStorage.removeItem("bergscope-invite"); setInviteToken(""); await reload(); setWorkspace(accepted.workspace); })
+          .then(async accepted => { sessionStorage.removeItem("bergscope-invite"); setInviteToken(""); await reload(); chooseWorkspace(accepted.workspace); })
           .catch((error: Error) => setInviteError(error.message));
       }}><label>Invitation token<input name="token" required minLength={30} value={inviteToken} onChange={event => setInviteToken(event.target.value)}/></label>
         <button className="button outline-button compact">Accept invitation</button>
