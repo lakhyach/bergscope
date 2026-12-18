@@ -90,6 +90,10 @@ def test_target_changes_preserve_missing_targets_and_sanitize_csv():
     after = {"proof": [{"path": "other", "status": "Inconclusive", "reason": "Incomplete"}]}
     changes = proof_changes(before, after, limit=1)
     assert changes["total"] == 2
+    assert changes["unchanged"] == 0
+    assert {tuple(row[key] for key in ("before", "after", "count")) for row in changes["transitions"]} == {
+        ("Retained / Leaked", "Not requested", 1), ("Not requested", "Inconclusive", 1)}
+    assert proof_changes(before, before)["unchanged"] == 1
     assert changes["rows"][0]["after"] is None
     assert proof_changes(before, after, offset=1)["rows"][0]["before"] is None
     all_changes = proof_changes(before, after)

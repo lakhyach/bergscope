@@ -64,12 +64,19 @@ def proof_changes(left, right, limit=100, offset=0):
 
     before, after = index(left), index(right)
     changes = []
+    transitions = {}
     for path in sorted(before.keys() | after.keys()):
         old, new = before.get(path), after.get(path)
         if old != new:
             changes.append({"path": path, "before": old, "after": new})
+            transition = (old.get("status", "Unknown") if old else "Not requested",
+                          new.get("status", "Unknown") if new else "Not requested")
+            transitions[transition] = transitions.get(transition, 0) + 1
     start = max(0, offset)
-    return {"total": len(changes), "offset": start, "rows": changes[start:start + max(0, limit)]}
+    return {"total": len(changes), "unchanged": len(before.keys() | after.keys()) - len(changes),
+            "transitions": [{"before": a, "after": b, "count": count}
+                            for (a, b), count in sorted(transitions.items())],
+            "offset": start, "rows": changes[start:start + max(0, limit)]}
 
 
 def compare_reports(before, after, trusted_keys=(), *, offset=0, limit=100):

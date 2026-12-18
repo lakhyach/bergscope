@@ -45,7 +45,8 @@ function RunRecovery({ error, navigate, role, runId }: { error?: string; navigat
 
 type FindingState = { category?: string; eligibleEstimate?: boolean; bytes?: number; storageClass?: string; monthlyUsd?: string | null };
 type Comparison = { before: string; after: string; delta: Record<string, number | string>; note: string;
-  proofChanges?: { total: number; offset: number; rows: { path: string;
+  proofChanges?: { total: number; offset: number; unchanged?: number;
+    transitions?: { before: string; after: string; count: number }[]; rows: { path: string;
     before: { status: string; reason: string } | null; after: { status: string; reason: string } | null }[] };
   findingChanges?: { total: number; offset?: number; counts?: Record<string, number>; ordering?: string;
     rows: { path: string; version: string; change: string; before: FindingState | null; after: FindingState | null }[] } };
@@ -151,6 +152,12 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
       {result.proofChanges && <details>
         <summary>Deletion target changes ({result.proofChanges.total.toLocaleString()})</summary>
         <p>Compare bounded verdicts for requested targets. A missing target was not requested in that capture.</p>
+        {result.proofChanges.unchanged !== undefined && <p>{result.proofChanges.unchanged.toLocaleString()} unchanged targets.</p>}
+        {!!result.proofChanges.transitions?.length && <ul aria-label="Verdict transitions">
+          {result.proofChanges.transitions.map(item => <li key={item.before + item.after}>
+            {item.before} → {item.after} · {item.count.toLocaleString()}
+          </li>)}
+        </ul>}
         <a className="button outline-button compact" download="bergscope-proof-comparison.csv"
           href={"/api/" + root + "compare?before=" + encodeURIComponent(before) + "&after=" + encodeURIComponent(after) + "&format=proof-csv"}>
           <Download size={15}/> Download target changes CSV</a>
