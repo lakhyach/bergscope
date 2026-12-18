@@ -46,3 +46,4 @@ def test_monitor_list_exposes_last_attempt_and_successful_scan(monkeypatch):
     assert executed["params"] == (workspace,)
     assert "LEFT JOIN LATERAL" in executed["query"]
     assert "max(r.changed_at) FILTER (WHERE r.status='completed')" in executed["query"]
+    assert "b.status='past_due' AND b.past_due_ends_at > now()" in executed["query"]

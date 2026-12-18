@@ -1294,9 +1294,13 @@ def monitors(workspace: UUID, request: Request):
                                     latest.error AS last_run_error,
                                     run_times.last_success_at,
                                     run_times.last_failure_at,
-                                    CASE WHEN b.plan='design_partner' AND b.status IN ('active','trialing','on_trial','trial')
+                                    CASE WHEN b.plan='design_partner' AND
+                                              (b.status IN ('active','trialing','on_trial','trial')
+                                               OR (b.status='past_due' AND b.past_due_ends_at > now()))
                                          AND s.workspace_id IS NULL THEN 'needs_confirmation'
-                                         WHEN b.plan='design_partner' AND b.status IN ('active','trialing','on_trial','trial')
+                                         WHEN b.plan='design_partner' AND
+                                              (b.status IN ('active','trialing','on_trial','trial')
+                                               OR (b.status='past_due' AND b.past_due_ends_at > now()))
                                          AND (m.config->'scope'->>'bucket' <> s.bucket
                                               OR m.config->'scope'->>'prefix' <> s.prefix)
                                          THEN 'outside_scope' ELSE 'allowed' END AS scope_state

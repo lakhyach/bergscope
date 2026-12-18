@@ -916,7 +916,10 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
         <div className="surface"><h2>Scheduled monitors</h2>
           {monitors.length ? monitors.map(monitor => <div className="run-row monitor-record" key={monitor.id}>
              <span>{monitor.name}<small>{monitor.scope_state === "needs_confirmation" ? "Paused · confirm the plan scope first" : monitor.scope_state === "outside_scope" ? "Paused · outside the active plan scope" : monitor.enabled ? "Every " + monitor.schedule_hours + " h" : "Disabled"}</small>
-               <small>Next scheduled attempt: {new Date(monitor.next_run).toLocaleString()} · Last attempt: {monitor.last_run_error?.startsWith("Monitor was not run because the monthly scan allowance is exhausted") ? "not run · plan limit" : monitor.last_run_status ?? "none yet"}{monitor.last_run_at ? ` · ${new Date(monitor.last_run_at).toLocaleString()}` : ""}</small>
+               <small>{monitor.enabled && monitor.scope_state === "allowed" ? "Next scheduled attempt: " + new Date(monitor.next_run).toLocaleString() : "Scheduling paused"} · Last attempt: {monitor.last_run_error?.startsWith("Monitor was not run because the monthly scan allowance is exhausted") ? "not run · plan limit" : monitor.last_run_status ?? "none yet"}{monitor.last_run_at ? ` · ${new Date(monitor.last_run_at).toLocaleString()}` : ""}</small>
+               {monitor.scope_state !== "allowed" && <small className="history-warning">{monitor.scope_state === "needs_confirmation"
+                 ? "A workspace owner can confirm the agreed prefix with a manual scan."
+                 : <>This monitor is outside the agreed prefix. <Link href="/contact?context=plan-scope">Contact support to review the scope.</Link></>}</small>}
                {monitor.last_run_error && <><small className="history-warning">{monitor.last_run_error}</small>
                  <RunRecovery error={monitor.last_run_error} navigate={navigate} role={current.role}/></>}
                <small>Last successful scan: {monitor.last_success_at ? new Date(monitor.last_success_at).toLocaleString() : "none yet"}{monitor.last_failure_at ? ` · Last failure: ${new Date(monitor.last_failure_at).toLocaleString()}` : ""}</small>
