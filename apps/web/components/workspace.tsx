@@ -256,7 +256,7 @@ type PreflightResult = { ok: boolean; readOnly: boolean; checks: { name: string;
       scheduleListTruncated: boolean; limitations: string } } | null };
 type TeamMember = { id: string; email: string; role: string };
 type Token = { id: string; label: string; created_at: string; expires_at: string | null; last_used_at: string | null; request_count: number; scopes: string[] };
-type Billing = { account: { plan: string; status: string; provider: string; past_due_ends_at: string | null } | null; runLimit: number; usedRuns: number;
+type Billing = { account: { plan: string; status: string; provider: string; past_due_ends_at: string | null } | null; paidAccess: boolean; runLimit: number; usedRuns: number;
   tableLimit: number; monitorLimit: number;
   scope: { bucket: string; prefix: string; bound_at: string } | null;
   profile: { buyer_name: string; country: string; tax_id: string | null } | null;
@@ -601,8 +601,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
         const latest = await api<Billing>(root + "billing");
         if (!active) return;
         setBilling(latest);
-        const confirmed = !!latest.account && latest.account.plan !== "explorer" &&
-          ["active", "trialing", "on_trial", "trial", "past_due"].includes(latest.account.status);
+        const confirmed = latest.paidAccess;
         if (confirmed) { setBillingReturnStatus("confirmed"); return; }
         if (++attempts >= 8) { setBillingReturnStatus("not_confirmed"); return; }
       } catch {
@@ -1265,7 +1264,9 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
               <span style={{ width: `${Math.min(100, billing.runLimit ? billing.usedRuns / billing.runLimit * 100 : 0)}%` }} />
             </div>
           </div>
-          {billing.account?.status === "past_due" && billing.account.past_due_ends_at && <p className="inline-note">Payment is overdue. Your paid limits remain available until {new Date(billing.account.past_due_ends_at).toLocaleString()}.</p>}
+          {billing.account?.status === "past_due" && <p className="inline-note">Payment is overdue. {billing.paidAccess && billing.account.past_due_ends_at
+            ? `Your paid limits remain available until ${new Date(billing.account.past_due_ends_at).toLocaleString()}.`
+            : "Your paid access is currently unavailable. Review your billing details in the provider portal."}</p>}
           {billing.account?.plan === "design_partner" && ["active", "trialing", "on_trial", "trial", "past_due"].includes(billing.account.status) && <p className="inline-note">Design Partner scope: {billing.scope ? <code>s3://{billing.scope.bucket}/{billing.scope.prefix}</code> : "Not confirmed yet. The first scan or monitor configuration locks one prefix after it is agreed."}</p>}
         <details><summary>Billing details for workpapers</summary>
           <form className="form-stack" onSubmit={event => {

@@ -44,6 +44,7 @@ from .billing import (
     PLANS,
     PlanScopeExceeded,
     ProviderName,
+    account_has_paid_access,
     authenticated_body,
     charge_run,
     check_table_limit,
@@ -2008,7 +2009,8 @@ def billing(workspace: UUID, request: Request):
                                  AND created_at >= date_trunc('month', now())""", (workspace,)).fetchone()["n"]
     enabled = [provider for provider in ("stripe", "paddle", "dodo")
                if all(provider_checkout_ready(provider, plan) for plan in PLANS)]
-    return {"account": data, "runLimit": maximum, "usedRuns": used_runs, "tableLimit": table_limit,
+    return {"account": data, "paidAccess": bool(data and data["plan"] in PLANS and account_has_paid_access(data)),
+            "runLimit": maximum, "usedRuns": used_runs, "tableLimit": table_limit,
             "monitorLimit": allowed_monitors, "providers": enabled,
             "invoices": invoices[:50], "invoicesHaveMore": len(invoices) > 50, "profile": profile, "scope": scope}
 
