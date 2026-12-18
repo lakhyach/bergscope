@@ -8,6 +8,7 @@ from iceberg_ledger.exports import (
     findings_csv,
     html_workpaper,
     pdf_workpaper,
+    triage_csv,
 )
 
 
@@ -47,6 +48,32 @@ def test_unchanged_comparison_csv_preserves_both_fingerprints():
     assert rows[0]["later_fingerprint"] == "later"
     assert rows[0]["change"] == "no finding changes"
     assert None not in rows[0]
+
+
+def test_triage_prioritizes_priced_candidates_without_exposing_excluded_costs():
+    report = {"fingerprint": "signed", "payload": {"capturedAt": "today", "findings": [
+        {"path": "excluded", "version": "1", "bytes": 999, "eligibleEstimate": False, "monthlyUsd": "99"},
+        {"path": "unpriced", "version": "2", "bytes": 500, "eligibleEstimate": True, "monthlyUsd": None},
+        {"path": "=formula", "version": "3", "bytes": 10, "eligibleEstimate": True, "monthlyUsd": "2"},
+        {"path": "larger", "version": "4", "bytes": 100, "eligibleEstimate": True, "monthlyUsd": "1"},
+    ]}}
+    for finding in report["payload"]["findings"]:
+        finding["category"] = "unreferenced-file"
+    rows = list(csv.DictReader(StringIO(triage_csv(report))))
+    assert [row["path"] for row in rows] == ["'=formula", "larger", "unpriced", "excluded"]
+    assert [row["review_priority"] for row in rows] == [
+        "Priced candidate", "Priced candidate", "Unpriced candidate", "Excluded"]
+    assert rows[-1]["monthly_usd"] == ""
+    assert all(row["report_fingerprint"] == "signed" for row in rows)
+
+
+def test_empty_triage_preserves_report_provenance():
+    rows = list(csv.DictReader(StringIO(triage_csv({
+        "fingerprint": "signed", "payload": {"capturedAt": "today", "findings": []},
+    }))))
+    assert rows[0]["report_fingerprint"] == "signed"
+    assert rows[0]["review_priority"] == "No findings"
+    assert "coverage" in rows[0]["review_action"]
 
 
 def test_cost_breakdown_separates_unpriced_and_excluded_findings():

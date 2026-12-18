@@ -61,7 +61,15 @@ from .compare import compare_reports
 from .db import add_workspace, digest, migrate, transaction
 from .demo import DEMO_NAMES, NOW, demo_bundle
 from .engine import analyze
-from .exports import comparison_csv, findings_csv, html_workpaper, pdf_page, pdf_workpaper, proof_comparison_csv
+from .exports import (
+    comparison_csv,
+    findings_csv,
+    html_workpaper,
+    pdf_page,
+    pdf_workpaper,
+    proof_comparison_csv,
+    triage_csv,
+)
 from .live import CaptureConfig, connection_preflight, iam_policy
 from .model import AnalysisOptions, Model
 from .observability import install
@@ -220,6 +228,9 @@ def sandbox_report(name):
 
 
 def public_download(report, kind):
+    if kind == "triage-csv":
+        return Response(triage_csv(report), media_type="text/csv",
+                        headers={"Content-Disposition": 'attachment; filename="bergscope-review-queue.csv"'})
     if kind == "csv":
         return Response(findings_csv(report), media_type="text/csv",
                         headers={"Content-Disposition": 'attachment; filename="bergscope-findings.csv"'})

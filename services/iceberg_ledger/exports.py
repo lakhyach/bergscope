@@ -72,6 +72,40 @@ def findings_csv(report):
     return output.getvalue()
 
 
+def triage_csv(report):
+    """Rank recorded findings for human review without recommending deletion."""
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(["report_fingerprint", "captured_at", "review_priority", "path", "version",
+                     "category", "bytes", "storage_class", "eligible_estimate", "monthly_usd",
+                     "review_action"])
+    payload = report["payload"]
+    findings = payload["findings"]
+    if not findings:
+        writer.writerow([report["fingerprint"], payload.get("capturedAt"), "No findings",
+                         "", "", "", "", "", "", "", "Review capture coverage before concluding absence"])
+    def priority(item):
+        if item.get("eligibleEstimate") is not True:
+            return 2
+        return 0 if item.get("monthlyUsd") is not None else 1
+
+    def impact(item):
+        rank = priority(item)
+        return (-Decimal(item["monthlyUsd"]) if rank == 0 else Decimal(0), -item["bytes"],
+                item["path"], item["version"])
+
+    for item in sorted(findings, key=lambda f: (priority(f), *impact(f))):
+        rank = priority(item)
+        action = ("Review references, retention and ownership before external cleanup" if rank == 0 else
+                  "Confirm storage-class pricing before estimating cost" if rank == 1 else
+                  "Investigate coverage, age and retention constraints before any action")
+        writer.writerow(map(spreadsheet_cell, (
+            report["fingerprint"], payload.get("capturedAt"), ("Priced candidate", "Unpriced candidate", "Excluded")[rank],
+            item["path"], item["version"], item["category"], item["bytes"], item.get("storageClass"),
+            item.get("eligibleEstimate"), item.get("monthlyUsd") if rank == 0 else None, action)))
+    return output.getvalue()
+
+
 def estimate_notes(payload):
     options = payload.get("options") or {}
     summary = payload["summary"]

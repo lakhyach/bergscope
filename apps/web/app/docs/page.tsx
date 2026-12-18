@@ -172,7 +172,11 @@ curl -H "Authorization: Bearer $BERGSCOPE_API_KEY" \\
   https://bergscope.com/api/workspaces/$WORKSPACE_ID/scans/$RUN_ID
 
 curl -L -H "Authorization: Bearer $BERGSCOPE_API_KEY" \\
-  https://bergscope.com/api/workspaces/$WORKSPACE_ID/scans/$RUN_ID/export/json`}</code></pre>
+  https://bergscope.com/api/workspaces/$WORKSPACE_ID/scans/$RUN_ID/export/json
+
+curl -L -H "Authorization: Bearer $BERGSCOPE_API_KEY" \\
+  https://bergscope.com/api/workspaces/$WORKSPACE_ID/scans/$RUN_ID/export/triage-csv`}</code></pre>
+        <p>The review queue CSV ranks priced candidates by estimated monthly cost, followed by unpriced candidates and excluded findings. It includes the source report fingerprint and a suggested review step. It does not authorize deletion or guarantee savings.</p>
         <h3 id="api-endpoints">Workspace endpoints</h3>
         <div className="docs-endpoint-table" role="region" aria-label="Workspace API endpoints" tabIndex={0}><table><thead><tr><th>Method</th><th>Endpoint</th><th>Purpose</th></tr></thead><tbody>
           <tr><td><code>POST</code></td><td><code>/api/workspaces/{"{workspace}"}/scans/bundle</code></td><td>Queue an offline ZIP bundle</td></tr>

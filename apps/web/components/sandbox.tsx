@@ -51,6 +51,13 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
           onClick={() => trackAnalyticsEvent("report_export", { format })}>{format.toUpperCase()}</a>)}
       </div>
     </div>
+    <p className="inline-note">
+      <a href={exportBase + "/triage-csv"} download="bergscope-review-queue.csv">
+        <Download size={14}/> Download prioritized review queue
+      </a>
+      {" · "}Ranks priced candidates, unpriced candidates and excluded findings for human review.
+      Confirm ownership and retention before any cleanup.
+    </p>
     {payload.coverageIssues.length > 0 && <section className="inline-note" aria-label="Coverage limitations"><strong>Evidence needs review</strong>
       <ul>{payload.coverageIssues.map((item) => <li key={item}>{item}</li>)}</ul>
       <p>Confirm the declared catalog owners, read permissions, and lifecycle state before relying on absence or recovery estimates. Capture again after resolving the gaps.</p>

@@ -70,6 +70,11 @@ test("sandbox findings, lineage, export and signature verify", async ({ page }) 
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "JSON", exact: true }).click()]);
   const [html] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "HTML", exact: true }).click()]);
   const [pdf] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "PDF", exact: true }).click()]);
+  const [queue] = await Promise.all([page.waitForEvent("download"),
+    page.getByRole("link", { name: "Download prioritized review queue" }).click()]);
+  const queueCsv = (await readFile((await queue.path())!)).toString();
+  expect(queueCsv).toContain("report_fingerprint,captured_at,review_priority");
+  expect(queueCsv).toContain("Priced candidate");
   expect((await readFile((await download.path())!)).toString()).toContain('"signature"');
   expect((await readFile((await html.path())!)).toString()).toContain("workpaper");
   expect((await readFile((await pdf.path())!)).subarray(0, 4).toString()).toBe("%PDF");
