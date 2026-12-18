@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
 import { number, usd } from "@/lib/report";
+import { planPrices, planPriceLabel, type PlanId } from "@/lib/plan-prices";
 
 export function Calculator() {
   const router = useRouter();
@@ -12,6 +14,7 @@ export function Calculator() {
   const [noncurrent, setNoncurrent] = useState("400");
   const [rate, setRate] = useState("0.023");
   const [recoverable, setRecoverable] = useState("85");
+  const [plan, setPlan] = useState<PlanId>("platform");
   const [shareStatus, setShareStatus] = useState("");
   const [shareUrl, setShareUrl] = useState("");
   useEffect(() => {
@@ -44,6 +47,8 @@ export function Calculator() {
   }
   const estimatedGb = (Number(current) + Number(noncurrent)) * Number(recoverable) / 100;
   const cost = estimatedGb * Number(rate);
+  const planPrice = planPrices[plan].monthlyUsd;
+  const breakEven = Number(rate) > 0 ? planPrice / Number(rate) : null;
   const recoveryShare = Math.max(0, Math.min(100, Number(recoverable) || 0));
   return <div className="calculator-grid">
     <form className="surface form-stack" onSubmit={(event) => event.preventDefault()}>
@@ -66,6 +71,18 @@ export function Calculator() {
       </div>
       <p className="inline-note">AWS lists storage prices per binary GB, equivalent to GiB.</p>
       <p className="inline-note">Estimate excludes minimum retention charges, restore and API fees, taxes, replicas, and storage discounts.</p>
+      {valid && <section className="inline-note" aria-label="Plan cost comparison">
+        <h2>Compare with a subscription</h2>
+        <label>Plan<select value={plan} onChange={event => setPlan(event.target.value as PlanId)}>
+          {(Object.entries(planPrices) as [PlanId, typeof planPrices[PlanId]][]).map(([id, item]) =>
+            <option key={id} value={id}>{item.name} · {planPriceLabel(item.monthlyUsd)}/month</option>)}
+        </select></label>
+        <p>Estimated eligible storage charge is {usd.format(cost)} per month versus {usd.format(planPrice)} for the selected plan.</p>
+        <p>{breakEven === null ? "A positive storage rate is needed to calculate the break-even quantity."
+          : `At this rate, ${number.format(breakEven)} eligible GiB would equal the monthly subscription price.`}</p>
+        <small>This is a cost comparison, not a savings forecast. Actual recovery depends on verified scope, retention and cleanup decisions.</small>
+        <p><Link href="/pricing">Review plan limits and pricing</Link></p>
+      </section>}
       <div><button type="button" className="button outline-button compact" disabled={!valid} onClick={() => void share()}>
         Copy scenario link</button>
         <small>Links include the quantities and rate you entered. Share only if appropriate.</small>

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
+import { planPrices, planPriceLabel } from "@/lib/plan-prices";
 
 export const metadata: Metadata = {
   title: "Plans and pricing",
@@ -12,7 +13,7 @@ const plans = [
   {
     id: "design_partner",
     name: "Design Partner",
-    price: "$299",
+    price: planPriceLabel(planPrices.design_partner.monthlyUsd),
     summary: "For teams validating a first Iceberg storage review with Bergscope.",
     limits: ["10 evidence runs per month", "25 Iceberg tables per capture", "2 scheduled monitors", "One agreed S3 bucket prefix"],
     detail: "Includes scoped onboarding review and feedback sessions during the design-partner pilot. The first accepted scan or monitor binds the workspace to the agreed bucket prefix; a second prefix is blocked.",
@@ -21,7 +22,7 @@ const plans = [
   {
     id: "platform",
     name: "Platform",
-    price: "$499",
+    price: planPriceLabel(planPrices.platform.monthlyUsd),
     summary: "For platform and FinOps teams running recurring, scoped reviews.",
     limits: ["30 evidence runs per month", "100 Iceberg tables per capture", "10 scheduled monitors", "Multiple configured prefixes"],
     detail: "Includes read-only storage reconciliation, report exports, workspace API access, and replayable deletion workpapers within the published usage limits.",
@@ -31,7 +32,7 @@ const plans = [
   {
     id: "enterprise",
     name: "Enterprise",
-    price: "$1,499",
+    price: planPriceLabel(planPrices.enterprise.monthlyUsd),
     summary: "For organizations coordinating larger evidence programs.",
     limits: ["150 evidence runs per month", "500 Iceberg tables per capture", "50 scheduled monitors", "Multiple configured prefixes"],
     detail: "Includes scoped catalog onboarding review and enterprise support. Contact Bergscope to agree implementation scope and support expectations before subscribing.",
