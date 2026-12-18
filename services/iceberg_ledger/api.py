@@ -1342,6 +1342,7 @@ def monitor(workspace: UUID, data: Monitor, request: Request):
         tx.execute("""INSERT INTO monitors(workspace_id,id,name,config,schedule_hours)
                       VALUES (%s,%s,%s,%s,%s)""",
                    (workspace, identity, data.name, Jsonb(data.config.model_dump(mode="json")), data.schedule_hours))
+        tx.execute("INSERT INTO telemetry(workspace_id,name) VALUES (%s,'monitor_created')", (workspace,))
     return {"id": identity}
 
 
@@ -1913,6 +1914,8 @@ def update_review(workspace: UUID, identity: UUID, data: ReviewAction, request: 
             (uuid4(), workspace, identity, actor["id"], event_type, data.note.strip(),
              data.assigned_to if action in {"open", "assign"} else None, fingerprint),
         )
+        if event_type in {"approved", "rejected"}:
+            tx.execute("INSERT INTO telemetry(workspace_id,name) VALUES (%s,'review_decided')", (workspace,))
         return {"case_id": case_id, "event": event_type, "report_fingerprint": fingerprint}
 
 

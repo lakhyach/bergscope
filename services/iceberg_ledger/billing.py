@@ -244,6 +244,10 @@ def persist_event(provider, event: BillingEvent):
                 tx.execute("DELETE FROM workspace_plan_scopes WHERE workspace_id=%s", (event.workspace,))
             if changed.rowcount and values["status"] in ACTIVE:
                 tx.execute("DELETE FROM checkout_reservations WHERE workspace_id=%s", (event.workspace,))
+            if changed.rowcount and values["status"] in {"cancelled", "canceled"} and (
+                old and old["status"] in ACTIVE | {"past_due"}
+            ):
+                tx.execute("INSERT INTO telemetry(workspace_id,name) VALUES (%s,'subscription_cancelled')", (event.workspace,))
             if changed.rowcount and values["status"] == "active" and values["plan"] in PLANS and (
                 not old or old["status"] != "active"
             ):
