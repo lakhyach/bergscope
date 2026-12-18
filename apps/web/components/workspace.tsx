@@ -211,7 +211,9 @@ type MonitorSnapshot = { id: string; status: string; created_at: string; changed
 type PreflightResult = { ok: boolean; readOnly: boolean; checks: { name: string; status: "pass" | "warning" | "fail"; detail: string }[];
   lifecycleProjection?: { overlappingRules: number; possibleActions: Record<string, number>; limitations: string;
     schedules?: { action: string; schedule: Record<string, string | number | boolean>;
-      scope?: "conditional" | "prefix_only"; prefix?: string | null }[]; scheduleCount?: number } | null };
+      scope?: "conditional" | "prefix_only"; prefix?: string | null }[]; scheduleCount?: number;
+    sample?: { currentVersionsSampled: number; pastConfiguredAge: number; listingTruncated: boolean;
+      scheduleListTruncated: boolean; limitations: string } } | null };
 type TeamMember = { id: string; email: string; role: string };
 type Token = { id: string; label: string; created_at: string; expires_at: string | null; last_used_at: string | null; request_count: number; scopes: string[] };
 type Billing = { account: { plan: string; status: string; provider: string; past_due_ends_at: string | null } | null; runLimit: number; usedRuns: number;
@@ -891,6 +893,13 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             <p>{preflight.lifecycleProjection.overlappingRules} overlapping rules · {Object.entries(preflight.lifecycleProjection.possibleActions)
               .filter(([, count]) => count > 0).map(([action, count]) => `${action.replaceAll("_", " ")}: ${count}`).join(" · ") || "No recognized actions"}</p>
             <small>{preflight.lifecycleProjection.limitations} Counts describe configured actions, not affected objects or completed deletions.</small></div>}
+          {preflight.lifecycleProjection?.sample && <div className="inline-note"><strong>Lifecycle age sample</strong>
+            <p>{preflight.lifecycleProjection.sample.pastConfiguredAge} of {preflight.lifecycleProjection.sample.currentVersionsSampled} sampled current versions
+              {" "}overlap a prefix-only age threshold.</p>
+            <small>{preflight.lifecycleProjection.sample.limitations}
+              {preflight.lifecycleProjection.sample.listingTruncated && " The object listing was truncated."}
+              {preflight.lifecycleProjection.sample.scheduleListTruncated && " The schedule list was truncated."}</small>
+          </div>}
           {!!preflight.lifecycleProjection?.schedules?.length && <details className="inline-note">
             <summary>Review lifecycle schedules</summary>
             <p>These configured thresholds may apply within the prefix. Verify object age and filters in your storage console.</p>

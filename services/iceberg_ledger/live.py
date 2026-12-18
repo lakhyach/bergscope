@@ -1,5 +1,5 @@
 import os
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
 import boto3
@@ -147,6 +147,32 @@ def lifecycle_projection(rules, scope_prefix):
             "limitations": "Prefix overlap only. Tags, sizes, object ages and provider processing state are not evaluated."}
 
 
+def lifecycle_sample(projection, versions, now):
+    """Estimate age overlap for a bounded listing. Never assert lifecycle eligibility."""
+    schedules = projection.get("schedules", []) if projection else []
+    current = [v for v in versions if v.get("IsLatest") is True and v.get("LastModified")]
+    matches = set()
+    for index, version in enumerate(current):
+        modified = version["LastModified"]
+        if not isinstance(modified, datetime) or modified.utcoffset() is None:
+            continue
+        for rule in schedules:
+            if rule.get("scope") != "prefix_only" or rule.get("prefix") is None:
+                continue
+            if not version.get("Key", "").startswith(rule["prefix"]):
+                continue
+            if rule["action"] not in {"current_expiration", "transition"}:
+                continue
+            days = rule["schedule"].get("Days")
+            if type(days) is int and 0 < days <= 36500 and now - modified >= timedelta(days=days):
+                matches.add(index)
+                break
+    return {"currentVersionsSampled": len(current), "pastConfiguredAge": len(matches),
+            "scheduleListTruncated": bool(projection and projection["scheduleCount"] > len(schedules)),
+            "limitations": "Bounded listing only. Age overlap excludes tag/size rules, noncurrent versions, date rules "
+                           "and provider rounding or processing. It does not establish eligibility or deletion."}
+
+
 def connection_preflight(workspace, config: CaptureConfig):
     """Run bounded read-only access checks without inventorying or storing customer data."""
     checks = []
@@ -239,8 +265,11 @@ def connection_preflight(workspace, config: CaptureConfig):
         add("Lifecycle context", "warning", "Lifecycle configuration could not be read. Verify rules separately.")
 
     try:
-        s3.list_object_versions(Bucket=config.scope.bucket, Prefix=config.scope.prefix, MaxKeys=1)
+        listing = s3.list_object_versions(Bucket=config.scope.bucket, Prefix=config.scope.prefix, MaxKeys=100)
         add("Scoped version inventory", "pass", "The role can list object versions at the configured prefix.")
+        if projection:
+            projection["sample"] = lifecycle_sample(projection, listing.get("Versions", []), datetime.now(UTC))
+            projection["sample"]["listingTruncated"] = bool(listing.get("IsTruncated"))
     except (ClientError, BotoCoreError, OSError) as error:
         add("Scoped version inventory", "fail", detail_for(error, "ListBucketVersions"))
 

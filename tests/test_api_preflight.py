@@ -103,6 +103,24 @@ def test_lifecycle_schedule_distinguishes_prefix_and_conditional_rules():
     assert projection["overlappingRules"] == 2
 
 
+def test_lifecycle_sample_excludes_conditional_noncurrent_and_date_rules():
+    from datetime import timedelta
+
+    now = datetime(2026, 12, 18, tzinfo=UTC)
+    projection = live.lifecycle_projection([
+        {"Status": "Enabled", "Filter": {"Prefix": "warehouse/a"}, "Expiration": {"Days": 30}},
+        {"Status": "Enabled", "Filter": {"Tag": {"Key": "x", "Value": "y"}}, "Transitions": [{"Days": 1}]},
+        {"Status": "Enabled", "NoncurrentVersionExpiration": {"NoncurrentDays": 1}},
+        {"Status": "Enabled", "Expiration": {"Date": now - timedelta(days=1)}},
+    ], "warehouse/")
+    versions = [{"Key": "warehouse/a", "IsLatest": True, "LastModified": now - timedelta(days=31)},
+                {"Key": "warehouse/b", "IsLatest": True, "LastModified": now - timedelta(days=90)},
+                {"Key": "warehouse/a", "IsLatest": False, "LastModified": now - timedelta(days=90)}]
+    sample = live.lifecycle_sample(projection, versions, now)
+    assert sample["currentVersionsSampled"] == 2
+    assert sample["pastConfiguredAge"] == 1
+
+
 def test_preflight_checks_each_glue_namespace_and_reports_truncation(monkeypatch):
     config = CaptureConfig(scope={"bucket": "customer-lake", "prefix": "warehouse"},
                            role_arn="arn:aws:iam::123456789012:role/BergscopeReadOnly",
@@ -191,7 +209,7 @@ def test_preflight_uses_bounded_read_only_checks_and_returns_no_object_data(monk
                                           "list_object_versions", "get_object"]
     assert calls[-1][1]["Range"] == "bytes=0-0"
     inventory_call = next(args for name, args in calls if name == "list_object_versions")
-    assert inventory_call == {"Bucket": "customer-lake", "Prefix": "warehouse/", "MaxKeys": 1}
+    assert inventory_call == {"Bucket": "customer-lake", "Prefix": "warehouse/", "MaxKeys": 100}
     assert "ContentLength" not in str(result)
     assert "metadata.json" not in str(result)
 
