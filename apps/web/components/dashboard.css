@@ -276,3 +276,9 @@ main .shell.auth-page:has(.ice){
  .ice{grid-template-columns:164px minmax(0,1fr)}
  .ice-layout{grid-template-columns:minmax(0,1fr) 185px}
 }
+
+/* Let the map use the available desktop viewport while keeping cards compact. */
+@media(min-width:1051px){
+ .ice .ice-map{min-height:clamp(340px,44vh,580px)}
+ .ice-center{gap:12px}
+}
