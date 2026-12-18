@@ -273,7 +273,8 @@ def connection_preflight(workspace, config: CaptureConfig):
     except (ClientError, BotoCoreError, OSError) as error:
         add("Scoped version inventory", "fail", detail_for(error, "ListBucketVersions"))
 
-    metadata_uri = next(iter(config.metadata), None)
+    metadata_uris = list(dict.fromkeys(config.metadata))
+    metadata_uri = next(iter(metadata_uris), None)
     glue_results = []
     if config.catalog:
         try:
@@ -310,6 +311,7 @@ def connection_preflight(workspace, config: CaptureConfig):
                     unmatched.append(namespace)
             if metadata_uri is None:
                 metadata_uri = next(iter(glue_results), None)
+                metadata_uris = list(dict.fromkeys(glue_results))
             add("Glue catalog", "pass", "The role can read the selected Glue namespaces. "
                 "Only metadata inside the configured prefix is eligible for the object read check.")
             if truncated:
@@ -325,27 +327,42 @@ def connection_preflight(workspace, config: CaptureConfig):
         except (ClientError, BotoCoreError, OSError) as error:
             add("Glue catalog", "fail", detail_for(error, "GetTables"))
 
+    if not metadata_uris and metadata_uri:
+        metadata_uris = [metadata_uri]
     if metadata_uri is None:
         add("Iceberg metadata", "warning",
             "No in-scope metadata object was supplied or found in the bounded Glue search; "
             "add a current metadata URI to verify object reads.")
     else:
-        try:
-            bucket, key = location(metadata_uri)
-            if bucket != config.scope.bucket or not key.startswith(config.scope.prefix):
-                raise ValueError("The metadata URI must be inside the configured bucket prefix")
-            response = s3.get_object(Bucket=bucket, Key=key, Range="bytes=0-0")
-            body = response["Body"]
+        verified = 0
+        failure = None
+        for uri in metadata_uris[:10]:
             try:
-                if len(body.read(1)) != 1:
-                    raise ValueError("The selected metadata object is empty")
-            finally:
-                body.close()
-            add("Iceberg metadata", "pass", "A bounded read of the selected metadata object succeeded within the configured prefix.")
-        except ValueError as error:
-            add("Iceberg metadata", "fail", str(error))
-        except (ClientError, BotoCoreError, OSError) as error:
-            add("Iceberg metadata", "fail", detail_for(error, "GetObject metadata"))
+                bucket, key = location(uri)
+                if bucket != config.scope.bucket or not key.startswith(config.scope.prefix):
+                    raise ValueError("The metadata URI must be inside the configured bucket prefix")
+                response = s3.get_object(Bucket=bucket, Key=key, Range="bytes=0-0")
+                body = response["Body"]
+                try:
+                    if len(body.read(1)) != 1:
+                        raise ValueError("The selected metadata object is empty")
+                finally:
+                    body.close()
+                verified += 1
+            except ValueError as error:
+                failure = str(error)
+                break
+            except (ClientError, BotoCoreError, OSError) as error:
+                failure = detail_for(error, "GetObject metadata")
+                break
+        if failure:
+            add("Iceberg metadata", "fail", f"Read {verified} of {len(metadata_uris)} selected objects. {failure}")
+        else:
+            add("Iceberg metadata", "pass",
+                f"Bounded reads succeeded for {verified} of {len(metadata_uris)} selected metadata objects.")
+        if len(metadata_uris) > 10:
+            add("Metadata sample coverage", "warning",
+                "Preflight checks at most 10 metadata objects. Remaining objects require a full capture.")
 
     return {"ok": all(item["status"] != "fail" for item in checks), "readOnly": True, "checks": checks,
             "lifecycleProjection": projection}

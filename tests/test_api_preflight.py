@@ -342,6 +342,42 @@ def test_preflight_rejects_metadata_read_denied(monkeypatch):
     assert "private detail" not in str(result)
 
 
+def test_preflight_checks_multiple_selected_metadata_objects(monkeypatch):
+    config = CaptureConfig(scope={"bucket": "customer-lake", "prefix": "warehouse"},
+                           connection="minio", metadata=[
+                               "s3://customer-lake/warehouse/a.json",
+                               "s3://customer-lake/warehouse/b.json",
+                           ])
+    reads = []
+
+    class S3:
+        def get_bucket_versioning(self, **kwargs):
+            return {"Status": "Enabled"}
+
+        def get_bucket_lifecycle_configuration(self, **kwargs):
+            return {"Rules": []}
+
+        def list_object_versions(self, **kwargs):
+            return {}
+
+        def get_object(self, **kwargs):
+            reads.append(kwargs)
+            if kwargs["Key"].endswith("b.json"):
+                raise ClientError({"Error": {"Code": "AccessDenied"}}, "GetObject")
+            return {"Body": BytesIO(b"{")}
+
+    monkeypatch.setenv("CUSTOMER_MINIO_ENDPOINT", "https://example.invalid")
+    monkeypatch.setenv("CUSTOMER_MINIO_ACCESS_KEY", "test")
+    monkeypatch.setenv("CUSTOMER_MINIO_SECRET_KEY", "test")
+    monkeypatch.setattr(live.boto3, "Session", lambda **kwargs: object())
+    monkeypatch.setattr(live, "s3_client", lambda **kwargs: S3())
+    result = live.connection_preflight(uuid4(), config)
+    check = next(item for item in result["checks"] if item["name"] == "Iceberg metadata")
+    assert not result["ok"] and check["status"] == "fail"
+    assert "1 of 2" in check["detail"] and "Access denied" in check["detail"]
+    assert len(reads) == 2 and all(read["Range"] == "bytes=0-0" for read in reads)
+
+
 def test_preflight_explains_missing_hosted_aws_identity_and_offline_path(monkeypatch):
     config = CaptureConfig(
         scope={"bucket": "customer-lake", "prefix": "warehouse"},
