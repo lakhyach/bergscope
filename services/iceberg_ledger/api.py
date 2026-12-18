@@ -1975,7 +1975,8 @@ def billing(workspace: UUID, request: Request):
         data = tx.execute("SELECT provider,status,plan,past_due_ends_at FROM billing_accounts WHERE workspace_id=%s",
                           (workspace,)).fetchone()
         invoices = tx.execute("""SELECT provider,provider_invoice,currency,minor_amount,paid_at FROM invoices
-                                 WHERE workspace_id=%s ORDER BY paid_at DESC LIMIT 100""", (workspace,)).fetchall()
+                                 WHERE workspace_id=%s ORDER BY paid_at DESC,provider DESC,provider_invoice DESC
+                                 LIMIT 51""", (workspace,)).fetchall()
         profile = tx.execute("SELECT buyer_name,country,tax_id FROM billing_profiles WHERE workspace_id=%s",
                              (workspace,)).fetchone()
         scope = tx.execute("SELECT bucket,prefix,bound_at FROM workspace_plan_scopes WHERE workspace_id=%s",
@@ -1988,7 +1989,17 @@ def billing(workspace: UUID, request: Request):
                if all(provider_checkout_ready(provider, plan) for plan in PLANS)]
     return {"account": data, "runLimit": maximum, "usedRuns": used_runs, "tableLimit": table_limit,
             "monitorLimit": allowed_monitors, "providers": enabled,
-            "invoices": invoices, "profile": profile, "scope": scope}
+            "invoices": invoices[:50], "invoicesHaveMore": len(invoices) > 50, "profile": profile, "scope": scope}
+
+
+@api.get("/workspaces/{workspace}/billing/invoices")
+def billing_invoices(workspace: UUID, request: Request, offset: int = Query(default=0, ge=0, le=1000000)):
+    workspace_access(request, workspace, "owner", allow_key=False)
+    with transaction(workspace) as tx:
+        rows = tx.execute("""SELECT provider,provider_invoice,currency,minor_amount,paid_at FROM invoices
+                             WHERE workspace_id=%s ORDER BY paid_at DESC,provider DESC,provider_invoice DESC
+                             LIMIT 51 OFFSET %s""", (workspace, offset)).fetchall()
+    return {"invoices": rows[:50], "haveMore": len(rows) > 50}
 
 
 @api.post("/workspaces/{workspace}/billing/profile")

@@ -220,7 +220,7 @@ type Billing = { account: { plan: string; status: string; provider: string; past
   tableLimit: number; monitorLimit: number;
   scope: { bucket: string; prefix: string; bound_at: string } | null;
   profile: { buyer_name: string; country: string; tax_id: string | null } | null;
-  providers: string[]; invoices: { provider: string; provider_invoice: string; currency: string; minor_amount: number }[] };
+  providers: string[]; invoicesHaveMore: boolean; invoices: { provider: string; provider_invoice: string; currency: string; minor_amount: number; paid_at: string }[] };
 type Analytics = { events: { name: string; count: number }[]; timeToValueSeconds: number | null;
   activity: { day: string; runs: number }[]; retention90Days: { active_days: number; active_weeks: number } };
 type RunActivity = { day: string; runs: number };
@@ -1245,9 +1245,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
           <button className="button solid compact">Open hosted checkout</button></form> : <p className="inline-note">Online checkout is temporarily unavailable while billing activation is being finalized. <Link href="/contact">Contact Bergscope</Link> and we’ll help you choose a plan.</p>}
         {billing.account?.provider && ["stripe", "dodo"].includes(billing.account.provider) && <button className="button outline-button compact" onClick={() =>
           void perform(async () => { const result = await api<{ url: string }>(root + "billing/portal", jsonPost({})); window.location.assign(result.url); })}>Open billing portal</button>}
-        {billing.invoices.map(invoice => <a className="run-row" key={invoice.provider + invoice.provider_invoice}
-          href={"/api/" + root + "billing/invoices/" + invoice.provider + "/" + encodeURIComponent(invoice.provider_invoice)}>
-          {invoice.provider_invoice} <strong>PDF workpaper</strong></a>)}
+        <InvoiceHistory key={root} root={root} initial={billing.invoices} initialMore={billing.invoicesHaveMore}/>
       </div>}
       {tab === "settings" && analytics && <div className="surface"><h2>Onboarding &amp; usage</h2>
         <ul><li>Workspace created</li><li>{analytics.timeToValueSeconds === null ? "Pending: complete a first analysis" : "First analysis completed"}</li>
@@ -1258,6 +1256,33 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
       </div>}
     </div>
   </Dashboard>;
+}
+function InvoiceHistory({ root, initial, initialMore }: {
+  root: string; initial: Billing["invoices"]; initialMore: boolean;
+}) {
+  const [extra, setExtra] = useState<Billing["invoices"]>([]);
+  const [more, setMore] = useState(initialMore);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function load() {
+    setBusy(true); setError("");
+    try {
+      const page = await api<{ invoices: Billing["invoices"]; haveMore: boolean }>(
+        root + "billing/invoices?offset=" + (initial.length + extra.length));
+      setExtra(previous => [...previous, ...page.invoices]); setMore(page.haveMore);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not load invoices."); }
+    finally { setBusy(false); }
+  }
+  return <section><h3>Invoice workpapers</h3>
+    {!initial.length && <p>No paid invoices recorded yet.</p>}
+    {[...initial, ...extra].map(invoice => <a className="run-row" key={invoice.provider + invoice.provider_invoice}
+      href={"/api/" + root + "billing/invoices/" + invoice.provider + "/" + encodeURIComponent(invoice.provider_invoice)}>
+      <span>{invoice.provider_invoice}<small>{new Date(invoice.paid_at).toLocaleDateString()} · {invoice.currency}</small></span>
+      <strong>PDF workpaper</strong></a>)}
+    {error && <p role="alert">{error}</p>}
+    {more && <button type="button" className="button outline-button compact" disabled={busy} onClick={() => void load()}>
+      {busy ? "Loading…" : "Load older invoices"}</button>}
+  </section>;
 }
 function IncidentAssignmentHistory({ root, id }: { root: string; id: string }) {
   const [rows, setRows] = useState<{ created_at: string; actor_email: string | null; assignee_email: string | null }[] | null>(null);
