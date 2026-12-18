@@ -12,18 +12,20 @@ export default function ContactPage() {
   const [reviewHelp, setReviewHelp] = useState(false);
   const [feedback, setFeedback] = useState(false);
   const [scopedReview, setScopedReview] = useState(false);
+  const [planScope, setPlanScope] = useState(false);
   const [topic, setTopic] = useState("");
   const [rating, setRating] = useState("");
   const [runReference, setRunReference] = useState("");
   const [draft, setDraft] = useState("");
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("context") === "evidence-review" || params.get("context") === "feedback" || params.get("context") === "scoped-review") {
+    if (["evidence-review", "feedback", "scoped-review", "plan-scope"].includes(params.get("context") ?? "")) {
       const reference = params.get("run") ?? "";
       const frame = requestAnimationFrame(() => {
         setReviewHelp(params.get("context") === "evidence-review");
         setFeedback(params.get("context") === "feedback");
         setScopedReview(params.get("context") === "scoped-review");
+        setPlanScope(params.get("context") === "plan-scope");
         if (params.get("context") === "scoped-review") {
           try {
             const saved = sessionStorage.getItem("bergscope-review-draft");
@@ -73,9 +75,10 @@ export default function ContactPage() {
       <label className="contact-honeypot" aria-hidden="true">Website<input name="website" tabIndex={-1} autoComplete="off"/></label>
       {reviewHelp && <p role="status">For review support, describe the decision or evidence gap you need help with. Leave out credentials and customer data.</p>}
       {scopedReview && <p role="status">Describe the storage question, the approximate scope, and the decision you need to make. Avoid sharing credentials or customer data.</p>}
+      {planScope && <p role="status">Tell us which plan scope needs review and what change you need. Do not include cloud credentials or object contents.</p>}
       {runReference && <p className="inline-note">Run reference to include with your message: <code>{runReference}</code>{" "}
         <button type="button" className="button outline-button compact" onClick={() => setRunReference("")}>Remove reference</button></p>}
-      <label>How can we help?<select name="topic" key={feedback ? "feedback" : reviewHelp ? "review" : scopedReview ? "scoped" : "default"} defaultValue={feedback ? "Product feedback" : reviewHelp ? "Workspace or billing support" : scopedReview ? "Iceberg storage review" : ""} onChange={event => { setTopic(event.target.value); setRating(""); }} required><option value="" disabled>Select a topic</option><option>Iceberg storage review</option><option>Design-partner pilot</option><option>Security and evidence boundary</option><option>Workspace or billing support</option><option>Product feedback</option><option>Other product question</option></select></label>
+      <label>How can we help?<select name="topic" key={feedback ? "feedback" : reviewHelp ? "review" : scopedReview ? "scoped" : planScope ? "plan" : "default"} defaultValue={feedback ? "Product feedback" : reviewHelp || planScope ? "Workspace or billing support" : scopedReview ? "Iceberg storage review" : ""} onChange={event => { setTopic(event.target.value); setRating(""); }} required><option value="" disabled>Select a topic</option><option>Iceberg storage review</option><option>Design-partner pilot</option><option>Security and evidence boundary</option><option>Workspace or billing support</option><option>Product feedback</option><option>Other product question</option></select></label>
       {(topic ? topic === "Product feedback" : feedback) && <label>Product rating (optional)
         <select value={rating} onChange={event => setRating(event.target.value)}>
           <option value="">Select a rating</option>

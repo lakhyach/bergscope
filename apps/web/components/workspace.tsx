@@ -29,7 +29,7 @@ function recoverySteps(message?: string): string[] {
   return ["Check the configured scope and bundle format.", "Contact support if the failure persists."];
 }
 
-function RunRecovery({ error, navigate, role }: { error?: string; navigate: (page: PageId) => void; role: Membership["role"] }) {
+function RunRecovery({ error, navigate, role, runId }: { error?: string; navigate: (page: PageId) => void; role: Membership["role"]; runId?: string }) {
   const text = (error ?? "").toLowerCase();
   const destination = text.includes("monthly scan allowance") ? "billing" :
     text.includes("cloud") || text.includes("credentials") || text.includes("resource") ? "monitor" : "runs";
@@ -39,7 +39,7 @@ function RunRecovery({ error, navigate, role }: { error?: string; navigate: (pag
     <button type="button" className="button outline-button compact" onClick={() => navigate(destination)}>
       {destination === "billing" ? "Open billing" : destination === "monitor" ? "Open connection settings" : "Open evidence runs"}
     </button>}{" "}
-    <Link href="/contact?context=evidence-review">Contact support</Link>
+    <Link href={"/contact?context=evidence-review" + (runId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(runId) ? "&run=" + runId : "")}>Contact support</Link>
   </details>;
 }
 
@@ -822,7 +822,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
                   <small>Retry {run.retry_count} scheduled after {new Date(run.retry_after).toLocaleString()}</small>}
               </span><strong>{run.status}</strong></button>
             {run.status === "failed" && <div className="run-recovery">
-              {run.error && <small>{run.error}</small>}<RunRecovery error={run.error} navigate={navigate} role={current.role}/>
+              {run.error && <small>{run.error}</small>}<RunRecovery error={run.error} navigate={navigate} role={current.role} runId={run.id}/>
             </div>}
             {admin && run.status === "failed" && <button type="button" className="button outline-button compact" onClick={() => retryRun(run)}>Retry</button>}
             {admin && run.status !== "queued" && run.status !== "running" && <button type="button" className="run-delete" aria-label={`Delete ${run.kind} run from ${new Date(run.created_at).toLocaleString()}`} onClick={() => deleteRun(run)}><Trash2 size={15}/><span>Delete</span></button>}

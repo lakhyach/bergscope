@@ -20,6 +20,12 @@ test("calculator passes an editable estimate to the review request", async ({ pa
   await expect(page.getByLabel("What are you working through?")).toHaveValue("Please review our specific storage scope.");
 });
 
+test("plan scope support opens the correct contact topic", async ({ page }) => {
+  await page.goto("/contact?context=plan-scope");
+  await expect(page.getByLabel("How can we help?")).toHaveValue("Workspace or billing support");
+  await expect(page.getByText("Tell us which plan scope needs review", { exact: false })).toBeVisible();
+});
+
 test("evidence support includes a removable run reference", async ({ page }) => {
   const run = "12345678-1234-1234-1234-123456789abc";
   let message = "";
