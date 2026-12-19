@@ -416,6 +416,7 @@ class Signup(Credentials):
     workspace: str = Field(min_length=2, max_length=100)
     website: str = Field(default="", max_length=200)
     legal_acceptance: Literal[True] = Field(description="Acceptance of the current Terms and acknowledgment of the Privacy notice")
+    campaign_source: Literal["hn", "reddit", "iceberg", "producthunt", "x", "linkedin", "directories", "general"] | None = None
 
 
 class ResetRequest(Model):
@@ -523,6 +524,9 @@ def signup(request: Request, data: Signup):
             workspace = add_workspace(tx, user_id, data.workspace)
             response = JSONResponse({"workspace": str(workspace)}, status_code=201)
             tx.execute("INSERT INTO telemetry(workspace_id,name) VALUES (%s,'workspace_created')", (workspace,))
+            if data.campaign_source:
+                tx.execute("INSERT INTO telemetry(workspace_id,name) VALUES (%s,%s)",
+                           (workspace, "acquisition_" + data.campaign_source))
             session_cookie(response, tx, user_id)
     except UniqueViolation:
         raise HTTPException(409, "Unable to register this email") from None

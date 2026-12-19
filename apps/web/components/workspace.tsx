@@ -6,7 +6,7 @@ import { Dashboard, type DashboardRun, type DashboardSummary, type PageId } from
 import Link from "next/link";
 import { ArrowRight, Cloud, Download, Github, LogOut, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { api, jsonPost, Report } from "@/lib/report";
-import { trackAnalyticsEvent } from "@/lib/analytics";
+import { campaignSource, trackAnalyticsEvent } from "@/lib/analytics";
 import { ReportView } from "./sandbox";
 
 type Membership = { id: string; name: string; role: "owner" | "admin" | "member" };
@@ -408,7 +408,7 @@ function Login({ reload, initialSignup = false, initialPlan }: { reload: () => P
     try {
       const credentials = { email: value(data, "email"), password: String(data.get("password") ?? "") };
       await api("auth/" + (signup ? "signup" : "login"), jsonPost(signup ?
-        { ...credentials, workspace: value(data, "workspace"), website: value(data, "website"), legal_acceptance: data.get("legal_acceptance") === "on" } : credentials));
+        { ...credentials, workspace: value(data, "workspace"), website: value(data, "website"), legal_acceptance: data.get("legal_acceptance") === "on", campaign_source: campaignSource() } : credentials));
       if (signup) trackAnalyticsEvent("workspace_signup_completed");
       await reload();
     } catch (error) { setError(error instanceof Error ? error.message : "Unable to sign in."); }
