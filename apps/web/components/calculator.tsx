@@ -19,6 +19,10 @@ export function Calculator() {
   const [shareUrl, setShareUrl] = useState("");
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const selectedPlan = params.get("plan");
+    if (selectedPlan && Object.prototype.hasOwnProperty.call(planPrices, selectedPlan)) {
+      queueMicrotask(() => setPlan(selectedPlan as PlanId));
+    }
     const fields = [["current", setCurrent], ["noncurrent", setNoncurrent], ["rate", setRate],
       ["recoverable", setRecoverable]] as const;
     for (const [name, update] of fields) {
@@ -32,7 +36,7 @@ export function Calculator() {
   async function share() {
     if (!valid) return;
     const url = new URL(window.location.pathname, window.location.origin);
-    for (const [key, value] of Object.entries({current, noncurrent, rate, recoverable})) {
+    for (const [key, value] of Object.entries({current, noncurrent, rate, recoverable, plan})) {
       url.searchParams.set(key, value);
     }
     setShareUrl(url.href);
@@ -41,7 +45,7 @@ export function Calculator() {
   }
   function requestReview() {
     if (!valid) return;
-    const draft = `I would like to review an Iceberg storage estimate. Current candidate objects: ${current} GiB; noncurrent versions: ${noncurrent} GiB; rate: USD ${rate}/GiB-month; estimated eligible share: ${recoverable}%. Estimated charge: ${usd.format(cost)}/month. Please help me assess the evidence and scope.`;
+    const draft = `I would like to review an Iceberg storage estimate. Current candidate objects: ${current} GiB; noncurrent versions: ${noncurrent} GiB; rate: USD ${rate}/GiB-month; estimated eligible share: ${recoverable}%. Estimated charge: ${usd.format(cost)}/month. Selected plan for comparison: ${planPrices[plan].name}. Please help me assess the evidence and scope.`;
     try { sessionStorage.setItem("bergscope-review-draft", draft); } catch { /* Storage may be unavailable. */ }
     router.push("/contact?context=scoped-review");
   }
