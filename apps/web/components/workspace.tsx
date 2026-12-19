@@ -71,11 +71,34 @@ type Comparison = { before: string; after: string; delta: Record<string, number 
 function CaptureTrend({runs, root}: {runs: Run[]; root: string}) {
   const [rows, setRows] = useState<{from: Run; to: Run; result?: Comparison; error?: string}[]>([]);
   const [busy, setBusy] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const [loadedKey, setLoadedKey] = useState("");
   const recent = runs.filter(run => run.status === "completed")
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).slice(-6);
+  const recentKey = recent.map(run => run.id + ":" + (run.fingerprint ?? "")).join("|");
+  const loaded = !!loadedKey && loadedKey === recentKey;
+  function downloadTrend() {
+    const cell = (value: unknown) => {
+      const text = value == null ? "" : String(value);
+      const safe = typeof value === "string" && (/^\s*[=+@-]/.test(text) || /^[\t\r\n]/.test(text)) ? "'" + text : text;
+      return '"' + safe.replaceAll('"', '""') + '"';
+    };
+    const data: unknown[][] = [["baseline_run", "later_run", "baseline_capture", "later_capture",
+      "baseline_fingerprint", "later_fingerprint", "comparison_status", "candidate_bytes_change",
+      "findings_change", "estimated_monthly_usd_change", "cost_status", "note"]];
+    for (const {from, to, result, error} of rows) {
+      data.push([from.id, to.id, from.captured_at ?? from.created_at, to.captured_at ?? to.created_at,
+        result?.before, result?.after, result ? "Verified comparison" : "Not comparable",
+        result?.delta.wastedBytes, result?.delta.findings, result?.delta.monthlyUsd,
+        result?.costComparison?.status, result?.note ?? error]);
+    }
+    const blob = new Blob([data.map(row => row.map(cell).join(",")).join("\r\n")], {type: "text/csv;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url; link.download = "bergscope-capture-changes.csv"; link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   async function loadTrend() {
-    setBusy(true); setRows([]); setLoaded(false);
+    setBusy(true); setRows([]); setLoadedKey("");
     try {
       const comparisons = [];
       for (let i = 1; i < recent.length; i++) {
@@ -88,7 +111,7 @@ function CaptureTrend({runs, root}: {runs: Run[]; root: string}) {
           comparisons.push({from, to, error: err instanceof Error ? err.message : "Comparison unavailable."});
         }
       }
-      setRows(comparisons); setLoaded(true);
+      setRows(comparisons); setLoadedKey(recentKey);
     } finally { setBusy(false); }
   }
   return <section className="surface">
@@ -98,6 +121,8 @@ function CaptureTrend({runs, root}: {runs: Run[]; root: string}) {
       <button type="button" className="button outline-button compact" disabled={busy} onClick={loadTrend}>
         {busy ? "Checking captures…" : loaded ? "Refresh capture changes" : "Check capture changes"}</button>}
     {loaded && <div className="capture-trend" aria-live="polite">
+      <button type="button" className="button outline-button compact" onClick={downloadTrend}>
+        <Download size={15}/> Download capture changes CSV</button>
       {rows.map(({from, to, result, error}) => <article key={from.id + to.id}>
         <strong>{new Date(from.captured_at ?? from.created_at).toLocaleString()} → {new Date(to.captured_at ?? to.created_at).toLocaleString()}</strong>
         {result ? <><p>Candidate bytes change: {Number(result.delta.wastedBytes ?? 0).toLocaleString()} · Findings change: {Number(result.delta.findings ?? 0).toLocaleString()}

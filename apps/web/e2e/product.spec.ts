@@ -30,6 +30,12 @@ test("capture changes distinguish verified comparisons from incompatible evidenc
   await expect(page.getByText("Candidate bytes change: 15", { exact: false })).toBeVisible();
   await expect(page.getByText("Not comparable. Reports have incomplete coverage.")).toBeVisible();
   await expect(page.getByText("Cost change unavailable", { exact: false })).toBeVisible();
+  const [download] = await Promise.all([page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download capture changes CSV" }).click()]);
+  const csv = (await readFile((await download.path())!)).toString();
+  expect(csv).toContain('"baseline_fingerprint","later_fingerprint"');
+  expect(csv).toContain("Not comparable");
+  expect(csv).toContain("a".repeat(64));
 });
 
 test("workspace settings opens and exposes notification preferences", async ({ page }) => {
