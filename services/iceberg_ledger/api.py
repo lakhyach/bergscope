@@ -63,13 +63,13 @@ from .db import add_workspace, digest, migrate, transaction
 from .demo import DEMO_NAMES, NOW, demo_bundle
 from .engine import analyze
 from .exports import (
-    policy_comparison_csv,
     class_comparison_csv,
     comparison_csv,
     findings_csv,
     html_workpaper,
     pdf_page,
     pdf_workpaper,
+    policy_comparison_csv,
     proof_comparison_csv,
     triage_csv,
 )
