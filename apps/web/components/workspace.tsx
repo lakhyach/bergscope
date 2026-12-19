@@ -1314,6 +1314,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
                   <option key={member.id} value={member.id}>{member.email}</option>)}</select>
               </label>}
               <IncidentAssignmentHistory root={root} id={incident.id}/>
+              <IncidentObservationHistory root={root} id={incident.id} openRun={run => { navigate("runs"); selectRun(run); }}/>
               {incident.status === "acknowledged" && <small>Acknowledged by {incident.acknowledged_by_email || "a former member"} · {incident.acknowledged_at ? new Date(incident.acknowledged_at).toLocaleString() : ""}</small>}
               {incident.resolved_at && <small>Resolved {new Date(incident.resolved_at).toLocaleString()}</small>}
             </div>
@@ -1539,6 +1540,35 @@ function InvoiceHistory({ root, initial, initialMore }: {
       {busy ? "Loading…" : "Load older invoices"}</button>}
   </section>;
 }
+type IncidentObservation = {run_id: string; kind: string; created_at: string; fingerprint: string | null};
+function IncidentObservationHistory({root, id, openRun}: {root: string; id: string; openRun: (id: string) => void}) {
+  const [rows, setRows] = useState<IncidentObservation[] | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [more, setMore] = useState(false);
+  async function load(offset: number) {
+    setBusy(true); setError("");
+    try {
+      const page = await api<IncidentObservation[]>(root + "alert-incidents/" + id + "/events?offset=" + offset);
+      setRows(previous => offset ? [...(previous ?? []), ...page.slice(0, 50)] : page.slice(0, 50));
+      setMore(page.length > 50);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Observations unavailable."); }
+    finally { setBusy(false); }
+  }
+  return <details onToggle={event => { if (event.currentTarget.open && rows === null && !busy) void load(0); }}>
+    <summary>Source observation history</summary>
+    {busy && <small>Loading observations…</small>}
+    {error && <><small role="alert">{error}</small><button type="button" className="button outline-button compact"
+      onClick={() => void load(rows?.length ?? 0)}>Retry</button></>}
+    {rows?.length === 0 && <small>No retained observations.</small>}
+    {rows?.map(row => <div key={row.run_id}><small>{new Date(row.created_at).toLocaleString()} ·
+      {" "}{row.fingerprint ? row.fingerprint.slice(0, 12) : "Fingerprint unavailable"}</small>
+      <button type="button" className="button outline-button compact" onClick={() => openRun(row.run_id)}>Open source run</button></div>)}
+    {more && <button type="button" className="button outline-button compact" disabled={busy}
+      onClick={() => void load(rows?.length ?? 0)}>Load older observations</button>}
+  </details>;
+}
+
 function IncidentAssignmentHistory({ root, id }: { root: string; id: string }) {
   const [rows, setRows] = useState<{ created_at: string; actor_email: string | null; assignee_email: string | null }[] | null>(null);
   const [error, setError] = useState("");

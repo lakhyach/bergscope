@@ -1,6 +1,31 @@
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
+test("incident observation history loads source fingerprints and older pages", async ({ page }) => {
+  const incident = { id: "incident", kind: "storage_leak", status: "open", occurrence_count: 51,
+    first_seen_at: "2026-12-01T00:00:00Z", last_seen_at: "2026-12-02T00:00:00Z", latest_run_id: "run-0" };
+  await page.route("**/api/**", async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/auth/me")) {
+      await route.fulfill({ json: { email: "test@example.test", workspaces: [{ id: "workspace", name: "Test", role: "member" }] } });
+    } else if (url.pathname.endsWith("/alert-incidents")) {
+      await route.fulfill({ json: [incident] });
+    } else if (url.pathname.endsWith("/events")) {
+      const offset = Number(url.searchParams.get("offset"));
+      await route.fulfill({ json: Array.from({length: offset ? 1 : 51}, (_, i) => ({
+        run_id: "run-" + (offset + i), kind: "storage_leak", created_at: incident.last_seen_at, fingerprint: "a".repeat(64),
+      })) });
+    } else if (url.pathname.endsWith("/dashboard/summary")) {
+      await route.fulfill({ json: { runs: { retained: 0, completed: 0, failed: 0 }, alertActivity: [] } });
+    } else await route.fulfill({ json: [] });
+  });
+  await page.goto("/workspace#page=alerts");
+  await page.getByText("Source observation history").click();
+  await expect(page.getByText("aaaaaaaaaaaa").first()).toBeVisible();
+  await page.getByRole("button", { name: "Load older observations" }).click();
+  await expect(page.getByRole("button", { name: "Open source run" })).toHaveCount(51);
+});
+
 test("capture changes distinguish verified comparisons from incompatible evidence", async ({ page }) => {
   const runs = [1, 2, 3].map(n => ({
     id: `run-${n}`, status: "completed", kind: "offline",

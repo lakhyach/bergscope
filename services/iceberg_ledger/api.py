@@ -1733,6 +1733,26 @@ def incident_assignments(workspace: UUID, identity: UUID, request: Request):
         ).fetchall()
 
 
+@api.get("/workspaces/{workspace}/alert-incidents/{identity}/events")
+def incident_events(workspace: UUID, identity: UUID, request: Request,
+                    offset: int = Query(default=0, ge=0, le=1000000)):
+    """List source observations for one incident without exposing other workspaces."""
+    workspace_access(request, workspace, api_scope="alerts:read")
+    with transaction(workspace) as tx:
+        incident = tx.execute("SELECT id FROM alert_incidents WHERE workspace_id=%s AND id=%s",
+                              (workspace, identity)).fetchone()
+        if not incident:
+            raise HTTPException(404, "Alert incident not found")
+        return tx.execute(
+            """SELECT e.run_id,e.kind,e.created_at,r.report->>'fingerprint' AS fingerprint
+               FROM alert_incident_events e
+               JOIN runs r ON r.workspace_id=e.workspace_id AND r.id=e.run_id
+               WHERE e.workspace_id=%s AND e.incident_id=%s
+               ORDER BY e.created_at DESC,e.run_id DESC LIMIT 51 OFFSET %s""",
+            (workspace, identity, offset),
+        ).fetchall()
+
+
 @api.post("/workspaces/{workspace}/alert-incidents/{identity}/assignment")
 def assign_incident(workspace: UUID, identity: UUID, data: IncidentAssignment, request: Request):
     check_origin(request)
