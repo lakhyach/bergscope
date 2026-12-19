@@ -9,6 +9,7 @@ export type Report = {
   fingerprint: string; signature: string; publicKey: string; issuedAt: string;
   payload: {
     source: string; scope: Scope; selector: string; verdict: ProofStatus;
+    options?: { lifecycle_pending?: boolean };
     coverageIssues: string[]; danglingReferences?: string[]; findings: Finding[];
     proof: { path: string; status: ProofStatus; reason: string }[];
     lineage: Edge[];

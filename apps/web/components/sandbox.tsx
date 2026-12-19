@@ -58,11 +58,12 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
   }
   const verdictClass = payload.verdict === "Verified Purged" ? "success" :
     payload.verdict === "Retained / Leaked" ? "attention" : "muted";
+  const limitedCoverage = !!payload.coverageIssues.length || !!payload.options?.lifecycle_pending;
   return <div className="report-view">
     <div className="metric-row">
       <Metric label="Recoverable storage" value={number.format(Number(payload.summary.wastedGb)) + " GB"} note={number.format(payload.summary.wastedBytes) + " eligible bytes"}/>
       <Metric label="Monthly storage cost" value={payload.summary.unpricedBytes > 0 && payload.summary.unpricedBytes >= payload.summary.wastedBytes ? "Unavailable" : usd.format(Number(payload.summary.monthlyUsd))} note={payload.summary.unpricedBytes ? "Candidate storage rates missing" : "Based on configured storage rates"}/>
-      <Metric label="Evidence coverage" value={payload.coverageIssues.length ? "Partial" : "Observed"} note={number.format(payload.summary.versions) + " object versions inspected"}/>
+      <Metric label="Evidence coverage" value={limitedCoverage ? "Limited" : "Observed"} note={number.format(payload.summary.versions) + " object versions inspected"}/>
     </div>
     <div className="report-header">
       <span className={"verdict " + verdictClass}><ShieldCheck size={16}/>{payload.verdict}</span>
@@ -78,9 +79,10 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
       {" · "}Ranks priced candidates, unpriced candidates and excluded findings for human review.
       Confirm ownership and retention before any cleanup.
     </p>
-    {payload.coverageIssues.length > 0 && <section className="inline-note" aria-label="Coverage limitations"><strong>Evidence needs review</strong>
-      <ul>{payload.coverageIssues.map((item) => <li key={item}><strong>{item}</strong>
-        <small>{coverageNextStep(item)}</small></li>)}</ul>
+    {limitedCoverage && <section className="inline-note" aria-label="Coverage limitations"><strong>Evidence needs review</strong>
+      {payload.options?.lifecycle_pending && <p>Lifecycle processing was marked pending at capture. Check the provider’s processing state and repeat the capture before treating candidates as recoverable.</p>}
+      {!!payload.coverageIssues.length && <ul>{payload.coverageIssues.map((item) => <li key={item}><strong>{item}</strong>
+        <small>{coverageNextStep(item)}</small></li>)}</ul>}
       <p>Confirm the declared catalog owners, read permissions, and lifecycle state before relying on absence or recovery estimates. Capture again after resolving the gaps.</p>
       <a href="/docs#coverage">Read the evidence guidance <ArrowRight size={14}/></a>
     </section>}
