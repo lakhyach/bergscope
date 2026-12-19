@@ -12,3 +12,9 @@
 The workspace dashboard derives activity from PostgreSQL events. The investor room uses a separate actuals column with no inferred paid customers, revenue or retention.
 
 Operators can run `growth/acquisition-report.sql` using an authorized cross-workspace reporting role. It returns aggregate workspace counts by source, retained non-synthetic completed scans, recorded upgrades and current active/trial subscriptions. RLS may hide rows for other roles. Active/trial is not settled revenue, and deleted scans or missing consent reduce attribution coverage. Reconcile paid revenue with settled invoices separately.
+
+`growth/paid-revenue-report.sql` groups recorded paid invoice amounts by UTC month,
+source, provider and currency. Amounts remain in each currency's minor units.
+This gross view excludes refunds, fees, tax adjustments and exchange-rate conversion.
+Reconcile against provider settlement and refund records before reporting net revenue.
+Use a restricted reporting environment for low-count groups.
