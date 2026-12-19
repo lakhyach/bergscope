@@ -299,6 +299,7 @@ type PreflightResult = { ok: boolean; readOnly: boolean; checks: { name: string;
 type TeamMember = { id: string; email: string; role: string };
 type Token = { id: string; label: string; created_at: string; expires_at: string | null; last_used_at: string | null; request_count: number; scopes: string[] };
 type Billing = { account: { plan: string; status: string; provider: string; past_due_ends_at: string | null } | null; paidAccess: boolean; runLimit: number; usedRuns: number;
+  checkoutPending?: { provider: string; plan: string; expires_at: string } | null;
   tableLimit: number; monitorLimit: number;
   scope: { bucket: string; prefix: string; bound_at: string } | null;
   profile: { buyer_name: string; country: string; tax_id: string | null } | null;
@@ -1318,6 +1319,12 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
         {createdKey && <p>Copy this key now; it is shown once. <code className="wrap">{createdKey}</code></p>}
       </div>}
         {tab === "billing" && owner && billing && <div className="surface"><h2>Subscription</h2>
+          {billing.checkoutPending && !billing.paidAccess && <div className="inline-note" role="status">
+            <p>A checkout for {billing.checkoutPending.plan.replaceAll("_", " ")} is in progress with {billing.checkoutPending.provider}.
+              {" "}The reservation expires at {new Date(billing.checkoutPending.expires_at).toLocaleString()}.
+              Paid access starts after the provider confirms the subscription.</p>
+            <button type="button" className="button outline-button compact" onClick={() => void perform(refresh)}>Refresh billing status</button>
+          </div>}
           {billingReturn === "cancel" && <p className="inline-note" role="status">You returned from checkout without a success confirmation. Your current subscription state is shown below.</p>}
           {billingReturn === "return" && <p className="inline-note" role="status">{billingReturnStatus === "confirmed"
             ? "Subscription confirmed by the billing provider. Your workspace plan and limits are shown below."
@@ -1356,8 +1363,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             jsonPost({ provider: value(data, "provider"), plan: value(data, "plan") }));
             trackAnalyticsEvent("checkout_started", { provider: value(data, "provider"), plan: value(data, "plan"), transport_type: "beacon" });
             window.location.assign(result.url); });
-        }}><label>Billing provider<select name="provider">{billing.providers.map(provider => <option key={provider}>{provider}</option>)}</select></label>
-          <label>Plan<select name="plan" defaultValue={initialPlan ?? "design_partner"}><option value="design_partner">Design Partner</option><option value="platform">Platform</option><option value="enterprise">Enterprise</option></select></label>
+        }}><label>Billing provider<select name="provider" defaultValue={billing.checkoutPending?.provider}>{billing.providers.map(provider => <option key={provider}>{provider}</option>)}</select></label>
+          <label>Plan<select name="plan" defaultValue={billing.checkoutPending?.plan ?? initialPlan ?? "design_partner"}><option value="design_partner">Design Partner</option><option value="platform">Platform</option><option value="enterprise">Enterprise</option></select></label>
           <button className="button solid compact">Open hosted checkout</button></form> : <p className="inline-note">Online checkout is temporarily unavailable while billing activation is being finalized. <Link href="/contact">Contact Bergscope</Link> and we’ll help you choose a plan.</p>}
         {billing.account?.provider && ["stripe", "dodo"].includes(billing.account.provider) && <button className="button outline-button compact" onClick={() =>
           void perform(async () => { const result = await api<{ url: string }>(root + "billing/portal", jsonPost({})); window.location.assign(result.url); })}>Open billing portal</button>}
