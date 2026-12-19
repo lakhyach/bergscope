@@ -3,7 +3,7 @@
 import { ArrowRight, CheckCircle2, LoaderCircle, Mail, ShieldCheck } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, jsonPost } from "@/lib/report";
-import { trackAnalyticsEvent } from "@/lib/analytics";
+import { campaignSource, trackAnalyticsEvent } from "@/lib/analytics";
 
 const contactTopics = ["Iceberg storage review", "Design-partner pilot", "Security and evidence boundary",
   "Workspace or billing support", "Product feedback", "Other product question"];
@@ -56,6 +56,7 @@ export default function ContactPage() {
         name: data.get("name"), email: data.get("email"), company: data.get("company"),
         topic: data.get("topic"), message: String(data.get("message") ?? "") +
           (runReference ? "\n\nEvidence run reference: " + runReference : ""), website: data.get("website"),
+        campaign_source: campaignSource(),
         ...(data.get("topic") === "Product feedback" && rating ? { rating: Number(rating) } : {}),
       }));
       if (data.get("topic") !== "Product feedback") {

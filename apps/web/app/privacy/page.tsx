@@ -22,6 +22,7 @@ export default function PrivacyPage() {
     <p>We use information to provide scans, workspaces, signed reports, authentication, customer support, billing, service security, reliability, and product improvement. We do not sell personal information or use customer scan content to train general-purpose AI models.</p>
 
     <h2>Optional analytics and consent</h2>
+    <p>With analytics consent, recognized launch links can store their channel label in the current tab’s session storage. If you submit a contact inquiry, that label is included in the support message to help us understand which channels bring inquiries. We do not store the full link or arbitrary query values for this purpose.</p>
     <p>Google Analytics is loaded only after you select “Allow analytics.” Until you choose, and after you reject analytics, the GA4 script is not loaded and analytics events are not sent. Your choice is stored in this browser. You can change it using “Privacy settings” in the footer. The consent choice does not affect essential sign-in or security storage.</p>
 
     <h2>Where data goes</h2>

@@ -325,6 +325,7 @@ class ContactSubmission(Model):
                    "Workspace or billing support", "Product feedback", "Other product question"]
     message: str = Field(min_length=12, max_length=3000)
     rating: int | None = Field(default=None, ge=1, le=5)
+    campaign_source: Literal["hn", "reddit", "iceberg", "producthunt", "x", "linkedin", "directories", "general"] | None = None
     website: str = Field(default="", max_length=200)
 
     @field_validator("name", "company", "message")
@@ -370,6 +371,7 @@ def contact(request: Request, data: ContactSubmission):
     message = "\n".join((f"Name: {data.name}", f"Work email: {data.email}",
                           f"Company: {data.company or 'Not provided'}", f"Topic: {data.topic}", "",
                           *((f"Product rating: {data.rating}/5",) if data.rating is not None else ()),
+                          *((f"Launch campaign source: {data.campaign_source}",) if data.campaign_source else ()),
                           data.message))
     try:
         response = httpx.post("https://api.resend.com/emails", headers={

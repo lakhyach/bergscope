@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
+import { captureCampaign } from "@/lib/analytics";
 
 const CONSENT_KEY = "bergscope.analytics-consent.v1";
 
@@ -35,6 +36,10 @@ export function AnalyticsConsent({ measurementId }: { measurementId?: string }) 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const pathname = usePathname();
   const lastPage = useRef<string | null>(null);
+
+  useEffect(() => {
+    captureCampaign();
+  }, [choice, pathname]);
 
   useEffect(() => {
     const openPreferences = (event: MouseEvent) => {
