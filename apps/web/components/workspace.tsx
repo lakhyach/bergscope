@@ -1348,11 +1348,18 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             <button type="button" className="button outline-button compact" onClick={() => void perform(refresh)}>Refresh billing status</button>
           </div>}
           {billingReturn === "cancel" && <p className="inline-note" role="status">You returned from checkout without a success confirmation. Your current subscription state is shown below.</p>}
-          {billingReturn === "return" && <p className="inline-note" role="status">{billingReturnStatus === "confirmed"
+          {billingReturn === "return" && <div className="inline-note" role="status"><p>{billingReturnStatus === "confirmed"
             ? "Subscription confirmed by the billing provider. Your workspace plan and limits are shown below."
             : billingReturnStatus === "not_confirmed"
               ? "We haven’t received a confirmed subscription update yet. No paid access is shown until the provider’s signed event is processed. Refresh this page in a moment or contact support if you completed checkout."
-              : "Checkout returned. Waiting for the billing provider’s signed subscription update; paid access will appear here after it is verified."}</p>}
+              : "Checkout returned. Waiting for the billing provider’s signed subscription update; paid access will appear here after it is verified."}</p>
+            {billingReturnStatus === "not_confirmed" && <button type="button" className="button outline-button compact" onClick={() => {
+              setBillingReturnStatus("checking");
+              void api<Billing>(root + "billing").then(latest => {
+                setBilling(latest); setBillingReturnStatus(latest.paidAccess ? "confirmed" : "not_confirmed");
+              }).catch(() => setBillingReturnStatus("not_confirmed"));
+            }}>Check subscription status</button>}
+          </div>}
           <p>{billing.account ? billing.account.plan + " · " + billing.account.status : "Explorer allowance"} · {billing.tableLimit} Iceberg tables/capture · {billing.monitorLimit} scheduled monitors</p>
           <div className="billing-usage">
             <div><strong>{billing.usedRuns.toLocaleString()} of {billing.runLimit.toLocaleString()} runs used</strong><span>This calendar month · deleted evidence does not restore allowance</span></div>
