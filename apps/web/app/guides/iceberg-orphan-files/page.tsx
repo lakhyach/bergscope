@@ -28,7 +28,8 @@ export default function Page() {
       <h2>Can Bergscope help investigate this?</h2>
       <p>Use the <Link href="/#sandbox">synthetic sandbox</Link> to inspect a sample orphan-file finding, or run the read-only Inspector against an approved scope. The <Link href="/reports/polaris">sample report</Link> shows how object findings and their evidence are presented.</p>
       <p className="guide-sources">Primary references: <a href="https://iceberg.apache.org/docs/latest/maintenance/" target="_blank" rel="noreferrer">Apache Iceberg maintenance documentation <ArrowUpRight size={13}/></a> · <a href="https://iceberg.apache.org/spec/" target="_blank" rel="noreferrer">Apache Iceberg specification <ArrowUpRight size={13}/></a> · <a href="https://docs.aws.amazon.com/glue/latest/dg/optimizer-notes.html" target="_blank" rel="noreferrer">AWS Glue optimizer limitations <ArrowUpRight size={13}/></a></p>
-      <Link className="button outline-button" href="/guides/iceberg-snapshot-retention">Next: Iceberg snapshot retention <ArrowUpRight size={15}/></Link>
+      <Link className="button outline-button" href="/guides/iceberg-snapshot-retention">Next: Iceberg snapshot retention <ArrowUpRight size={15}/></Link>{" "}
+      <Link className="button outline-button" href="/guides/iceberg-storage-cost-investigation">Investigate storage costs <ArrowUpRight size={15}/></Link>
     </div>
   </article>;
 }
