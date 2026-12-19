@@ -122,7 +122,7 @@ def test_lifecycle_schedule_output_is_bounded():
     assert len(projection["schedules"]) == 100
 
 
-def test_lifecycle_sample_date_rules_only_count_versions_before_reached_date():
+def test_lifecycle_sample_date_rules_remain_active_for_later_versions():
     from datetime import timedelta
 
     now = datetime(2026, 12, 18, tzinfo=UTC)
@@ -135,8 +135,8 @@ def test_lifecycle_sample_date_rules_only_count_versions_before_reached_date():
         {"Key": "warehouse/old", "IsLatest": True, "LastModified": boundary - timedelta(seconds=1)},
         {"Key": "warehouse/new", "IsLatest": True, "LastModified": boundary},
     ], now)
-    assert sample["pastConfiguredAgeByAction"] == {"current_expiration": 1, "transition": 0}
-    assert sample["pastConfiguredAge"] == 1
+    assert sample["pastConfiguredAgeByAction"] == {"current_expiration": 2, "transition": 0}
+    assert sample["pastConfiguredAge"] == 2
 
 
 def test_lifecycle_schedule_distinguishes_prefix_and_conditional_rules():
@@ -184,6 +184,21 @@ def test_lifecycle_sample_counts_overlapping_actions_once_per_version():
     sample = live.lifecycle_sample(projection, versions, now)
     assert sample["pastConfiguredAge"] == 1
     assert sample["pastConfiguredAgeByAction"] == {"current_expiration": 1, "transition": 1}
+
+
+def test_lifecycle_sample_rounds_age_to_next_utc_midnight():
+    from datetime import timedelta, timezone
+
+    projection = live.lifecycle_projection([
+        {"Status": "Enabled", "Expiration": {"Days": 3}},
+    ], "warehouse/")
+    modified = datetime(2026, 12, 15, 10, 30, tzinfo=UTC)
+    versions = [{"Key": "warehouse/a", "IsLatest": True,
+                 "LastModified": modified.astimezone(timezone(timedelta(hours=5, minutes=30)))}]
+    before = datetime(2026, 12, 19, tzinfo=UTC) - timedelta(microseconds=1)
+    boundary = datetime(2026, 12, 19, tzinfo=UTC)
+    assert live.lifecycle_sample(projection, versions, before)["pastConfiguredAge"] == 0
+    assert live.lifecycle_sample(projection, versions, boundary)["pastConfiguredAge"] == 1
 
 
 def test_preflight_checks_each_glue_namespace_and_reports_truncation(monkeypatch):

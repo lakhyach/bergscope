@@ -171,18 +171,29 @@ def lifecycle_sample(projection, versions, now):
             if isinstance(scheduled_date, str):
                 try:
                     boundary = datetime.fromisoformat(scheduled_date)
-                    date_reached = boundary.utcoffset() is not None and now >= boundary and modified < boundary
+                    # Date-based S3 rules remain in effect for later objects as well.
+                    date_reached = boundary.utcoffset() is not None and now >= boundary
                 except ValueError:
                     pass
-            if date_reached or (type(days) is int and 0 < days <= 36500 and now - modified >= timedelta(days=days)):
+            age_reached = False
+            if type(days) is int and 0 < days <= 36500:
+                # S3 rounds creation time plus the configured days up to the next UTC midnight.
+                try:
+                    threshold = (modified.astimezone(UTC) + timedelta(days=days)).replace(
+                        hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+                    age_reached = now >= threshold
+                except OverflowError:
+                    pass
+            if date_reached or age_reached:
                 matches.add(index)
                 by_action[rule["action"]].add(index)
     return {"currentVersionsSampled": len(current), "pastConfiguredAge": len(matches),
             "pastConfiguredAgeByAction": {action: len(indices) for action, indices in by_action.items()},
             "scheduleListTruncated": bool(projection and projection["scheduleCount"] > len(schedules)),
-            "limitations": "Bounded listing only. Age overlap excludes tag/size rules, noncurrent versions "
-                           "and provider rounding or processing. Date rules count only versions modified before "
-                           "the configured date. It does not establish eligibility or deletion."}
+            "limitations": "Bounded listing only. Age rules use the next UTC midnight as in AWS S3. "
+                           "Other S3-compatible providers may differ. The sample excludes tag/size rules, "
+                           "noncurrent versions and provider processing. Date rules remain active after their "
+                           "configured date. It does not establish eligibility or deletion."}
 
 
 def connection_preflight(workspace, config: CaptureConfig):
