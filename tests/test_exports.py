@@ -1,4 +1,5 @@
 import csv
+import json
 from io import StringIO
 
 from iceberg_ledger.exports import (
@@ -51,6 +52,16 @@ def test_findings_csv_escapes_spreadsheet_formulas_and_preserves_fingerprint():
     assert rows[0]["path"] == "s3://lake/a,b"
     assert rows[0]["version"] == "'=1+1"
     assert rows[0]["monthly_usd"] == ""
+    assert rows[0]["eligibility_reasons_json"] == ""
+
+
+def test_findings_csv_preserves_signed_exclusion_reasons():
+    finding = {"path": "s3://lake/key", "version": "v1", "bytes": 42, "category": "retained-version",
+               "eligibleEstimate": False, "eligibilityReasons": ["Capture coverage is incomplete", "Safety window"]}
+    report = {"fingerprint": "signed", "payload": {"findings": [finding, {**finding, "eligibilityReasons": []}]}}
+    rows = list(csv.DictReader(StringIO(findings_csv(report))))
+    assert json.loads(rows[0]["eligibility_reasons_json"]) == finding["eligibilityReasons"]
+    assert json.loads(rows[1]["eligibility_reasons_json"]) == []
 
 
 def test_unchanged_comparison_csv_preserves_both_fingerprints():

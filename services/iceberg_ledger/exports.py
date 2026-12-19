@@ -98,13 +98,15 @@ def findings_csv(report):
     output = io.StringIO(newline="")
     writer = csv.writer(output)
     writer.writerow(["report_fingerprint", "path", "version", "bytes", "category", "eligible_estimate", "monthly_usd",
-                     "storage_class", "billable_bytes", "latest"])
+                     "storage_class", "billable_bytes", "latest", "eligibility_reasons_json"])
 
     for finding in report["payload"]["findings"]:
         writer.writerow([spreadsheet_cell(value) for value in (report["fingerprint"], finding["path"], finding["version"],
                          finding["bytes"], finding["category"], finding["eligibleEstimate"],
                          finding.get("monthlyUsd") if finding["eligibleEstimate"] else None,
-                         finding.get("storageClass"), finding.get("billableBytes"), finding.get("latest"))])
+                         finding.get("storageClass"), finding.get("billableBytes"), finding.get("latest"),
+                         json.dumps(finding["eligibilityReasons"], ensure_ascii=False)
+                         if "eligibilityReasons" in finding else None)])
     return output.getvalue()
 
 
