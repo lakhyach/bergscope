@@ -144,9 +144,7 @@ export function Dashboard(p:Props) {
   const dialog=useRef<HTMLDialogElement>(null);
   const latest=runs[0];
   const completed=runs.filter(r=>r.status==="completed");
-  const report=p.aggregate?.latestCustomerRun ?? completed.find(r=>r.source !== "Synthetic sandbox")
-    ?? completed.find(r=>r.source === "Synthetic sandbox"), s=report?.summary;
-  const synthetic=report?.source === "Synthetic sandbox";
+  const report=p.aggregate?.latestCustomerRun ?? completed.find(r=>r.source !== "Synthetic sandbox"), s=report?.summary;
   const scansUnavailable=p.unavailable.includes("scans");
   const summaryUnavailable=p.unavailable.includes("dashboard/summary");
   const activityUnavailable=p.unavailable.includes("scans/activity");
@@ -155,7 +153,7 @@ export function Dashboard(p:Props) {
   const percent=billing?.runLimit ? Math.round(billing.usedRuns*100/billing.runLimit) : null;
   const plan=billing?.account?.plan.replaceAll("_"," ");
   const activity=p.runActivity.slice(-30).map(a=>a.runs);
-  const history=completed.filter(r=>synthetic ? r.source === "Synthetic sandbox" : r.source !== "Synthetic sandbox")
+  const history=completed.filter(r=>r.source !== "Synthetic sandbox")
     .slice(0,20).reverse().flatMap(r=>r.summary?[r.summary]:[]);
   const items:[string,number|undefined][]=[["Metadata",s?.referenceCounts?.metadata],["Snapshots",s?.snapshots],["Manifests",s?.referenceCounts?.manifests],["Data files",s?.referenceCounts?.data],["Versions",s?.versions]];
   const navigate=(id:PageId)=>{setMenu(false);go(id);};
@@ -179,7 +177,7 @@ export function Dashboard(p:Props) {
       <h1 className={tab==="overview"?"ice-hidden":"ice-title"}>{pages.find(([id])=>id===tab)?.[1]}</h1>
       <header className="ice-top">
         <button onClick={()=>go("monitor")}><i style={{background:p.monitors?"#16c78c":"#a8a3bc"}}/><span>{p.unavailable.includes("monitors")?"Monitor status unavailable":!p.dataReady?"Loading…":p.monitors?"Monitor Active":"No active monitors"}<small>Iceberg storage monitoring</small></span></button>
-        <button onClick={()=>go("runs")}><span><small>Latest run</small><b className={latest?.status==="completed"?"good":""}>{scansUnavailable?"Unavailable":latest?.status??"—"}</b></span>{!activityUnavailable && <Spark values={activity} label="Accepted runs per day · 30 days"/>}</button>
+        <button onClick={()=>go("runs")}><span><small>{latest?.source === "Synthetic sandbox" ? "Latest run · practice" : "Latest run"}</small><b className={latest?.status==="completed"?"good":""}>{scansUnavailable?"Unavailable":latest?.status??"—"}</b></span>{!activityUnavailable && <Spark values={activity} label="Accepted runs per day · 30 days, including practice"/>}</button>
         <button onClick={open}><span><small>Tables</small>{fmt(s?.tables)}</span><span><small>Duration</small>{duration===null?"—":[Math.floor(duration/3600),Math.floor(duration/60)%60,duration%60].map(v=>String(v).padStart(2,"0")).join(":")}</span></button>
         <button onClick={()=>go(current.role==="owner"?"billing":"settings")}><span className="quota" style={{background:"conic-gradient(var(--ds-violet) "+(percent??0)+"%,var(--ops-line) 0)"}}/><span><small>Run quota</small>{percent===null?"—":percent+"%"}</span><Ellipsis/></button>
       </header>
@@ -187,12 +185,12 @@ export function Dashboard(p:Props) {
       {tab==="overview" && <div className="ice-layout">
         <section className="ice-center">
           <div className="ice-totals">
-            <div>Observed storage<strong>{bytes(s?.observedBytes)}</strong><small>{scansUnavailable?"Last available data":synthetic?"Synthetic sample":report?"Latest completed scan":"No completed scans"}</small></div>
+            <div>Observed storage<strong>{bytes(s?.observedBytes)}</strong><small>{scansUnavailable?"Last available data":report?"Latest customer scan":"No customer scans"}</small></div>
             <div className="halo"><BergscopeMark/></div>
             <div>Recoverable<strong>{bytes(s?.wastedBytes)}</strong><small>{s?.coverageIssues?"Check coverage":"Estimated candidates"}</small></div>
           </div>
           <section className="ice-map pane">
-            <div><h2>Storage map (Apache Iceberg)</h2><small>{synthetic?"Synthetic sample · reference schematic":report?"Reference schematic · select a category for its observed count":"Upload a bundle to see storage counts"}</small></div>
+            <div><h2>Storage map (Apache Iceberg)</h2><small>{report?"Reference schematic · select a category for its observed count":"Upload a bundle or connect a read-only scope"}</small></div>
             {report && <button onClick={()=>dialog.current?.showModal()}>Expand view <Maximize size={14}/></button>}
             {report ? <MapArt {...{items,focus,setFocus}}/> : <div className="map-empty" role="status">
               {scansUnavailable ? "Scan data unavailable. Refresh to try again." : p.dataReady ? "Complete an evidence run to populate the storage map." : "Loading evidence runs…"}
@@ -214,7 +212,6 @@ export function Dashboard(p:Props) {
         <aside className="ice-summary pane">
           <h2>Evidence summary</h2><div className="halo"><BergscopeMark/></div>
           <Spark values={history.flatMap(h=>h.versions??[])} label="Object versions by completed run"/>
-          {synthetic && <small className="sample-notice">Synthetic sample evidence. Connect a read-only scope for customer data.</small>}
           <div className="ice-tabs">{["Overview","Scope","Findings","Exports"].map(t=><button key={t} aria-pressed={panel===t} onClick={()=>setPanel(t)}>{t}</button>)}</div>
           {panel==="Overview"?<>
             <div className="pane">Storage estimate<strong>{priceAvailable(s)?"$"+Number(s?.monthlyUsd).toFixed(2):"—"} / month</strong><small>{s && !priceAvailable(s) ? "Candidate storage rates missing" : "Estimated recoverable cost"}{priceAvailable(s) && s?.unpricedBytes?" · partial":""}</small><Spark label="Monthly estimate by run" values={history.flatMap(h=>priceAvailable(h) && h.monthlyUsd!=null?[Number(h.monthlyUsd)]:[])}/></div>
