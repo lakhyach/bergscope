@@ -110,3 +110,15 @@ def test_class_comparison_csv_preserves_scope_and_neutralizes_formula():
     assert row["later_fingerprint"] == "b"
     assert row["delta_bytes"] == "4"
     assert row["after_unpriced_bytes"] == "9"
+
+def test_policy_comparison_csv_distinguishes_unset_and_escapes_cells():
+    from iceberg_ledger.exports import policy_comparison_csv
+
+    comparison = {"before": "a", "after": "b", "policyChanges": [
+        {"table": "=table", "section": "refs", "name": "audit", "beforePresent": True,
+         "afterPresent": False, "before": {"type": "tag"}, "after": None}]}
+    row = next(csv.DictReader(StringIO(policy_comparison_csv(comparison))))
+    assert row["table"] == "'=table"
+    assert row["before_value"] == '{"type": "tag"}'
+    assert row["after_value"] == ""
+    assert row["after_present"] == "False"

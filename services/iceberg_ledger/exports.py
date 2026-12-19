@@ -73,6 +73,23 @@ def class_comparison_csv(comparison):
     return output.getvalue()
 
 
+def policy_comparison_csv(comparison):
+    """Export observed policy changes with explicit missing-value markers."""
+    import json
+
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(["baseline_fingerprint", "later_fingerprint", "table", "section", "setting",
+                     "before_present", "after_present", "before_value", "after_value"])
+    for row in comparison["policyChanges"]:
+        writer.writerow(map(spreadsheet_cell, (
+            comparison["before"], comparison["after"], row["table"], row["section"], row["name"],
+            row["beforePresent"], row["afterPresent"],
+            json.dumps(row["before"], sort_keys=True) if row["beforePresent"] else "",
+            json.dumps(row["after"], sort_keys=True) if row["afterPresent"] else "")))
+    return output.getvalue()
+
+
 def findings_csv(report):
     """Export observed findings for review, neutralizing spreadsheet formulas."""
     output = io.StringIO(newline="")

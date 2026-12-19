@@ -172,6 +172,10 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
       {result.policyChanges && <details>
         <summary>Retention policy changes ({result.policyChanges.length.toLocaleString()})</summary>
         <p>These are observed table properties and reference retention settings. Policy changes do not establish that files were removed.</p>
+        {!!result.policyChanges.length && <a className="button outline-button compact" href={"/api/" + root + "compare?before=" + encodeURIComponent(before)
+          + "&after=" + encodeURIComponent(after) + "&format=policy-csv"} download="bergscope-policy-changes.csv">
+          <Download size={15}/> Download policy changes CSV
+        </a>}
         {result.policyChanges.length ? <ul>{result.policyChanges.map(row =>
           <li key={row.table + row.section + row.name}><strong>{row.table} · {row.name}</strong>
             <small>{row.section}: {row.beforePresent ? JSON.stringify(row.before) : "Not set"} → {row.afterPresent ? JSON.stringify(row.after) : "Not set"}</small>
