@@ -18,3 +18,11 @@ source, provider and currency. Amounts remain in each currency's minor units.
 This gross view excludes refunds, fees, tax adjustments and exchange-rate conversion.
 Reconcile against provider settlement and refund records before reporting net revenue.
 Use a restricted reporting environment for low-count groups.
+
+`growth/cohort-outcomes.sql` adds signup-week and acquisition-source cohorts,
+median time to the first retained coverage-complete non-synthetic report, and
+week-two/week-five repeat usage. Eligible denominators include only workspaces
+old enough to finish each window. Repeat activity requires a completed
+non-synthetic run, even if its coverage was incomplete. Paid workspaces have a
+recorded invoice, not necessarily net settled revenue. Deleted reports reduce
+observed activation and retention. Suppress small cohorts before sharing.

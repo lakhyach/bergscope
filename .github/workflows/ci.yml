@@ -30,6 +30,8 @@ jobs:
       - run: npm run lint && npm run typecheck && npm run build
         working-directory: apps/web
       - run: docker compose up -d --build --wait
+      - name: Verify cohort reporting SQL
+        run: python scripts/test-cohort-report.py | docker compose exec -T postgres psql -U postgres -d ledger -v ON_ERROR_STOP=1
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
