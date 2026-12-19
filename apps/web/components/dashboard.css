@@ -297,6 +297,8 @@ main .shell.auth-page:has(.ice){
 /* Optional first-run guidance stays below the overview visualization. */
 .ice .overview-guidance:empty,
 .ice .overview-guidance:not(:has(> *)) { display:none }
+.ice .workspace-stage .overview-onboarding { margin-top:12px; padding:12px 16px; }
+.ice .overview-onboarding:not([open]) > :not(summary) { display:none; }
 .ice .overview-onboarding summary { cursor:pointer; font-weight:600; color:var(--ds-violet-deep) }
 .ice .overview-onboarding[open] summary { margin-bottom:10px }
 .ice .overview-onboarding li { margin:.45em 0 }

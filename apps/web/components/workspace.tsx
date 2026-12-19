@@ -873,27 +873,6 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
     view={id => {if (id !== selected) selectRun(id); navigate("reports");}}>
     {tab === "settings" && account}
     <div aria-live="polite">{refreshIssues.length > 0 && <p className="inline-note" role="status">Some workspace data could not be refreshed ({refreshIssues.join(", ")}). Displayed values may be out of date. Use Refresh to try again.</p>}{error && <p className="errors" role="alert">{error}</p>}{message && <p className="inline-note">{message}</p>}</div>
-    {tab === "runs" && dataReady && !runs.some(run => run.status === "completed" && run.source !== "Synthetic sandbox") && <details className="surface overview-onboarding">
-      <summary>Complete your first evidence review</summary>
-      <p>Start with a bounded, read-only scope. A completed report from your own scope will populate the overview with your results.</p>
-      {runs.some(run => run.status === "completed" && run.source === "Synthetic sandbox") && <p className="inline-note">
-        A synthetic report is available for practice. Connect your own scope or upload your own metadata to review customer evidence.
-      </p>}
-      <p>Need to learn the workflow first? Download a synthetic metadata bundle and upload it from Evidence runs. Sample runs use your workspace’s monthly allowance and do not inspect your cloud.</p>
-      <Link className="button outline-button compact" href="/api/demo/polaris/bundle" download prefetch={false}>
-        <Download size={15}/> Download synthetic bundle</Link>
-      <button type="button" className="button plain compact" onClick={() => { setRunIntent("upload"); navigate("runs"); }}>
-        Open upload</button>
-      <ol>
-        <li>Prepare an Iceberg metadata bundle or check your cloud connection.
-          <button className="button outline-button compact" onClick={() => navigate(admin ? "monitor" : "runs")}>
-            {admin ? "Check connection" : "Open evidence runs"}</button></li>
-        <li>Submit a scoped run and wait for the analysis to finish.
-          <button className="button outline-button compact" onClick={() => navigate("runs")}>Open evidence runs</button></li>
-        <li>Review coverage gaps, candidate versions and the signed report before making decisions.
-          <button className="button outline-button compact" onClick={() => navigate("reports")}>Open reports</button></li>
-      </ol>
-    </details>}
     {(tab === "runs" || tab === "reports") && <>
       {tab === "reports" && <CompareEvidence runs={[...listed, ...runs.filter(run => !listed.some(item => item.id === run.id))]} root={root}/>}
       {tab === "reports" && <section className="surface"><h2>Review queue</h2>
@@ -980,6 +959,27 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
         </>}
       </div>}
     </>}
+    {tab === "runs" && dataReady && !runs.some(run => run.status === "completed" && run.source !== "Synthetic sandbox") && <details className="surface overview-onboarding">
+      <summary>Complete your first evidence review</summary>
+      <p>Start with a bounded, read-only scope. A completed report from your own scope will populate the overview with your results.</p>
+      {runs.some(run => run.status === "completed" && run.source === "Synthetic sandbox") && <p className="inline-note">
+        A synthetic report is available for practice. Connect your own scope or upload your own metadata to review customer evidence.
+      </p>}
+      <p>Need to learn the workflow first? Download a synthetic metadata bundle and upload it from Evidence runs. Sample runs use your workspace’s monthly allowance and do not inspect your cloud.</p>
+      <Link className="button outline-button compact" href="/api/demo/polaris/bundle" download prefetch={false}>
+        <Download size={15}/> Download synthetic bundle</Link>
+      <button type="button" className="button plain compact" onClick={() => { setRunIntent("upload"); navigate("runs"); }}>
+        Open upload</button>
+      <ol>
+        <li>Prepare an Iceberg metadata bundle or check your cloud connection.
+          <button className="button outline-button compact" onClick={() => navigate(admin ? "monitor" : "runs")}>
+            {admin ? "Check connection" : "Open evidence runs"}</button></li>
+        <li>Submit a scoped run and wait for the analysis to finish.
+          <button className="button outline-button compact" onClick={() => navigate("runs")}>Open evidence runs</button></li>
+        <li>Review coverage gaps, candidate versions and the signed report before making decisions.
+          <button className="button outline-button compact" onClick={() => navigate("reports")}>Open reports</button></li>
+      </ol>
+    </details>}
     {tab === "monitor" && <>
       {admin && <form className="surface form-stack" onSubmit={live} onChange={() => setPreflight(null)}>
         <h2>Connect a read-only scope</h2><p>Use one dedicated prefix and list every current table owner for that prefix. Keep the workspace ID as the AWS role ExternalId. Live AWS scans also require Bergscope’s hosted AWS identity; if that is not enabled, use the Inspector CLI to create an offline bundle.</p>
