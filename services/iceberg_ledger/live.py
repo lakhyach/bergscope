@@ -148,7 +148,7 @@ def lifecycle_projection(rules, scope_prefix):
             "limitations": "Prefix overlap only. Tags, sizes, object ages and provider processing state are not evaluated."}
 
 
-def lifecycle_sample(projection, versions, now):
+def lifecycle_sample(projection, versions, now, delete_markers=()):
     """Estimate age overlap for a bounded listing. Never assert lifecycle eligibility."""
     schedules = projection.get("schedules", []) if projection else []
     current = [v for v in versions if v.get("IsLatest") is True and v.get("LastModified")]
@@ -187,12 +187,55 @@ def lifecycle_sample(projection, versions, now):
             if date_reached or age_reached:
                 matches.add(index)
                 by_action[rule["action"]].add(index)
+    # A noncurrent age starts when its successor was created, including a delete marker.
+    # Ambiguous timestamps and versions requiring a retained-version count are excluded.
+    by_key = {}
+    for version in [*versions, *delete_markers]:
+        modified = version.get("LastModified")
+        if isinstance(modified, datetime) and modified.utcoffset() is not None:
+            by_key.setdefault(version.get("Key"), []).append(version)
+    noncurrent = {"noncurrent_expiration": 0, "noncurrent_transition": 0}
+    evaluated = 0
+    for key, group in by_key.items():
+        if not isinstance(key, str):
+            continue
+        ordered = sorted(group, key=lambda v: v["LastModified"], reverse=True)
+        for index, version in enumerate(ordered):
+            if version.get("IsLatest") is not False or index == 0:
+                continue
+            successor = ordered[index - 1]["LastModified"]
+            modified = version["LastModified"]
+            if successor <= modified or (index > 1 and ordered[index - 2]["LastModified"] == successor):
+                continue
+            evaluated += 1
+            matched = set()
+            for rule in schedules:
+                if (rule.get("scope") != "prefix_only" or rule.get("prefix") is None
+                        or not key.startswith(rule["prefix"]) or rule["action"] not in noncurrent):
+                    continue
+                schedule = rule["schedule"]
+                if "NewerNoncurrentVersions" in schedule:
+                    continue
+                days = schedule.get("NoncurrentDays")
+                if type(days) is not int or not 0 < days <= 36500:
+                    continue
+                try:
+                    threshold = (successor.astimezone(UTC) + timedelta(days=days)).replace(
+                        hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+                except OverflowError:
+                    continue
+                if now >= threshold:
+                    matched.add(rule["action"])
+            for action in matched:
+                noncurrent[action] += 1
     return {"currentVersionsSampled": len(current), "pastConfiguredAge": len(matches),
+            "noncurrentVersionsEvaluated": evaluated, "noncurrentPastConfiguredAgeByAction": noncurrent,
             "pastConfiguredAgeByAction": {action: len(indices) for action, indices in by_action.items()},
             "scheduleListTruncated": bool(projection and projection["scheduleCount"] > len(schedules)),
             "limitations": "Bounded listing only. Age rules use the next UTC midnight as in AWS S3. "
-                           "Other S3-compatible providers may differ. The sample excludes tag/size rules, "
-                           "noncurrent versions and provider processing. Date rules remain active after their "
+                           "Other S3-compatible providers may differ. Noncurrent age uses an observed successor; "
+                           "rules with retained-version counts and ambiguous timestamps are excluded. "
+                           "Tag/size rules and provider processing are not evaluated. Date rules remain active after their "
                            "configured date. It does not establish eligibility or deletion."}
 
 
@@ -309,7 +352,8 @@ def connection_preflight(workspace, config: CaptureConfig):
         listing = s3.list_object_versions(Bucket=config.scope.bucket, Prefix=config.scope.prefix, MaxKeys=100)
         add("Scoped version inventory", "pass", "The role can list object versions at the configured prefix.")
         if projection:
-            projection["sample"] = lifecycle_sample(projection, listing.get("Versions", []), datetime.now(UTC))
+            projection["sample"] = lifecycle_sample(projection, listing.get("Versions", []), datetime.now(UTC),
+                                                     listing.get("DeleteMarkers", []))
             projection["sample"]["listingTruncated"] = bool(listing.get("IsTruncated"))
     except (ClientError, BotoCoreError, OSError) as error:
         add("Scoped version inventory", "fail", detail_for(error, "ListBucketVersions"))

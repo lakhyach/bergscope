@@ -201,6 +201,25 @@ def test_lifecycle_sample_rounds_age_to_next_utc_midnight():
     assert live.lifecycle_sample(projection, versions, boundary)["pastConfiguredAge"] == 1
 
 
+def test_noncurrent_sample_uses_successor_including_delete_markers():
+    from datetime import timedelta
+
+    now = datetime(2026, 12, 19, tzinfo=UTC)
+    projection = live.lifecycle_projection([{
+        "Status": "Enabled", "NoncurrentVersionExpiration": {"NoncurrentDays": 3},
+        "NoncurrentVersionTransitions": [{"NoncurrentDays": 1, "NewerNoncurrentVersions": 2}],
+    }], "warehouse/")
+    versions = [{"Key": "warehouse/a", "IsLatest": False, "LastModified": now - timedelta(days=90)}]
+    markers = [{"Key": "warehouse/a", "IsLatest": True, "LastModified": now - timedelta(days=4, hours=2)}]
+    sample = live.lifecycle_sample(projection, versions, now, markers)
+    assert sample["noncurrentVersionsEvaluated"] == 1
+    assert sample["noncurrentPastConfiguredAgeByAction"] == {
+        "noncurrent_expiration": 1, "noncurrent_transition": 0}
+    assert live.lifecycle_sample(projection, versions, now)["noncurrentVersionsEvaluated"] == 0
+    markers[0]["LastModified"] = now - timedelta(days=1)
+    assert live.lifecycle_sample(projection, versions, now, markers)["noncurrentPastConfiguredAgeByAction"]["noncurrent_expiration"] == 0
+
+
 def test_preflight_checks_each_glue_namespace_and_reports_truncation(monkeypatch):
     config = CaptureConfig(scope={"bucket": "customer-lake", "prefix": "warehouse"},
                            role_arn="arn:aws:iam::123456789012:role/BergscopeReadOnly",
