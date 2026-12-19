@@ -17,9 +17,6 @@ def test_object_lock_preflight_is_advisory_and_does_not_expose_retention_details
 
     class S3:
         def get_object_lock_configuration(self, **kwargs):
-            return {}
-
-        def get_object_lock_configuration(self, **kwargs):
             return {"ObjectLockConfiguration": {"ObjectLockEnabled": "Enabled", "Rule": {"private": "secret"}}}
 
         def get_bucket_versioning(self, **kwargs):
@@ -50,6 +47,9 @@ def test_lifecycle_rules_are_context_only(monkeypatch):
                            connection="minio", metadata=["s3://customer-lake/warehouse/metadata/v1.json"])
 
     class S3:
+        def get_object_lock_configuration(self, **kwargs):
+            return {}
+
         def get_bucket_versioning(self, **kwargs):
             return {"Status": "Enabled"}
 
@@ -206,6 +206,9 @@ def test_preflight_checks_each_glue_namespace_and_reports_truncation(monkeypatch
             return {"TableList": [], "NextToken": "more"}
 
     class S3:
+        def get_object_lock_configuration(self, **kwargs):
+            return {}
+
         def get_bucket_versioning(self, **kwargs):
             return {"Status": "Enabled"}
 
@@ -246,6 +249,9 @@ def test_preflight_uses_bounded_read_only_checks_and_returns_no_object_data(monk
             return STS()
 
     class S3:
+        def get_object_lock_configuration(self, **kwargs):
+            return {}
+
         def get_bucket_lifecycle_configuration(self, **kwargs):
             calls.append(("get_bucket_lifecycle_configuration", kwargs))
             return {"Rules": []}
@@ -295,6 +301,9 @@ def test_preflight_reports_unversioned_bucket_as_warning_and_no_metadata_as_inco
             return STS()
 
     class S3:
+        def get_object_lock_configuration(self, **kwargs):
+            return {}
+
         def get_bucket_lifecycle_configuration(self, **kwargs):
             return {"Rules": []}
 
@@ -359,6 +368,9 @@ def test_preflight_selects_glue_metadata_inside_scope_across_pages(monkeypatch):
             return STS() if service == "sts" else Glue()
 
     class S3:
+        def get_object_lock_configuration(self, **kwargs):
+            return {}
+
         def get_bucket_versioning(self, **kwargs):
             return {"Status": "Enabled"}
 
@@ -384,6 +396,9 @@ def test_preflight_rejects_metadata_read_denied(monkeypatch):
                            connection="minio", metadata=["s3://customer-lake/warehouse/metadata/v1.json"])
 
     class S3:
+        def get_object_lock_configuration(self, **kwargs):
+            return {}
+
         def get_bucket_lifecycle_configuration(self, **kwargs):
             return {"Rules": []}
 
@@ -416,6 +431,9 @@ def test_preflight_checks_multiple_selected_metadata_objects(monkeypatch):
     reads = []
 
     class S3:
+        def get_object_lock_configuration(self, **kwargs):
+            return {}
+
         def get_bucket_versioning(self, **kwargs):
             return {"Status": "Enabled"}
 
