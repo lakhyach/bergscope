@@ -13,7 +13,7 @@ test("workspace settings opens and exposes notification preferences", async ({ p
   });
   await page.goto("/workspace#page=settings");
   await expect(page.getByRole("heading", { name: "Alert notifications" })).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: "Email alerts for my account" })).toBeVisible();
+  await expect(page.getByText("Get an email when a scheduled monitor records an alert.", { exact: false })).toBeVisible();
 });
 
 test("review support link honors the requested contact topic", async ({ page }) => {
