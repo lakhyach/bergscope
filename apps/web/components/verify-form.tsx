@@ -12,6 +12,7 @@ type Result = { valid?: boolean; trustedIssuer?: boolean; registered?: boolean; 
   trustedReviewHistory?: boolean;
   packetSignatureValid?: boolean; packetTrustedIssuer?: boolean;
   sameIssuerKey?: boolean;
+  issuerKeySha256?: string; packetKeySha256?: string;
   reviewEventCount?: number; reviewHistoryNotice?: string };
 
 export function VerifyForm() {
@@ -71,6 +72,9 @@ export function VerifyForm() {
         {result.packetSignatureValid && result.sameIssuerKey === false && <p className="inline-note" role="status">
           The report and review packet were signed by different keys. Verify both issuers independently before relying on the review history.
         </p>}
+        {result.issuerKeySha256 && <p className="wrap">Report issuer key SHA-256 <code>{result.issuerKeySha256}</code></p>}
+        {result.packetKeySha256 && result.sameIssuerKey === false && <p className="wrap">Packet issuer key SHA-256 <code>{result.packetKeySha256}</code></p>}
+        {result.issuerKeySha256 && <p className="inline-note">Compare the key fingerprint with a value obtained directly from the issuer through a trusted channel.</p>}
         {result.reviewPacket && result.valid && <p className="inline-note">{result.trustedReviewHistory
           ? "Review history is signed by the same trusted Bergscope key as the report."
           : "Review history is not authenticated by the same trusted Bergscope key as the report. Verify the issuing workspace independently."}</p>}

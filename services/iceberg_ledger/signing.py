@@ -55,6 +55,7 @@ def verify(report: dict, trusted_keys=()) -> dict:
         key = Ed25519PublicKey.from_public_bytes(raw_key)
         key.verify(base64.b64decode(report["signature"], validate=True), fingerprint)
         return {"valid": True, "trustedIssuer": raw_key in trusted_keys,
+                "issuerKeySha256": hashlib.sha256(raw_key).hexdigest(),
                 "fingerprint": fingerprint.hex(), "issuedAt": report["issuedAt"]}
     except (KeyError, TypeError, ValueError, InvalidSignature, RecursionError, OverflowError):
         return {"valid": False, "trustedIssuer": False}
@@ -91,6 +92,8 @@ def verify_review_packet(packet: dict, trusted_keys=()) -> dict:
             packet_result = verify(signed, trusted_keys)
             result["packetSignatureValid"] = packet_result["valid"]
             result["packetTrustedIssuer"] = packet_result["trustedIssuer"]
+            if packet_result.get("issuerKeySha256"):
+                result["packetKeySha256"] = packet_result["issuerKeySha256"]
             result["sameIssuerKey"] = (isinstance(packet["report"], dict)
                                        and authentication.get("publicKey") == packet["report"].get("publicKey"))
             if not packet_result["valid"]:
@@ -105,7 +108,7 @@ def verify_review_packet(packet: dict, trusted_keys=()) -> dict:
             raise ValueError("Packet generation time must include a timezone")
 
         report_result = verify(packet["report"], trusted_keys)
-        result.update({key: report_result[key] for key in ("trustedIssuer", "fingerprint", "issuedAt")
+        result.update({key: report_result[key] for key in ("trustedIssuer", "fingerprint", "issuedAt", "issuerKeySha256")
                        if key in report_result})
         result["reportSignatureValid"] = bool(report_result["valid"])
         if not report_result["valid"]:

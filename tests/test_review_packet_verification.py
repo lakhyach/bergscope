@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 import sys
 from copy import deepcopy
@@ -31,6 +32,7 @@ def test_review_packet_checks_report_and_fingerprint_links():
 
     assert result["valid"] is True
     assert result["trustedIssuer"] is True
+    assert result["issuerKeySha256"] == hashlib.sha256(key.public_key().public_bytes_raw()).hexdigest()
     assert result["reportSignatureValid"] is True
     assert result["reviewPacketConsistent"] is True
     assert result["reviewCaseStatus"] == "approved"
@@ -76,6 +78,8 @@ def test_packet_reports_distinct_signing_keys():
     result = verify_review_packet(packet)
     assert result["valid"] is True
     assert result["sameIssuerKey"] is False
+    assert result["packetKeySha256"] == hashlib.sha256(other.public_key().public_bytes_raw()).hexdigest()
+    assert result["packetKeySha256"] != result["issuerKeySha256"]
     assert result["trustedReviewHistory"] is False
     assert result["trustedIssuer"] is False and result["packetTrustedIssuer"] is False
 
