@@ -19,6 +19,19 @@ CHANNELS = {
     "g2": "https://sell.g2.com/",
 }
 
+PUBLIC_PATHS = ("/", "/#sandbox", "/reports/polaris", "/reports/versioning", "/verify", "/pricing")
+
+
+def check_public_pages(site, opener=urlopen):
+    """Check the actual destinations used in launch copy without publishing anything."""
+    results = {}
+    for path in PUBLIC_PATHS:
+        with opener(site + path, timeout=10) as response:
+            if response.status != 200 or urlsplit(response.geturl()).hostname != urlsplit(site).hostname:
+                raise ValueError(f"Unexpected response for {path}")
+            results[path] = response.status
+    return results
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -28,7 +41,9 @@ def main():
     args = parser.parse_args()
     site = args.site.rstrip("/")
     parsed = urlsplit(site)
-    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.query or parsed.fragment:
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+            or parsed.path not in ("", "/") or parsed.query or parsed.fragment
+            or parsed.hostname.endswith((".invalid", ".localhost"))):
         parser.error("Enter a public HTTPS origin")
     args.out.mkdir(exist_ok=True, parents=True)
     copy = Path(__file__).with_name("channel-copy.md").read_text(encoding="utf-8").replace("{{site}}", site)
@@ -39,12 +54,10 @@ def main():
     if args.open_submission:
         if os.environ.get("LEDGER_LAUNCH_EXECUTE") != "1":
             parser.error("Submission mode requires LEDGER_LAUNCH_EXECUTE=1")
-        if parsed.hostname.endswith(".invalid"):
-            parser.error("Use the live deployment origin")
-        for path in ("/", "/api/demo/polaris", "/og/polaris"):
-            with urlopen(site + path, timeout=10) as response:
-                if response.status != 200:
-                    parser.error("The public deployment did not pass preflight")
+        try:
+            check_public_pages(site)
+        except (OSError, ValueError) as exc:
+            parser.error(f"Public deployment did not pass preflight: {exc}")
         url = CHANNELS[args.open_submission]
         if args.open_submission == "x":
             url += "?" + urlencode({"text": f"See what survived an Iceberg purge: {site}/#sandbox"})
