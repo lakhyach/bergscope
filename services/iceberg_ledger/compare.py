@@ -79,6 +79,31 @@ def proof_changes(left, right, limit=100, offset=0):
             "offset": start, "rows": changes[start:start + max(0, limit)]}
 
 
+def class_changes(left, right):
+    """Compare eligible candidate bytes by storage class across both signed captures."""
+    def summarize(payload):
+        groups = {}
+        for finding in payload.get("findings", []):
+            if finding.get("eligibleEstimate") is not True:
+                continue
+            name = finding.get("storageClass") or "Unknown"
+            group = groups.setdefault(name, {"bytes": 0, "unpricedBytes": 0})
+            size = finding["bytes"]
+            group["bytes"] += size
+            if finding.get("monthlyUsd") is None:
+                group["unpricedBytes"] += size
+        return groups
+
+    before, after = summarize(left), summarize(right)
+    empty = {"bytes": 0, "unpricedBytes": 0}
+    rows = []
+    for name in sorted(before.keys() | after.keys()):
+        a, b = before.get(name, empty), after.get(name, empty)
+        rows.append({"storageClass": name, "before": a, "after": b,
+                     "deltaBytes": b["bytes"] - a["bytes"]})
+    return sorted(rows, key=lambda row: (-abs(row["deltaBytes"]), row["storageClass"]))
+
+
 def compare_reports(before, after, trusted_keys=(), *, offset=0, limit=100):
     for report in (before, after):
         result = verify(report, trusted_keys)
@@ -115,6 +140,7 @@ def compare_reports(before, after, trusted_keys=(), *, offset=0, limit=100):
     return {"before": before["fingerprint"], "after": after["fingerprint"], "delta": delta,
             "costComparison": {"status": cost_status, "beforeUnpricedBytes": a.get("unpricedBytes", 0),
                                "afterUnpricedBytes": b.get("unpricedBytes", 0)},
+            "storageClassChanges": class_changes(left, right),
             "findingChanges": finding_changes(left, right, limit=limit, offset=offset),
             "proofChanges": proof_changes(left, right, limit=limit, offset=offset),
             "note": "Changes are observations, not proof of deletion or realized savings."}

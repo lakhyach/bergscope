@@ -147,3 +147,16 @@ def test_finding_changes_include_version_visibility_and_billable_bytes():
     assert result["rows"][0]["before"]["latest"] is True
     assert result["rows"][0]["after"]["latest"] is False
     assert result["rows"][0]["after"]["billableBytes"] == 30
+
+def test_class_changes_separates_unpriced_and_excluded_candidates():
+    from iceberg_ledger.compare import class_changes
+
+    before = {"findings": [
+        {"storageClass": "STANDARD", "bytes": 100, "eligibleEstimate": True, "monthlyUsd": "1"},
+        {"storageClass": "GLACIER", "bytes": 50, "eligibleEstimate": False}]}
+    after = {"findings": [
+        {"storageClass": "GLACIER", "bytes": 80, "eligibleEstimate": True, "monthlyUsd": None}]}
+    rows = class_changes(before, after)
+    assert rows[0] == {"storageClass": "STANDARD", "before": {"bytes": 100, "unpricedBytes": 0},
+                       "after": {"bytes": 0, "unpricedBytes": 0}, "deltaBytes": -100}
+    assert rows[1]["after"] == {"bytes": 80, "unpricedBytes": 80}

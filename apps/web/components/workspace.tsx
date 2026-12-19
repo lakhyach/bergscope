@@ -55,6 +55,8 @@ function findingDescription(state: FindingState | null) {
     state.monthlyUsd == null ? undefined : `$${state.monthlyUsd}/month`].filter(Boolean).join(" · ");
 }
 type Comparison = { before: string; after: string; delta: Record<string, number | string>; note: string;
+  storageClassChanges?: { storageClass: string; before: { bytes: number; unpricedBytes: number };
+    after: { bytes: number; unpricedBytes: number }; deltaBytes: number }[];
   costComparison?: { status: "comparable" | "partial_pricing" | "unavailable"; beforeUnpricedBytes: number; afterUnpricedBytes: number };
   proofChanges?: { total: number; offset: number; unchanged?: number;
     transitions?: { before: string; after: string; count: number }[]; rows: { path: string;
@@ -165,6 +167,16 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
       </p>}
       {result.costComparison?.status === "unavailable" && <p className="inline-note">Cost change unavailable for these reports.</p>}
       <p>{result.note}</p>
+      {!!result.storageClassChanges?.length && <details>
+        <summary>Candidate storage by class</summary>
+        <p>Eligible observed bytes by storage class. Changes do not establish realized savings.</p>
+        <ul>{result.storageClassChanges.map(row => <li key={row.storageClass}>
+          <strong>{row.storageClass}</strong> · {row.before.bytes.toLocaleString()} → {row.after.bytes.toLocaleString()} bytes
+          {" "}({row.deltaBytes > 0 ? "+" : ""}{row.deltaBytes.toLocaleString()})
+          {(row.before.unpricedBytes > 0 || row.after.unpricedBytes > 0) &&
+            <small>Unpriced bytes: {row.before.unpricedBytes.toLocaleString()} → {row.after.unpricedBytes.toLocaleString()}</small>}
+        </li>)}</ul>
+      </details>}
       {result.proofChanges && <details>
         <summary>Deletion target changes ({result.proofChanges.total.toLocaleString()})</summary>
         <p>Compare bounded verdicts for requested targets. A missing target was not requested in that capture.</p>
