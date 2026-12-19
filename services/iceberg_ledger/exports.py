@@ -59,6 +59,20 @@ def proof_comparison_csv(comparison):
     return output.getvalue()
 
 
+def class_comparison_csv(comparison):
+    """Export candidate bytes and pricing coverage with both source fingerprints."""
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(["baseline_fingerprint", "later_fingerprint", "storage_class",
+                     "before_candidate_bytes", "after_candidate_bytes", "delta_bytes",
+                     "before_unpriced_bytes", "after_unpriced_bytes"])
+    for row in comparison["storageClassChanges"]:
+        writer.writerow(map(spreadsheet_cell, (comparison["before"], comparison["after"], row["storageClass"],
+            row["before"]["bytes"], row["after"]["bytes"], row["deltaBytes"],
+            row["before"]["unpricedBytes"], row["after"]["unpricedBytes"])))
+    return output.getvalue()
+
+
 def findings_csv(report):
     """Export observed findings for review, neutralizing spreadsheet formulas."""
     output = io.StringIO(newline="")

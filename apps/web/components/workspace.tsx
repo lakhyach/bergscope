@@ -170,6 +170,10 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
       {!!result.storageClassChanges?.length && <details>
         <summary>Candidate storage by class</summary>
         <p>Eligible observed bytes by storage class. Changes do not establish realized savings.</p>
+        <a className="button outline-button compact" href={"/api/" + root + "compare?before=" + encodeURIComponent(before)
+          + "&after=" + encodeURIComponent(after) + "&format=class-csv"} download="bergscope-storage-classes.csv">
+          <Download size={15}/> Download storage class CSV
+        </a>
         <ul>{result.storageClassChanges.map(row => <li key={row.storageClass}>
           <strong>{row.storageClass}</strong> · {row.before.bytes.toLocaleString()} → {row.after.bytes.toLocaleString()} bytes
           {" "}({row.deltaBytes > 0 ? "+" : ""}{row.deltaBytes.toLocaleString()})

@@ -63,6 +63,7 @@ from .db import add_workspace, digest, migrate, transaction
 from .demo import DEMO_NAMES, NOW, demo_bundle
 from .engine import analyze
 from .exports import (
+    class_comparison_csv,
     comparison_csv,
     findings_csv,
     html_workpaper,
@@ -1038,7 +1039,7 @@ def retry_scan(workspace: UUID, identity: UUID, request: Request):
 @api.get("/workspaces/{workspace}/compare")
 def compare_workspace_runs(workspace: UUID, request: Request, before: UUID, after: UUID,
                            offset: int = Query(default=0, ge=0, le=400000),
-                           format: Literal["json", "csv", "proof-csv"] = "json"):
+                           format: Literal["json", "csv", "proof-csv", "class-csv"] = "json"):
     """Compare retained signed reports inside the caller's workspace."""
     workspace_access(request, workspace, api_scope="scans:read")
     if before == after:
@@ -1057,12 +1058,16 @@ def compare_workspace_runs(workspace: UUID, request: Request, before: UUID, afte
     if left["created_at"] > right["created_at"]:
         raise HTTPException(400, "Choose the earlier run as the baseline")
     try:
-        if format in {"csv", "proof-csv"}:
+        if format in {"csv", "proof-csv", "class-csv"}:
             comparison = compare_reports(left["report"], right["report"], trusted_keys(),
                                         limit=len(left["report"]["payload"].get("findings", []))
                                         + len(right["report"]["payload"].get("findings", []))
                                         + len(left["report"]["payload"].get("proof", []))
                                         + len(right["report"]["payload"].get("proof", [])))
+            if format == "class-csv":
+                return Response(class_comparison_csv(comparison), media_type="text/csv",
+                                headers={"Content-Disposition": 'attachment; filename="bergscope-storage-classes.csv"',
+                                         "Cache-Control": "no-store"})
             if format == "proof-csv":
                 return Response(proof_comparison_csv(comparison), media_type="text/csv",
                                 headers={"Content-Disposition": 'attachment; filename="bergscope-proof-comparison.csv"',

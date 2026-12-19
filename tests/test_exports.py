@@ -97,3 +97,16 @@ def test_comparison_csv_includes_version_visibility_and_billable_size():
     assert row["before_latest"] == "True"
     assert row["after_latest"] == "False"
     assert row["after_billable_bytes"] == "30"
+
+def test_class_comparison_csv_preserves_scope_and_neutralizes_formula():
+    from iceberg_ledger.exports import class_comparison_csv
+
+    result = {"before": "a", "after": "b", "storageClassChanges": [
+        {"storageClass": "=unsafe", "before": {"bytes": 5, "unpricedBytes": 0},
+         "after": {"bytes": 9, "unpricedBytes": 9}, "deltaBytes": 4}]}
+    row = next(csv.DictReader(StringIO(class_comparison_csv(result))))
+    assert row["storage_class"] == "'=unsafe"
+    assert row["baseline_fingerprint"] == "a"
+    assert row["later_fingerprint"] == "b"
+    assert row["delta_bytes"] == "4"
+    assert row["after_unpriced_bytes"] == "9"
