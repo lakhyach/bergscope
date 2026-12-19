@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Box, ChevronDown, Download, FileCode2, GitBranch, Play, ShieldCheck } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { api, Edge, Finding, leaf, number, Report, Scenario, scenarios, usd } from "@/lib/report";
 import { trackAnalyticsEvent } from "@/lib/analytics";
+import { prioritizeFindings, reviewPriority } from "@/lib/finding-priority";
 
 function Metric({ label, value, note }: { label: string; value: string; note: string }) {
   const reduceMotion = useReducedMotion();
@@ -32,6 +33,8 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
   const [tab, setTab] = useState<"findings" | "lineage" | "proof">("findings");
   const [visible, setVisible] = useState(20);
   const [filter, setFilter] = useState("");
+  const [priority, setPriority] = useState(false);
+  const findings = useMemo(() => priority ? prioritizeFindings(payload.findings) : payload.findings, [priority, payload.findings]);
   const [selectedEdge, selectEdge] = useState<Edge>();
   const [finding, selectFinding] = useState<Finding>();
   const findingEdges = finding ? payload.lineage.filter(edge => edge.path === finding.path) : [];
@@ -93,6 +96,13 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
       </div>
       <input type="search" aria-label="Filter by object path" placeholder="Filter by object path" value={filter} onChange={(event) => { setFilter(event.target.value); setVisible(20); }}/>
     </div>
+    {tab === "findings" && <div className="inline-actions">
+      <button type="button" className="button outline-button compact" aria-pressed={priority}
+        onClick={() => { setPriority(!priority); setVisible(20); }}>
+        {priority ? "Show original order" : "Prioritize review"}
+      </button>
+      {priority && <small>Priced candidates first, then unpriced candidates and excluded findings. Confirm ownership and retention before cleanup.</small>}
+    </div>}
     <motion.div key={tab} className="report-content" initial={{ opacity: 0, y: reduceMotion ? 0 : 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? .06 : .16, ease: "easeOut" }}>
     {tab === "findings" && finding && <section className="finding-detail" aria-label="Finding details">
       <div className="table-head"><strong>Object finding</strong><button type="button" className="button plain compact" onClick={() => selectFinding(undefined)}>Close details</button></div>
@@ -120,9 +130,9 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
           <span><GitBranch size={15}/> {edge.table} / {edge.snapshot}</span><ArrowRight size={14}/><span title={edge.via}>{leaf(edge.via) || "Metadata root"}</span><ArrowRight size={14}/><strong title={edge.path}>{leaf(edge.path)}</strong>
         </button>)}</div> : <table>
         <thead>{tab === "findings" ? <tr><th>Object</th><th>Version</th><th>Finding</th><th>Storage</th></tr> : <tr><th>Target</th><th>Status</th><th>Observation</th></tr>}</thead>
-        <tbody>{tab === "findings" ? payload.findings.filter((item) => item.path.toLowerCase().includes(filter.toLowerCase())).slice(0, visible).map((item) =>
+        <tbody>{tab === "findings" ? findings.filter((item) => item.path.toLowerCase().includes(filter.toLowerCase())).slice(0, visible).map((item) =>
           <tr key={item.path + item.version}><td title={item.path}><button type="button" className="finding-link" aria-pressed={finding === item} onClick={() => selectFinding(item)}>{leaf(item.path)}</button></td><td title={item.version}>{item.latest ? "Current" : "Noncurrent"}</td>
-            <td>{item.category.replaceAll("-", " ")}</td><td>{item.bytes < 1e6 ? number.format(item.bytes) + " B" : number.format(item.bytes / 1e9) + " GB"}</td></tr>) :
+            <td>{item.category.replaceAll("-", " ")}{priority && <small>{["Priced candidate", "Unpriced candidate", "Excluded"][reviewPriority(item)]}</small>}</td><td>{item.bytes < 1e6 ? number.format(item.bytes) + " B" : number.format(item.bytes / 1e9) + " GB"}</td></tr>) :
           payload.proof.filter((item) => item.path.toLowerCase().includes(filter.toLowerCase())).slice(0, visible).map((item) =>
             <tr key={item.path}><td title={item.path}>{leaf(item.path)}</td><td>{item.status}</td><td>{item.reason}</td></tr>)}</tbody>
       </table>}

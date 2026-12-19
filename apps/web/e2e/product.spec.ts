@@ -71,6 +71,10 @@ test("sandbox findings, lineage, export and signature verify", async ({ page }) 
   await page.locator(".closing-cta").getByRole("link", { name: "Run the sandbox" }).click();
   await expect(page.getByText("Retained / Leaked", { exact: true })).toBeVisible();
   await expect(page.getByText("96 GB", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Prioritize review" }).click();
+  await expect(page.getByRole("button", { name: "Show original order" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Priced candidates first", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Show original order" }).click();
   await page.getByRole("button", { name: /\.parquet/ }).first().click();
   await expect(page.getByLabel("Finding details")).toContainText("Version ID");
   await expect(page.getByLabel("Finding details")).toContainText("Recovery estimate");
