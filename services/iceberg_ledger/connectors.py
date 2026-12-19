@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from time import sleep
 
@@ -122,18 +123,22 @@ def capture_bundle(s3, scope, roots, *, targets=(), ownership_complete=False,
               and sort_versions(first) == sort_versions(after))
     if root_check:
         stable = stable and active_roots == root_check()
-    for root in roots:
-        uri = canonical_uri(root.metadata)
-        if uri not in identities:
-            stable = False
-            continue
+    # Recheck every metadata object used by the graph, including manifest lists
+    # and manifests. A root can remain unchanged while a referenced object changes.
+    if any(canonical_uri(root.metadata) not in identities for root in roots):
+        stable = False
+    def unchanged(entry):
+        uri, identity = entry
         bucket, key = location(uri)
         try:
             response = s3.head_object(Bucket=bucket, Key=key)
-            if identities[uri] != (response.get("ETag"), response.get("VersionId")):
-                stable = False
+            return bool(identity[0]) and identity == (response.get("ETag"), response.get("VersionId"))
         except ClientError:
-            stable = False
+            return False
+
+    # Bound concurrent read-only HEAD requests for large manifest sets.
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        stable = all(pool.map(unchanged, identities.items())) and stable
     discovered = targets if targets or selection else sorted(graph.baselines - set(graph.links))
     if selection:
         selector = "Baseline table, partition or retention window"

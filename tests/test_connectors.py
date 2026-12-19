@@ -1,3 +1,4 @@
+from io import BytesIO
 from time import sleep
 
 import boto3
@@ -27,6 +28,31 @@ def test_capture_preserves_metadata_provider_errors(monkeypatch, code):
     with pytest.raises(ClientError) as caught:
         capture_bundle(S3(), inventory.scope, index.roots, ownership_complete=True)
     assert caught.value is error
+
+
+@pytest.mark.parametrize("changed_suffix", ["snap-2-list.avro", "snap-2-data.avro", "00002.metadata.json"])
+def test_capture_rechecks_all_metadata_objects(monkeypatch, changed_suffix):
+    from iceberg_ledger import connectors
+
+    index, inventory, files = fixture("clean")
+    monkeypatch.setattr(connectors, "list_inventory", lambda *_: inventory)
+    checked = set()
+
+    class S3:
+        def get_object(self, *, Bucket, Key):
+            uri = f"s3://{Bucket}/{Key}"
+            return {"Body": BytesIO(files[uri]), "ETag": "original", "VersionId": "1"}
+
+        def head_object(self, *, Bucket, Key):
+            checked.add(Key)
+            return {"ETag": "changed" if Key.endswith(changed_suffix) else "original", "VersionId": "1"}
+
+    bundle = read_bundle(capture_bundle(S3(), inventory.scope, index.roots, ownership_complete=True))
+    assert any(key.endswith(changed_suffix) for key in checked)
+    assert not bundle.index.observations_stable
+    report = analyze(bundle, AnalysisOptions())
+    assert report["summary"]["wastedBytes"] == 0
+    assert any("checkpoint" in issue for issue in report["coverageIssues"])
 
 
 @mock_aws
