@@ -282,3 +282,14 @@ main .shell.auth-page:has(.ice){
  .ice .ice-map{min-height:clamp(340px,44vh,580px)}
  .ice-center{gap:12px}
 }
+
+/* Give the evidence map the primary visual area on desktop. */
+@media(min-width:1051px){
+ .ice .ice-map{min-height:clamp(400px,51vh,700px)}
+ .ice .ice-center{gap:16px}
+ .ice .ice-cards{gap:10px}
+ .ice-map .nebula>svg:first-child{width:100%;height:100%;transform:none}
+}
+@media(min-width:1051px) and (max-height:720px){
+ .ice .ice-map{min-height:360px}
+}

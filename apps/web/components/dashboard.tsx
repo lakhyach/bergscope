@@ -87,6 +87,7 @@ function MapArt({items,focus,setFocus,ink="orbitInk"}:{focus:number;setFocus:(i:
     <svg viewBox="0 0 860 400" aria-hidden="true">
       <defs><linearGradient id={ink}><stop stopColor="#71b8ff"/><stop offset=".45" stopColor="#9b45ff"/><stop offset="1" stopColor="#689eff"/></linearGradient></defs>
       <g className="ice-dust">{stars}</g>
+      <g transform="translate(430 200) scale(1.18) translate(-430 -200)">
       <g className="orbit-spin">
         {seq(23).map(i=><ellipse key={i} cx="430" cy="200" rx={74+i*4.8} ry={67+i*4.2} transform={"rotate("+i*51+" 430 200)"} fill="none" stroke={i%4?"white":"#c7a7fc"} strokeWidth=".6" opacity=".55"/>)}
         {mesh}
@@ -103,6 +104,7 @@ function MapArt({items,focus,setFocus,ink="orbitInk"}:{focus:number;setFocus:(i:
       <g fill="white">
         <path className="map-wave" style={{animationName:waveName}} d={outlines[0]} stroke={"url(#"+ink+")"} strokeWidth="1.1" fill="none"/>
         {nodes.map(([x,y],i)=><circle key={i} cx={x} cy={y} style={{animationName:waveName+"Node"+i,animationDuration:"8s",animationTimingFunction:"ease-in-out",animationIterationCount:"infinite"}} r={i%5===focus?3.3:1.95} stroke={colors[i%5]} strokeWidth={i%5===focus?1.7:1} className={i%5===focus?"ice-beacon":""}/>)}
+      </g>
       </g>
     </svg>
     <BergscopeMark/>
