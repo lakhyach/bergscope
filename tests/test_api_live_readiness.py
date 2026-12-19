@@ -125,4 +125,6 @@ def test_dashboard_summary_uses_workspace_aggregates(monkeypatch):
     assert response.json()["alertActivity"][0]["alerts"] == 125
     assert access == [(workspace, False)]
     assert all(params == (workspace,) for _, params in queries)
-    assert all("LIMIT" not in query for query, _ in queries)
+    assert all("LIMIT" not in query for query, _ in queries[:-1])
+    assert "IS DISTINCT FROM 'Synthetic sandbox'" in queries[-1][0]
+    assert response.json()["latestCustomerRun"]["retained"] == 140

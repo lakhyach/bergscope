@@ -22,6 +22,7 @@ export type DashboardRun = {
 };
 export type DashboardSummary = {
   runs: { retained:number; completed:number; failed:number };
+  latestCustomerRun?:DashboardRun|null;
   incidents?: { active:number; unacknowledged:number };
   alertActivity: { day:string; alerts:number }[];
 };
@@ -143,7 +144,8 @@ export function Dashboard(p:Props) {
   const dialog=useRef<HTMLDialogElement>(null);
   const latest=runs[0];
   const completed=runs.filter(r=>r.status==="completed");
-  const report=completed[0], s=report?.summary;
+  const report=p.aggregate?.latestCustomerRun ?? completed.find(r=>r.source !== "Synthetic sandbox")
+    ?? completed.find(r=>r.source === "Synthetic sandbox"), s=report?.summary;
   const synthetic=report?.source === "Synthetic sandbox";
   const scansUnavailable=p.unavailable.includes("scans");
   const summaryUnavailable=p.unavailable.includes("dashboard/summary");
@@ -153,7 +155,8 @@ export function Dashboard(p:Props) {
   const percent=billing?.runLimit ? Math.round(billing.usedRuns*100/billing.runLimit) : null;
   const plan=billing?.account?.plan.replaceAll("_"," ");
   const activity=p.runActivity.slice(-30).map(a=>a.runs);
-  const history=completed.slice(0,20).reverse().flatMap(r=>r.summary?[r.summary]:[]);
+  const history=completed.filter(r=>synthetic ? r.source === "Synthetic sandbox" : r.source !== "Synthetic sandbox")
+    .slice(0,20).reverse().flatMap(r=>r.summary?[r.summary]:[]);
   const items:[string,number|undefined][]=[["Metadata",s?.referenceCounts?.metadata],["Snapshots",s?.snapshots],["Manifests",s?.referenceCounts?.manifests],["Data files",s?.referenceCounts?.data],["Versions",s?.versions]];
   const navigate=(id:PageId)=>{setMenu(false);go(id);};
   const open=()=>report?p.view(report.id):go("runs");

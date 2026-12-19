@@ -979,7 +979,19 @@ def dashboard_summary(workspace: UUID, request: Request):
                SELECT calendar.day, coalesce(daily.alerts, 0) AS alerts
                FROM calendar LEFT JOIN daily USING (day) ORDER BY calendar.day""", (workspace,)
         ).fetchall()
-        return {"runs": counts, "incidents": incidents, "alertActivity": activity}
+        latest_customer = tx.execute(
+            """SELECT id,kind,status,created_at,changed_at,
+                      report->>'fingerprint' AS fingerprint,
+                      report->'payload'->>'source' AS source,
+                      report->'payload'->>'capturedAt' AS captured_at,
+                      report->'payload'->'scope' AS scope,
+                      report->'payload'->'summary' AS summary
+               FROM runs WHERE workspace_id=%s AND status='completed'
+                 AND report IS NOT NULL AND report->'payload'->>'source' IS DISTINCT FROM 'Synthetic sandbox'
+               ORDER BY created_at DESC,id DESC LIMIT 1""", (workspace,)
+        ).fetchone()
+        return {"runs": counts, "incidents": incidents, "alertActivity": activity,
+                "latestCustomerRun": latest_customer}
 
 
 @api.get("/workspaces/{workspace}/scans/activity")
