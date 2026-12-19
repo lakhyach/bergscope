@@ -43,7 +43,17 @@ function RunRecovery({ error, navigate, role, runId }: { error?: string; navigat
   </details>;
 }
 
-type FindingState = { category?: string; eligibleEstimate?: boolean; bytes?: number; storageClass?: string; monthlyUsd?: string | null };
+type FindingState = { category?: string; eligibleEstimate?: boolean; bytes?: number; billableBytes?: number;
+  latest?: boolean; storageClass?: string; monthlyUsd?: string | null };
+
+function findingDescription(state: FindingState | null) {
+  if (!state) return "No finding";
+  return [state.category, state.bytes == null ? undefined : `${state.bytes.toLocaleString()} bytes`,
+    state.billableBytes == null ? undefined : `${state.billableBytes.toLocaleString()} billable bytes`,
+    state.latest == null ? undefined : state.latest ? "Current version" : "Noncurrent version",
+    state.storageClass, state.eligibleEstimate == null ? undefined : state.eligibleEstimate ? "Eligible estimate" : "Excluded",
+    state.monthlyUsd == null ? undefined : `$${state.monthlyUsd}/month`].filter(Boolean).join(" · ");
+}
 type Comparison = { before: string; after: string; delta: Record<string, number | string>; note: string;
   costComparison?: { status: "comparable" | "partial_pricing" | "unavailable"; beforeUnpricedBytes: number; afterUnpricedBytes: number };
   proofChanges?: { total: number; offset: number; unchanged?: number;
@@ -184,8 +194,8 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
         <p>Changes reflect finding membership and attributes. A finding no longer reported does not establish deletion.</p>
         {result.findingChanges.rows.map(row => <article className="run-row" key={row.path + row.version}>
           <span className="wrap"><strong>{row.change}</strong><small>{row.path} · {row.version}</small>
-            <small>Before: {row.before ? `${row.before.category} · ${row.before.bytes?.toLocaleString()} bytes · ${row.before.eligibleEstimate ? "eligible" : "excluded"}` : "No finding"}</small>
-            <small>After: {row.after ? `${row.after.category} · ${row.after.bytes?.toLocaleString()} bytes · ${row.after.eligibleEstimate ? "eligible" : "excluded"}` : "No finding"}</small>
+            <small>Before: {findingDescription(row.before)}</small>
+            <small>After: {findingDescription(row.after)}</small>
           </span>
         </article>)}
         {result.findingChanges.total > result.findingChanges.rows.length && <>

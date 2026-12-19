@@ -137,3 +137,13 @@ def test_unchanged_target_export_keeps_both_fingerprints():
     assert rows[0]["baseline_fingerprint"] == "baseline"
     assert rows[0]["later_fingerprint"] == "later"
     assert rows[0]["before_status"] == "No target changes"
+
+def test_finding_changes_include_version_visibility_and_billable_bytes():
+    before = {"path": "s3://bucket/file", "version": "v1", "bytes": 10,
+              "billableBytes": 10, "latest": True}
+    after = {**before, "billableBytes": 30, "latest": False}
+    result = finding_changes({"findings": [before]}, {"findings": [after]})
+    assert result["counts"]["changed finding"] == 1
+    assert result["rows"][0]["before"]["latest"] is True
+    assert result["rows"][0]["after"]["latest"] is False
+    assert result["rows"][0]["after"]["billableBytes"] == 30

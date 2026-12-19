@@ -27,7 +27,7 @@ def finding_changes(left, right, limit=100, offset=0):
     before, after = index(left), index(right)
     changes = []
     counts = {"new finding": 0, "no longer reported": 0, "changed finding": 0}
-    fields = ("category", "eligibleEstimate", "bytes", "storageClass", "monthlyUsd")
+    fields = ("category", "eligibleEstimate", "bytes", "billableBytes", "latest", "storageClass", "monthlyUsd")
     for identity in sorted(before.keys() | after.keys()):
         old, new = before.get(identity), after.get(identity)
         if old is None:
