@@ -11,6 +11,40 @@ from iceberg_ledger.billing import PlanScopeExceeded
 from iceberg_ledger.live import CaptureConfig
 
 
+def test_object_lock_preflight_is_advisory_and_does_not_expose_retention_details(monkeypatch):
+    config = CaptureConfig(scope={"bucket": "customer-lake", "prefix": "warehouse"},
+                           connection="minio", metadata=["s3://customer-lake/warehouse/metadata/v1.json"])
+
+    class S3:
+        def get_object_lock_configuration(self, **kwargs):
+            return {}
+
+        def get_object_lock_configuration(self, **kwargs):
+            return {"ObjectLockConfiguration": {"ObjectLockEnabled": "Enabled", "Rule": {"private": "secret"}}}
+
+        def get_bucket_versioning(self, **kwargs):
+            return {"Status": "Enabled"}
+
+        def get_bucket_lifecycle_configuration(self, **kwargs):
+            return {}
+
+        def list_object_versions(self, **kwargs):
+            return {}
+
+        def get_object(self, **kwargs):
+            return {"Body": BytesIO(b"{")}
+
+    monkeypatch.setenv("CUSTOMER_MINIO_ENDPOINT", "https://example.invalid")
+    monkeypatch.setenv("CUSTOMER_MINIO_ACCESS_KEY", "test")
+    monkeypatch.setenv("CUSTOMER_MINIO_SECRET_KEY", "test")
+    monkeypatch.setattr(live.boto3, "Session", lambda **kwargs: object())
+    monkeypatch.setattr(live, "s3_client", lambda **kwargs: S3())
+    result = live.connection_preflight(uuid4(), config)
+    check = next(item for item in result["checks"] if item["name"] == "Object Lock context")
+    assert result["ok"] and check["status"] == "warning"
+    assert "per-version" in check["detail"] and "secret" not in str(result)
+
+
 def test_lifecycle_rules_are_context_only(monkeypatch):
     config = CaptureConfig(scope={"bucket": "customer-lake", "prefix": "warehouse"},
                            connection="minio", metadata=["s3://customer-lake/warehouse/metadata/v1.json"])

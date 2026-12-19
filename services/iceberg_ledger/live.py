@@ -80,6 +80,7 @@ def iam_policy(config: CaptureConfig):
          "Condition": {"StringLike": {"s3:prefix": [prefix, f"{prefix}*"]}}},
         {"Effect": "Allow", "Action": ["s3:GetBucketVersioning"], "Resource": f"arn:aws:s3:::{bucket}"},
         {"Effect": "Allow", "Action": ["s3:GetLifecycleConfiguration"], "Resource": f"arn:aws:s3:::{bucket}"},
+        {"Effect": "Allow", "Action": ["s3:GetBucketObjectLockConfiguration"], "Resource": f"arn:aws:s3:::{bucket}"},
         {"Effect": "Allow", "Action": ["s3:GetObject"],
          "Resource": [f"arn:aws:s3:::{bucket}/{prefix}{directory}/*{suffix}"
                       for directory in ("metadata", "*/metadata") for suffix in (".json", ".json.gz", ".avro")]},
@@ -274,6 +275,24 @@ def connection_preflight(workspace, config: CaptureConfig):
                 "Lifecycle configuration could not be read. Check s3:GetLifecycleConfiguration or verify rules separately.")
     except (BotoCoreError, OSError):
         add("Lifecycle context", "warning", "Lifecycle configuration could not be read. Verify rules separately.")
+
+    try:
+        lock = s3.get_object_lock_configuration(Bucket=config.scope.bucket).get("ObjectLockConfiguration", {})
+        if lock.get("ObjectLockEnabled") == "Enabled":
+            add("Object Lock context", "warning",
+                "Bucket Object Lock is enabled. Verify per-version retention and legal holds before any cleanup; "
+                "this check does not establish individual version eligibility.")
+        else:
+            add("Object Lock context", "pass", "The bucket configuration did not report Object Lock enabled.")
+    except ClientError as error:
+        if error.response.get("Error", {}).get("Code") == "ObjectLockConfigurationNotFoundError":
+            add("Object Lock context", "pass", "No bucket Object Lock configuration was returned.")
+        else:
+            add("Object Lock context", "warning",
+                "Object Lock configuration could not be read. Check s3:GetBucketObjectLockConfiguration "
+                "or verify retention and legal holds separately.")
+    except (BotoCoreError, OSError):
+        add("Object Lock context", "warning", "Object Lock configuration could not be read. Verify retention separately.")
 
     try:
         listing = s3.list_object_versions(Bucket=config.scope.bucket, Prefix=config.scope.prefix, MaxKeys=100)
