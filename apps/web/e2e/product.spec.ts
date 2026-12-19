@@ -1,6 +1,37 @@
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
+test("capture changes distinguish verified comparisons from incompatible evidence", async ({ page }) => {
+  const runs = [1, 2, 3].map(n => ({
+    id: `run-${n}`, status: "completed", kind: "offline",
+    created_at: `2026-12-0${n}T12:00:00Z`, captured_at: `2026-12-0${n}T12:00:00Z`,
+  }));
+  await page.route("**/api/**", async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/auth/me")) {
+      await route.fulfill({ json: { email: "test@example.test", workspaces: [{ id: "workspace", name: "Test", role: "member" }] } });
+    } else if (url.pathname.endsWith("/compare")) {
+      if (url.searchParams.get("after") === "run-3") {
+        await route.fulfill({ status: 409, json: { detail: "Reports have incomplete coverage." } });
+      } else {
+        await route.fulfill({ json: { before: "a".repeat(64), after: "b".repeat(64),
+          delta: { wastedBytes: 15, findings: 2 }, costComparison: { status: "partial_pricing" } } });
+      }
+    } else if (url.pathname.endsWith("/scans")) {
+      await route.fulfill({ json: [...runs].reverse() });
+    } else if (url.pathname.endsWith("/dashboard/summary")) {
+      await route.fulfill({ json: { runs: { retained: 3, completed: 3, failed: 0 }, alertActivity: [] } });
+    } else {
+      await route.fulfill({ json: [] });
+    }
+  });
+  await page.goto("/workspace#page=reports");
+  await page.getByRole("button", { name: "Check capture changes" }).click();
+  await expect(page.getByText("Candidate bytes change: 15", { exact: false })).toBeVisible();
+  await expect(page.getByText("Not comparable. Reports have incomplete coverage.")).toBeVisible();
+  await expect(page.getByText("Cost change unavailable", { exact: false })).toBeVisible();
+});
+
 test("workspace settings opens and exposes notification preferences", async ({ page }) => {
   await page.route("**/api/**", async route => {
     const path = new URL(route.request().url()).pathname;
