@@ -175,15 +175,20 @@ curl -L -H "Authorization: Bearer $BERGSCOPE_API_KEY" \\
   https://bergscope.com/api/workspaces/$WORKSPACE_ID/scans/$RUN_ID/export/json
 
 curl -L -H "Authorization: Bearer $BERGSCOPE_API_KEY" \\
-  https://bergscope.com/api/workspaces/$WORKSPACE_ID/scans/$RUN_ID/export/triage-csv`}</code></pre>
+  https://bergscope.com/api/workspaces/$WORKSPACE_ID/scans/$RUN_ID/export/triage-csv
+
+curl -G -H "Authorization: Bearer $BERGSCOPE_API_KEY" \
+  --data-urlencode "path=s3://example-bucket/path/to/file" \
+  https://bergscope.com/api/workspaces/$WORKSPACE_ID/scans/$RUN_ID/export/lineage-csv`}</code></pre>
         <p>The review queue CSV ranks priced candidates by estimated monthly cost, followed by unpriced candidates and excluded findings. It includes the source report fingerprint and a suggested review step. It does not authorize deletion or guarantee savings.</p>
+        <p>The lineage CSV includes captured table, snapshot, source and metadata references with the report fingerprint. The optional <code>path</code> parameter matches an exact object path. An empty result means no matching reference was captured; check coverage before drawing conclusions.</p>
         <h3 id="api-endpoints">Workspace endpoints</h3>
         <div className="docs-endpoint-table" role="region" aria-label="Workspace API endpoints" tabIndex={0}><table><thead><tr><th>Method</th><th>Endpoint</th><th>Purpose</th></tr></thead><tbody>
           <tr><td><code>POST</code></td><td><code>/api/workspaces/{"{workspace}"}/scans/bundle</code></td><td>Queue an offline ZIP bundle</td></tr>
           <tr><td><code>GET</code></td><td><code>/api/workspaces/{"{workspace}"}/scans</code></td><td>List the latest 100 runs</td></tr>
           <tr><td><code>GET</code></td><td><code>/api/workspaces/{"{workspace}"}/scans/{"{run}"}</code></td><td>Read run status and report</td></tr>
           <tr><td><code>DELETE</code></td><td><code>/api/workspaces/{"{workspace}"}/scans/{"{run}"}</code></td><td>Permanently delete a terminal run and linked workspace history (admin session only; no quota refund)</td></tr>
-          <tr><td><code>GET</code></td><td><code>/api/workspaces/{"{workspace}"}/scans/{"{run}"}/export/{"{json|html|pdf}"}</code></td><td>Download a completed report</td></tr>
+          <tr><td><code>GET</code></td><td><code>/api/workspaces/{"{workspace}"}/scans/{"{run}"}/export/{"{json|html|pdf|csv|triage-csv|lineage-csv}"}</code></td><td>Download a completed report or review export</td></tr>
           <tr><td><code>GET</code></td><td><code>/api/workspaces/{"{workspace}"}/monitors</code></td><td>Read monitor state and history (<code>monitors:read</code>)</td></tr>
           <tr><td><code>GET</code></td><td><code>/api/workspaces/{"{workspace}"}/monitors/{"{monitor}"}/history/export</code></td><td>Download a signed drift packet for up to 50 completed monitor observations (<code>monitors:read</code>)</td></tr>
           <tr><td><code>GET</code></td><td><code>/api/workspaces/{"{workspace}"}/alerts</code></td><td>Read alert state (<code>alerts:read</code>)</td></tr>

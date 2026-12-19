@@ -69,6 +69,7 @@ from .exports import (
     comparison_csv,
     findings_csv,
     html_workpaper,
+    lineage_csv,
     pdf_page,
     pdf_workpaper,
     policy_comparison_csv,
@@ -232,7 +233,10 @@ def sandbox_report(name):
     return sign(payload, key_from_env(), issued_at=NOW)
 
 
-def public_download(report, kind):
+def public_download(report, kind, path=None):
+    if kind == "lineage-csv":
+        return Response(lineage_csv(report, path), media_type="text/csv",
+                        headers={"Content-Disposition": 'attachment; filename="bergscope-lineage.csv"'})
     if kind == "triage-csv":
         return Response(triage_csv(report), media_type="text/csv",
                         headers={"Content-Disposition": 'attachment; filename="bergscope-review-queue.csv"'})
@@ -271,10 +275,10 @@ def sample_bundle(name: str, request: Request):
 
 
 @api.get("/demo/{name}/export/{kind}")
-def sandbox_export(name: str, kind: str, request: Request):
+def sandbox_export(name: str, kind: str, request: Request, path: str | None = None):
     require_scenario(name)
     rate("sandbox", 240, request=request, local_fallback=True)
-    return public_download(sandbox_report(name), kind)
+    return public_download(sandbox_report(name), kind, path)
 
 
 @api.post("/verify")
@@ -1210,7 +1214,7 @@ async def stream_scan(workspace: UUID, identity: UUID, request: Request):
 
 
 @api.get("/workspaces/{workspace}/scans/{identity}/export/{kind}")
-def export_scan(workspace: UUID, identity: UUID, kind: str, request: Request):
+def export_scan(workspace: UUID, identity: UUID, kind: str, request: Request, path: str | None = None):
     workspace_access(request, workspace, api_scope="bundles:read" if kind == "bundle" else "scans:read")
     if kind == "bundle":
         row = get_run(workspace, identity, "bundle")
@@ -1221,7 +1225,7 @@ def export_scan(workspace: UUID, identity: UUID, kind: str, request: Request):
     row = get_run(workspace, identity, "report")
     if not row or not row["report"]:
         raise HTTPException(404, "Completed report not found")
-    return public_download(row["report"], kind)
+    return public_download(row["report"], kind, path)
 
 
 @api.post("/workspaces/{workspace}/scans/{identity}/publish")

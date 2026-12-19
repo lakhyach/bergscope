@@ -79,6 +79,12 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
       {" · "}Ranks priced candidates, unpriced candidates and excluded findings for human review.
       Confirm ownership and retention before any cleanup.
     </p>
+    <p className="inline-note">
+      <a href={exportBase + "/lineage-csv"} download="bergscope-lineage.csv">
+        <Download size={14}/> Download captured lineage
+      </a>
+      {" · "}Includes table, snapshot and source references with the report fingerprint.
+    </p>
     {limitedCoverage && <section className="inline-note" aria-label="Coverage limitations"><strong>Evidence needs review</strong>
       {payload.options?.lifecycle_pending && <p>Lifecycle processing was marked pending at capture. Check the provider’s processing state and repeat the capture before treating candidates as recoverable.</p>}
       {!!payload.coverageIssues.length && <ul>{payload.coverageIssues.map((item) => <li key={item}><strong>{item}</strong>
@@ -131,6 +137,9 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
       {!!finding.eligibilityReasons?.length && <div><strong>Why this estimate is excluded</strong>
         <ul>{finding.eligibilityReasons.map(reason => <li key={reason}>{reason}</li>)}</ul></div>}
       <p>{findingEdges.length ? "This path has references in the captured metadata. Retained versions may be needed for recovery." : "No references to this path were found in the captured metadata. Eligibility depends on coverage and age requirements."} Estimates do not authorize deletion.</p>
+      {!!findingEdges.length && <p><a href={exportBase + "/lineage-csv?" + new URLSearchParams({ path: finding.path }).toString()} download="bergscope-object-lineage.csv">
+        <Download size={14}/> Download references for this object
+      </a></p>}
       {!!findingEdges.length && <button type="button" className="button plain compact" onClick={() => { selectEdge(findingEdges[0]); setFilter(finding.path); setTab("lineage"); setVisible(20); }}>Inspect linked lineage <ArrowRight size={14}/></button>}
     </section>}
     {tab === "lineage" && !!chain.length && <div className="lineage-chain" aria-label="Selected object lineage">

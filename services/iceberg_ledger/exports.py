@@ -93,6 +93,23 @@ def policy_comparison_csv(comparison):
     return output.getvalue()
 
 
+def lineage_csv(report, path=None):
+    """Export captured reference edges, optionally for one exact object path."""
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(["report_fingerprint", "captured_at", "table", "snapshot", "kind", "via", "metadata", "path"])
+    payload = report["payload"]
+    for edge in sorted(payload["lineage"], key=lambda e: (
+        e["table"], e["snapshot"], e["path"], e["kind"], e["via"], e["metadata"]
+    )):
+        if path is not None and edge["path"] != path:
+            continue
+        writer.writerow(map(spreadsheet_cell, (
+            report["fingerprint"], payload.get("capturedAt"), edge["table"], edge["snapshot"],
+            edge["kind"], edge["via"], edge["metadata"], edge["path"])))
+    return output.getvalue()
+
+
 def findings_csv(report):
     """Export observed findings for review, neutralizing spreadsheet formulas."""
     output = io.StringIO(newline="")

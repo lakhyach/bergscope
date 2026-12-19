@@ -8,9 +8,23 @@ from iceberg_ledger.exports import (
     estimate_notes,
     findings_csv,
     html_workpaper,
+    lineage_csv,
     pdf_workpaper,
     triage_csv,
 )
+
+
+def test_lineage_csv_filters_exact_paths_and_preserves_provenance():
+    edge = {"table": "=formula", "snapshot": "42", "kind": "data-file",
+            "via": "manifest", "metadata": "root", "path": "s3://lake/a"}
+    report = {"fingerprint": "signed", "payload": {"capturedAt": "today", "lineage": [
+        edge, {**edge, "path": "s3://lake/ab"}]}}
+    rows = list(csv.DictReader(StringIO(lineage_csv(report, "s3://lake/a"))))
+    assert len(rows) == 1
+    assert rows[0]["table"] == "'=formula"
+    assert rows[0]["report_fingerprint"] == "signed"
+    assert rows[0]["via"] == "manifest"
+    assert list(csv.DictReader(StringIO(lineage_csv(report, "missing")))) == []
 
 
 def test_workpapers_explain_unpriced_storage_and_pending_lifecycle():
