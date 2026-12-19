@@ -412,6 +412,9 @@ class Credentials(Model):
         return value.lower()
 
 
+CAMPAIGN_SOURCES = {"hn", "reddit", "iceberg", "producthunt", "x", "linkedin", "directories", "general"}
+
+
 class Signup(Credentials):
     workspace: str = Field(min_length=2, max_length=100)
     website: str = Field(default="", max_length=200)
@@ -553,7 +556,8 @@ def providers():
 
 
 @api.get("/auth/github")
-def github_start(request: Request, signup: bool = False, legal_acceptance: bool = False):
+def github_start(request: Request, signup: bool = False, legal_acceptance: bool = False,
+                 campaign_source: str | None = None):
     auth_rate(request)
     if signup and not legal_acceptance:
         raise HTTPException(400, "Accept the Terms and acknowledge the Privacy notice before creating an account")
@@ -575,6 +579,11 @@ def github_start(request: Request, signup: bool = False, legal_acceptance: bool 
     if signup and legal_acceptance:
         response.set_cookie("ledger_oauth_legal", state, max_age=600, secure=origin.startswith("https:"),
                             httponly=True, samesite="lax")
+        if campaign_source in CAMPAIGN_SOURCES:
+            response.set_cookie("ledger_oauth_campaign", state + ":" + campaign_source, max_age=600,
+                                secure=origin.startswith("https:"), httponly=True, samesite="lax")
+    if not signup or not legal_acceptance or campaign_source not in CAMPAIGN_SOURCES:
+        response.delete_cookie("ledger_oauth_campaign")
     return response
 
 
@@ -613,6 +622,11 @@ def github_finish(request: Request, code: str, state: str):
                            (identity, TERMS_VERSION, PRIVACY_VERSION))
                 workspace = add_workspace(tx, identity, "My workspace")
                 tx.execute("INSERT INTO telemetry(workspace_id,name) VALUES (%s,'workspace_created')", (workspace,))
+                campaign = request.cookies.get("ledger_oauth_campaign", "")
+                campaign_state, _, source = campaign.partition(":")
+                if campaign_state == state and source in CAMPAIGN_SOURCES:
+                    tx.execute("INSERT INTO telemetry(workspace_id,name) VALUES (%s,%s)",
+                               (workspace, "acquisition_" + source))
             response = RedirectResponse(origin + "/workspace", status_code=303)
             session_cookie(response, tx, identity)
     except UniqueViolation:
@@ -620,6 +634,7 @@ def github_finish(request: Request, code: str, state: str):
     response.delete_cookie("ledger_oauth_state")
     response.delete_cookie("ledger_oauth_verifier")
     response.delete_cookie("ledger_oauth_legal")
+    response.delete_cookie("ledger_oauth_campaign")
     return response
 
 

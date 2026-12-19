@@ -7,6 +7,6 @@
 - **Coverage:** report partial scans and complete sessions across observed scope. Separate offline operator-supplied bundles from live acquisitions.
 - **Cost value:** compare measured candidate bytes and region-specific rates against the actual monthly bill, then measure acknowledged recovery after the customer acts. Estimates in the scanner are prospective.
 - **Demo traffic:** synthetic scans and any browser test activity never count as paid traction.
-- **Acquisition:** consented launch links attach an allowlisted source to password signup as an `acquisition_<source>` event. Missing consent, unsupported campaigns and older signups remain unattributed. OAuth signups are not attributed by this path. Join the workspace to non-synthetic completed scans and authoritative subscription transitions to assess downstream outcomes; source labels are self-reported and not proof of causality.
+- **Acquisition:** consented launch links attach an allowlisted source to password or GitHub signup as an `acquisition_<source>` event. GitHub carries the source in a short-lived cookie bound to OAuth state. Missing consent, unsupported campaigns and older signups remain unattributed. Join the workspace to non-synthetic completed scans and authoritative subscription transitions to assess downstream outcomes; source labels are self-reported and not proof of causality.
 
 The workspace dashboard derives activity from PostgreSQL events. The investor room uses a separate actuals column with no inferred paid customers, revenue or retention.

@@ -438,6 +438,8 @@ function Login({ reload, initialSignup = false, initialPlan }: { reload: () => P
         if (signup) {
           oauthUrl.searchParams.set("signup", "true");
           oauthUrl.searchParams.set("legal_acceptance", "true");
+          const source = campaignSource();
+          if (source) oauthUrl.searchParams.set("campaign_source", source);
         }
         window.location.assign(oauthUrl.href);
       }}><Github size={17} aria-hidden="true"/> Continue with GitHub</button>}
