@@ -87,3 +87,13 @@ def test_cost_breakdown_separates_unpriced_and_excluded_findings():
     assert rows["STANDARD"]["bytes"] == 10
     assert rows["GLACIER"]["unpriced"] == 20
     assert rows["GLACIER"]["billable"] == 30
+
+def test_comparison_csv_includes_version_visibility_and_billable_size():
+    comparison = {"before": "a", "after": "b", "findingChanges": {"rows": [{
+        "change": "changed finding", "path": "s3://bucket/key", "version": "v1",
+        "before": {"latest": True, "billableBytes": 10},
+        "after": {"latest": False, "billableBytes": 30}}]}}
+    row = next(csv.DictReader(StringIO(comparison_csv(comparison))))
+    assert row["before_latest"] == "True"
+    assert row["after_latest"] == "False"
+    assert row["after_billable_bytes"] == "30"
