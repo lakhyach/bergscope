@@ -121,3 +121,35 @@ def test_pending_lifecycle_keeps_monitor_incidents_open(monkeypatch):
     assert incidents == ["coverage"]
     assert not any("UPDATE alert_incidents SET status='resolved'" in query for query, _ in statements)
     assert not any("UPDATE monitors SET last_policy" in query for query, _ in statements)
+
+
+def test_storage_threshold_only_suppresses_storage_alerts(monkeypatch):
+    alerts = []
+    statements = []
+
+    class Result:
+        def fetchone(self):
+            return {"last_policy": None, "storage_alert_min_bytes": 100}
+
+    class Transaction:
+        def execute(self, query, params=()):
+            statements.append((query, params))
+            return Result()
+
+    monkeypatch.setattr(worker, "record_incident", lambda *args: alerts.append(args[-1]))
+    monkeypatch.setattr(worker, "queue_alert_deliveries", lambda *args: None)
+    payload = {"policy": {}, "coverageIssues": ["incomplete"],
+               "summary": {"wastedBytes": 99, "danglingReferences": 1}, "danglingReferences": ["s3://lake/missing"], "proof": []}
+    worker.record_monitor(Transaction(), uuid4(), uuid4(), uuid4(), payload)
+    assert alerts == ["coverage", "missing_referenced_object"]
+    alerts.clear()
+    payload["summary"]["wastedBytes"] = 100
+    worker.record_monitor(Transaction(), uuid4(), uuid4(), uuid4(), payload)
+    assert alerts == ["coverage", "storage_leak", "missing_referenced_object"]
+    alerts.clear()
+    statements.clear()
+    payload["coverageIssues"] = []
+    payload["summary"]["wastedBytes"] = 99
+    worker.record_monitor(Transaction(), uuid4(), uuid4(), uuid4(), payload)
+    resolution = next(params for query, params in statements if "UPDATE alert_incidents SET status='resolved'" in query)
+    assert "storage_leak" in resolution[-1]

@@ -202,8 +202,10 @@ def policy_changes(previous, current):
 
 
 def record_monitor(tx, workspace, run_id, monitor_id, payload):
-    previous = tx.execute("SELECT last_policy FROM monitors WHERE workspace_id=%s AND id=%s FOR UPDATE",
-                          (workspace, monitor_id)).fetchone()["last_policy"]
+    monitor = tx.execute("SELECT last_policy,storage_alert_min_bytes FROM monitors WHERE workspace_id=%s AND id=%s FOR UPDATE",
+                         (workspace, monitor_id)).fetchone()
+    previous = monitor["last_policy"]
+    minimum = monitor.get("storage_alert_min_bytes", 0)
     policy = payload["policy"]
     alerts = []
     coverage_issues = list(payload["coverageIssues"])
@@ -222,8 +224,9 @@ def record_monitor(tx, workspace, run_id, monitor_id, payload):
                                                 "noLongerObserved": sorted(previous.keys() - policy.keys())[:100]}))
         tx.execute("UPDATE monitors SET last_policy=%s WHERE workspace_id=%s AND id=%s",
                    (Jsonb(policy), workspace, monitor_id))
-    if payload["summary"]["wastedBytes"]:
-        alerts.append(("storage_leak", payload["summary"]))
+    candidate_bytes = payload["summary"]["wastedBytes"]
+    if candidate_bytes and candidate_bytes >= minimum:
+        alerts.append(("storage_leak", {**payload["summary"], "alertMinimumBytes": minimum}))
     if payload["summary"]["danglingReferences"]:
         alerts.append(("missing_referenced_object", {"paths": payload["danglingReferences"][:100]}))
     if any(item["status"] == "Retained / Leaked" for item in payload["proof"]):
@@ -236,11 +239,14 @@ def record_monitor(tx, workspace, run_id, monitor_id, payload):
     # A successful observation that no longer sees a condition closes its open
     # incident. Failed/partial captures never resolve prior evidence.
     if not payload["coverageIssues"] and not payload.get("options", {}).get("lifecycle_pending", False):
+        # A threshold may suppress a still-observed condition. Do not mark its
+        # existing incident resolved until a complete scan observes zero bytes.
+        resolution_exclusions = alert_kinds | ({"storage_leak"} if candidate_bytes else set())
         tx.execute(
             """UPDATE alert_incidents SET status='resolved',resolved_at=now()
                WHERE workspace_id=%s AND monitor_id=%s AND status IN ('open','acknowledged')
                  AND NOT (kind = ANY(%s))""",
-            (workspace, monitor_id, sorted(alert_kinds)),
+            (workspace, monitor_id, sorted(resolution_exclusions)),
         )
 
 

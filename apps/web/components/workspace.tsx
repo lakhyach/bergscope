@@ -354,6 +354,7 @@ type NotificationPreference = { email_alerts: boolean; email_configured: boolean
 type AlertDelivery = { id: string; kind: string; status: "pending" | "sending" | "sent" | "failed" | "cancelled";
   attempt_count: number; next_attempt_at: string; sent_at: string | null; last_error: string | null; created_at: string };
 type Monitor = { id: string; name: string; schedule_hours: number; enabled: boolean; next_run: string;
+  storage_alert_min_bytes: number;
   last_run_status: "queued" | "running" | "completed" | "failed" | null; last_run_at: string | null;
   last_run_error: string | null;
   last_success_at: string | null; last_failure_at: string | null;
@@ -897,7 +898,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
       if (action === "policy") { setIam(JSON.stringify(await api("iam", jsonPost(config)), null, 2)); return; }
       if (action === "monitor") {
         await api(root + "monitors", jsonPost({ name: value(input, "name") || config.scope.prefix,
-          schedule_hours: Number(value(input, "hours")), config }));
+          schedule_hours: Number(value(input, "hours")), storage_alert_min_bytes: Number(value(input, "alertMin") || 0), config }));
         setMessage("Monitor scheduled."); await refresh(); return;
       }
       const inputKey = "live:" + JSON.stringify(config);
@@ -1069,6 +1070,9 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
           <label>Billing unit<select name="rateUnit"><option value="GiB">GiB (AWS S3)</option><option value="GB">Decimal GB</option></select></label>
           <label>Other storage-class rates (optional JSON)<textarea name="otherRates" placeholder='{"STANDARD_IA":"0.0125"}'/></label>
           <label>Schedule interval (hours)<input name="hours" type="number" min="1" max="168" defaultValue="24" required/></label>
+          <label>Minimum candidate bytes for storage alerts<input name="alertMin" type="number" min={0}
+            max={Number.MAX_SAFE_INTEGER} step={1} defaultValue="0" required/>
+            <small>Zero alerts on any positive candidate size. Other alert types are unaffected.</small></label>
           <label>Monitor name<input name="name" maxLength={100}/></label>
           <label className="check"><input name="ownership" type="checkbox"/> I verified all table owners for this prefix are included.</label>
           <label className="check"><input name="emptyScope" type="checkbox"/> I verified there are no active table owners in this dropped scope.</label>
@@ -1156,6 +1160,19 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             }}><label>Monitor name<input name="name" defaultValue={monitor.name} minLength={2} maxLength={100} required/></label>
               <label>Interval (hours)<input name="hours" type="number" defaultValue={monitor.schedule_hours} min={1} max={168} required/></label>
               <button className="button outline-button compact">Save schedule</button></form></details>}
+            {admin && <details><summary>Storage alert threshold</summary><form className="form-stack" onSubmit={event => {
+              event.preventDefault(); const form = new FormData(event.currentTarget);
+              void perform(async () => {
+                await api(root + "monitors/" + monitor.id + "/alert-threshold", {
+                  method: "PUT", headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ storage_alert_min_bytes: Number(form.get("threshold")) }),
+                });
+                setMessage("Storage alert threshold updated."); await refresh();
+              });
+            }}><label>Minimum candidate bytes<input name="threshold" type="number" min={0} max={Number.MAX_SAFE_INTEGER}
+              step={1} defaultValue={monitor.storage_alert_min_bytes ?? 0} required/></label>
+              <p>Only positive candidate sizes at or above this threshold trigger storage alerts. Other alerts remain enabled.</p>
+              <button className="button outline-button compact">Save threshold</button></form></details>}
             {admin && <details><summary>Edit source configuration</summary><form className="form-stack" onSubmit={event => {
               event.preventDefault(); const form = new FormData(event.currentTarget);
               let config: unknown;

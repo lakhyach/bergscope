@@ -1241,12 +1241,30 @@ def publish_receipt(workspace: UUID, identity: UUID, request: Request):
 class Monitor(Model):
     name: str = Field(min_length=2, max_length=100)
     schedule_hours: int = Field(default=24, ge=1, le=168)
+    storage_alert_min_bytes: int = Field(default=0, ge=0, le=9007199254740991)
     config: CaptureConfig
 
 
 class MonitorSchedule(Model):
     name: str = Field(min_length=2, max_length=100)
     schedule_hours: int = Field(ge=1, le=168)
+
+
+class MonitorAlertThreshold(Model):
+    storage_alert_min_bytes: int = Field(ge=0, le=9007199254740991)
+
+
+@api.put("/workspaces/{workspace}/monitors/{identity}/alert-threshold")
+def update_monitor_alert_threshold(workspace: UUID, identity: UUID, data: MonitorAlertThreshold, request: Request):
+    check_origin(request)
+    workspace_access(request, workspace, "admin", allow_key=False)
+    with transaction(workspace) as tx:
+        row = tx.execute("""UPDATE monitors SET storage_alert_min_bytes=%s
+                            WHERE workspace_id=%s AND id=%s RETURNING id""",
+                         (data.storage_alert_min_bytes, workspace, identity)).fetchone()
+    if not row:
+        raise HTTPException(404, "Monitor not found")
+    return {"updated": True}
 
 
 @api.get("/workspaces/{workspace}/monitors/{identity}/config")
@@ -1371,7 +1389,7 @@ def retry_alert_delivery(workspace: UUID, identity: UUID, request: Request):
 def monitors(workspace: UUID, request: Request):
     workspace_access(request, workspace, api_scope="monitors:read")
     with transaction(workspace) as tx:
-        return tx.execute("""SELECT m.id,m.name,m.schedule_hours,m.next_run,m.enabled,
+        return tx.execute("""SELECT m.id,m.name,m.schedule_hours,m.next_run,m.enabled,m.storage_alert_min_bytes,
                                     latest.status AS last_run_status,
                                     latest.changed_at AS last_run_at,
                                     latest.error AS last_run_error,
@@ -1422,9 +1440,10 @@ def monitor(workspace: UUID, data: Monitor, request: Request):
                            (workspace,)).fetchone()["n"]
         if count >= allowed_monitors:
             raise HTTPException(402, "Monitor limit reached")
-        tx.execute("""INSERT INTO monitors(workspace_id,id,name,config,schedule_hours)
-                      VALUES (%s,%s,%s,%s,%s)""",
-                   (workspace, identity, data.name, Jsonb(data.config.model_dump(mode="json")), data.schedule_hours))
+        tx.execute("""INSERT INTO monitors(workspace_id,id,name,config,schedule_hours,storage_alert_min_bytes)
+                      VALUES (%s,%s,%s,%s,%s,%s)""",
+                   (workspace, identity, data.name, Jsonb(data.config.model_dump(mode="json")), data.schedule_hours,
+                    data.storage_alert_min_bytes))
         tx.execute("INSERT INTO telemetry(workspace_id,name) VALUES (%s,'monitor_created')", (workspace,))
     return {"id": identity}
 
