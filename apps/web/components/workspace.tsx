@@ -44,6 +44,7 @@ function RunRecovery({ error, navigate, role, runId }: { error?: string; navigat
 }
 
 type FindingState = { category?: string; eligibleEstimate?: boolean; bytes?: number; billableBytes?: number;
+  eligibilityReasons?: string[];
   latest?: boolean; storageClass?: string; monthlyUsd?: string | null };
 
 function findingDescription(state: FindingState | null) {
@@ -52,7 +53,8 @@ function findingDescription(state: FindingState | null) {
     state.billableBytes == null ? undefined : `${state.billableBytes.toLocaleString()} billable bytes`,
     state.latest == null ? undefined : state.latest ? "Current version" : "Noncurrent version",
     state.storageClass, state.eligibleEstimate == null ? undefined : state.eligibleEstimate ? "Eligible estimate" : "Excluded",
-    state.monthlyUsd == null ? undefined : `$${state.monthlyUsd}/month`].filter(Boolean).join(" · ");
+    state.monthlyUsd == null ? undefined : `$${state.monthlyUsd}/month`,
+    ...(state.eligibilityReasons ?? [])].filter(Boolean).join(" · ");
 }
 type Comparison = { before: string; after: string; delta: Record<string, number | string>; note: string;
   policyChanges?: { table: string; section: string; name: string; before: unknown; after: unknown;

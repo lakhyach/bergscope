@@ -28,6 +28,10 @@ def finding_changes(left, right, limit=100, offset=0):
     changes = []
     counts = {"new finding": 0, "no longer reported": 0, "changed finding": 0}
     fields = ("category", "eligibleEstimate", "bytes", "billableBytes", "latest", "storageClass", "monthlyUsd")
+    # Older signed reports did not record reasons. Only compare them when both
+    # captures support the field, so an engine upgrade alone does not flag drift.
+    if left.get("engine") == right.get("engine") == "0.1.6":
+        fields += ("eligibilityReasons",)
     for identity in sorted(before.keys() | after.keys()):
         old, new = before.get(identity), after.get(identity)
         if old is None:

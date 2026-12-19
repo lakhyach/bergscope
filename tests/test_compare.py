@@ -63,6 +63,14 @@ def test_finding_changes_preserve_versions_and_do_not_claim_deletion():
     assert changed["rows"][0]["change"] == "changed finding"
 
 
+def test_reason_changes_only_compare_when_both_engines_record_reasons():
+    finding = {"path": "s3://lake/a", "version": "1", "bytes": 10, "eligibleEstimate": False}
+    left = {"engine": "0.1.6", "findings": [{**finding, "eligibilityReasons": ["Safety window"]}]}
+    right = {"engine": "0.1.6", "findings": [{**finding, "eligibilityReasons": ["Incomplete coverage"]}]}
+    assert finding_changes(left, right)["rows"][0]["change"] == "changed finding"
+    assert finding_changes({**left, "engine": "0.1.5"}, right)["total"] == 0
+
+
 def test_finding_changes_prioritizes_candidate_byte_impact_and_counts_all():
     before = [{"path": "s3://lake/a", "version": "1", "bytes": 2, "eligibleEstimate": True}]
     after = [

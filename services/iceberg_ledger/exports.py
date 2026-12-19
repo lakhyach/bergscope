@@ -27,7 +27,8 @@ def comparison_csv(comparison):
                      "before_category", "after_category", "before_bytes", "after_bytes",
                      "before_eligible", "after_eligible", "before_storage_class", "after_storage_class",
                      "before_monthly_usd", "after_monthly_usd",
-                     "before_billable_bytes", "after_billable_bytes", "before_latest", "after_latest"]
+                     "before_billable_bytes", "after_billable_bytes", "before_latest", "after_latest",
+                     "before_eligibility_reasons", "after_eligibility_reasons"]
     writer.writerow(headers)
     if not comparison["findingChanges"]["rows"]:
         # Preserve provenance even when both captures contain identical findings.
@@ -40,7 +41,8 @@ def comparison_csv(comparison):
             before.get("eligibleEstimate"), after.get("eligibleEstimate"),
             before.get("storageClass"), after.get("storageClass"),
             before.get("monthlyUsd"), after.get("monthlyUsd"),
-            before.get("billableBytes"), after.get("billableBytes"), before.get("latest"), after.get("latest"))))
+            before.get("billableBytes"), after.get("billableBytes"), before.get("latest"), after.get("latest"),
+            "; ".join(before.get("eligibilityReasons") or []), "; ".join(after.get("eligibilityReasons") or []))))
     return output.getvalue()
 
 
