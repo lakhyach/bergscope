@@ -68,6 +68,7 @@ def verify_review_packet(packet: dict, trusted_keys=()) -> dict:
         "reviewPacket": True,
         "reviewPacketConsistent": False,
         "reviewHistoryAuthenticated": False,
+        "trustedReviewHistory": False,
         "reviewHistoryNotice": (
             "Review decisions, notes, actors, and event times are not cryptographically signed "
             "and may have changed after export. Verify them with the workspace that issued this packet."
@@ -136,6 +137,9 @@ def verify_review_packet(packet: dict, trusted_keys=()) -> dict:
             "reviewPacketConsistent": True,
             "reviewCaseStatus": case["status"],
             "reviewEventCount": len(events),
+            "trustedReviewHistory": bool(result.get("packetSignatureValid")
+                and result.get("packetTrustedIssuer") and result.get("trustedIssuer")
+                and result.get("sameIssuerKey")),
         })
         return result
     except (KeyError, TypeError, ValueError, RecursionError, OverflowError):

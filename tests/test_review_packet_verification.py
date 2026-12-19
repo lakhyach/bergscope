@@ -36,6 +36,7 @@ def test_review_packet_checks_report_and_fingerprint_links():
     assert result["reviewCaseStatus"] == "approved"
     assert result["reviewEventCount"] == 1
     assert result["reviewHistoryAuthenticated"] is False
+    assert result["trustedReviewHistory"] is False
 
 
 def test_review_packet_does_not_claim_that_mutable_review_notes_are_signed():
@@ -59,6 +60,8 @@ def test_signed_review_packet_detects_changed_notes_and_decisions():
     assert result["valid"] and result["packetSignatureValid"] and result["packetTrustedIssuer"]
     assert result["sameIssuerKey"] is True
     assert result["reviewHistoryAuthenticated"] is True
+    assert result["trustedReviewHistory"] is True
+    assert verify_review_packet(packet)["trustedReviewHistory"] is False
     packet["review"]["events"][0]["note"] = "Changed after export"
     assert verify_review_packet(packet)["valid"] is False
 
@@ -73,6 +76,7 @@ def test_packet_reports_distinct_signing_keys():
     result = verify_review_packet(packet)
     assert result["valid"] is True
     assert result["sameIssuerKey"] is False
+    assert result["trustedReviewHistory"] is False
     assert result["trustedIssuer"] is False and result["packetTrustedIssuer"] is False
 
 

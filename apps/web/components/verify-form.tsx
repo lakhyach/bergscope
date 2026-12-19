@@ -9,6 +9,7 @@ import { trackAnalyticsEvent } from "@/lib/analytics";
 type Result = { valid?: boolean; trustedIssuer?: boolean; registered?: boolean; issuedAt?: string; observedAt?: string | null;
   source?: string; fingerprint?: string; reviewPacket?: boolean; reportSignatureValid?: boolean;
   reviewPacketConsistent?: boolean; reviewHistoryAuthenticated?: boolean; reviewCaseStatus?: string;
+  trustedReviewHistory?: boolean;
   packetSignatureValid?: boolean; packetTrustedIssuer?: boolean;
   sameIssuerKey?: boolean;
   reviewEventCount?: number; reviewHistoryNotice?: string };
@@ -70,6 +71,9 @@ export function VerifyForm() {
         {result.packetSignatureValid && result.sameIssuerKey === false && <p className="inline-note" role="status">
           The report and review packet were signed by different keys. Verify both issuers independently before relying on the review history.
         </p>}
+        {result.reviewPacket && result.valid && <p className="inline-note">{result.trustedReviewHistory
+          ? "Review history is signed by the same trusted Bergscope key as the report."
+          : "Review history is not authenticated by the same trusted Bergscope key as the report. Verify the issuing workspace independently."}</p>}
         {result.reviewPacket && result.reviewHistoryNotice && <p className="inline-note">{result.reviewHistoryNotice}</p>}
         {result.issuedAt && <p>Signed issuance time <time dateTime={result.issuedAt}>{result.issuedAt}</time></p>}
         {result.observedAt && <p>Bergscope receipt recorded at <time dateTime={result.observedAt}>{result.observedAt}</time></p>}
