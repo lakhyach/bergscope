@@ -10,3 +10,5 @@
 - **Acquisition:** consented launch links attach an allowlisted source to password or GitHub signup as an `acquisition_<source>` event. GitHub carries the source in a short-lived cookie bound to OAuth state. Missing consent, unsupported campaigns and older signups remain unattributed. Join the workspace to non-synthetic completed scans and authoritative subscription transitions to assess downstream outcomes; source labels are self-reported and not proof of causality.
 
 The workspace dashboard derives activity from PostgreSQL events. The investor room uses a separate actuals column with no inferred paid customers, revenue or retention.
+
+Operators can run `growth/acquisition-report.sql` using an authorized cross-workspace reporting role. It returns aggregate workspace counts by source, retained non-synthetic completed scans, recorded upgrades and current active/trial subscriptions. RLS may hide rows for other roles. Active/trial is not settled revenue, and deleted scans or missing consent reduce attribution coverage. Reconcile paid revenue with settled invoices separately.
