@@ -38,6 +38,9 @@ test("calculator models review costs and restores the comparison horizon", async
   await expect(page.getByLabel("One-time review and cleanup cost (USD)")).toHaveValue("100");
   await expect(page.getByLabel("Comparison period (months)")).toHaveValue("2");
   await expect(page.getByText("Modeled net value over 2 months:", { exact: false })).toContainText("$2,902.00");
+  await expect(page.getByText("The one-time cost is covered after approximately 1 whole month.")).toBeVisible();
+  await page.getByLabel("Storage rate in USD per GiB-month").fill("0");
+  await expect(page.getByText("The modeled monthly avoided charge does not exceed the subscription price.")).toBeVisible();
   await page.getByLabel("Comparison period (months)").fill("0");
   await expect(page.getByRole("button", { name: "Copy scenario link" })).toBeDisabled();
 });

@@ -58,6 +58,8 @@ export function Calculator() {
   const planPrice = planPrices[plan].monthlyUsd;
   const breakEven = Number(rate) > 0 ? planPrice / Number(rate) : null;
   const modeledNet = (cost - planPrice) * Number(months) - Number(reviewCost);
+  const monthlyDifference = cost - planPrice;
+  const paybackMonths = monthlyDifference > 0 ? Math.ceil(Number(reviewCost) / monthlyDifference) : null;
   const recoveryShare = Math.max(0, Math.min(100, Number(recoverable) || 0));
   return <div className="calculator-grid">
     <form className="surface form-stack" onSubmit={(event) => event.preventDefault()}>
@@ -92,6 +94,11 @@ export function Calculator() {
         <p>{breakEven === null ? "A positive storage rate is needed to calculate the break-even quantity."
           : `At this rate, ${number.format(breakEven)} eligible GiB would equal the monthly subscription price.`}</p>
         <p>Modeled net value over {months} months: <strong>{usd.format(modeledNet)}</strong></p>
+        <p>{paybackMonths === null
+          ? "The modeled monthly avoided charge does not exceed the subscription price."
+          : Number(reviewCost) === 0 ? "The model has no upfront cost to recover."
+          : `The one-time cost is covered after approximately ${number.format(paybackMonths)} whole month${paybackMonths === 1 ? "" : "s"}.`}</p>
+        <small>Payback assumes the same eligible charge is avoided every month and the subscription continues at the selected price.</small>
         <small>Assumes all eligible storage charges cease immediately and remain absent throughout the period. Subtracts the selected subscription and your one-time cost. A negative result means modeled costs exceed avoided storage charges.</small>
         <small>This is a cost comparison, not a savings forecast. Actual recovery depends on verified scope, retention and cleanup decisions.</small>
         <p><Link href="/pricing">Review plan limits and pricing</Link></p>
