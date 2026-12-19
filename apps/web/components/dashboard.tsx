@@ -180,7 +180,7 @@ export function Dashboard(p:Props) {
         <button onClick={open}><span><small>Tables</small>{fmt(s?.tables)}</span><span><small>Duration</small>{duration===null?"—":[Math.floor(duration/3600),Math.floor(duration/60)%60,duration%60].map(v=>String(v).padStart(2,"0")).join(":")}</span></button>
         <button onClick={()=>go(current.role==="owner"?"billing":"settings")}><span className="quota" style={{background:"conic-gradient(var(--ds-violet) "+(percent??0)+"%,var(--ops-line) 0)"}}/><span><small>Run quota</small>{percent===null?"—":percent+"%"}</span><Ellipsis/></button>
       </header>
-      <div className="workspace-stage" key={tab}>{p.children}</div>
+      {tab !== "overview" && <div className="workspace-stage" key={tab}>{p.children}</div>}
       {tab==="overview" && <div className="ice-layout">
         <section className="ice-center">
           <div className="ice-totals">
@@ -233,6 +233,7 @@ export function Dashboard(p:Props) {
           </div></div>
         </section>
       </div>}
+      {tab === "overview" && <div className="workspace-stage overview-guidance">{p.children}</div>}
     </div>
   </div>;
 }

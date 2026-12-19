@@ -293,3 +293,11 @@ main .shell.auth-page:has(.ice){
 @media(min-width:1051px) and (max-height:720px){
  .ice .ice-map{min-height:360px}
 }
+
+/* Optional first-run guidance stays below the overview visualization. */
+.ice .overview-guidance:empty,
+.ice .overview-guidance:not(:has(> *)) { display:none }
+.ice .overview-onboarding summary { cursor:pointer; font-weight:600; color:var(--ds-violet-deep) }
+.ice .overview-onboarding[open] summary { margin-bottom:10px }
+.ice .overview-onboarding li { margin:.45em 0 }
+.ice .overview-onboarding li button { margin-left:.5em }
