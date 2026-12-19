@@ -4,16 +4,21 @@ import { readFile } from "node:fs/promises";
 test("workspace settings opens and exposes notification preferences", async ({ page }) => {
   await page.route("**/api/**", async route => {
     const path = new URL(route.request().url()).pathname;
-    const body = path.endsWith("/auth/me") ? { email: "test@example.test", workspaces: [{ id: "workspace", name: "Test", role: "owner" }] }
-      : path.endsWith("/notification-preferences") ? { email_alerts: false, email_configured: true }
-        : path.endsWith("/dashboard/summary") ? { runs: { retained: 0, completed: 0, failed: 0 }, alertActivity: [] }
-          : path.endsWith("/billing") ? { account: null, runLimit: 3, usedRuns: 0 }
-            : path.endsWith("/analytics") ? {} : [];
-    await route.fulfill({ json: body });
+    if (path.endsWith("/auth/me")) {
+      await route.fulfill({ json: { email: "test@example.test", workspaces: [{ id: "workspace", name: "Test", role: "member" }] } });
+    } else if (path.endsWith("/notification-preferences")) {
+      await route.fulfill({ json: { email_alerts: false, email_configured: true } });
+    } else if (path.endsWith("/dashboard/summary")) {
+      await route.fulfill({ json: { runs: { retained: 0, completed: 0, failed: 0 }, alertActivity: [] } });
+    } else if (/\/(scans|activity|monitors|alerts|alert-incidents|members)$/.test(path)) {
+      await route.fulfill({ json: [] });
+    } else {
+      await route.fulfill({ status: 404, json: { detail: "Not available in test" } });
+    }
   });
   await page.goto("/workspace#page=settings");
   await expect(page.getByRole("heading", { name: "Alert notifications" })).toBeVisible();
-  await expect(page.getByText("Get an email when a scheduled monitor records an alert.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Email alerts for my account" })).toBeVisible();
 });
 
 test("review support link honors the requested contact topic", async ({ page }) => {
