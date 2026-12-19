@@ -14,7 +14,7 @@ Following up on a class of failure where maintenance status is green and leftove
 
 # Apache Iceberg community
 
-In whichever venue permits relevant external tooling: I’m implementing a read-only metadata Inspector and comparing its results with object versions. I’d appreciate pointers to public fixtures with historical, referenced delete manifests and cursor or partition evolution cases. Synthetic example and source bundle at https://bergscope.com/reports/polaris. Affiliation: Bergscope maintainer.
+In whichever venue permits relevant external tooling: I’m implementing a read-only metadata Inspector and comparing its results with object versions. I’d appreciate pointers to public fixtures with historical, referenced delete manifests and cursor or partition evolution cases. Synthetic example and source bundle at {{site}}/reports/polaris. Affiliation: Bergscope maintainer.
 
 # Product Hunt
 
@@ -32,7 +32,7 @@ Launch-day plan: Publish during the chosen Product Hunt window. Monitor moderati
 
 # LinkedIn
 
-Storage and privacy teams often need different evidence from the same Iceberg maintenance job. One wants bytes and monthly cost. The other wants to know whether any in-scope version still exists. Bergscope checks both from metadata and version listings. The synthetic sandbox is available at https://bergscope.com/#sandbox. I’m looking for data-platform leads who already have a repeat purge review process and are willing to time a comparison.
+Storage and privacy teams often need different evidence from the same Iceberg maintenance job. One wants bytes and monthly cost. The other wants to know whether any in-scope version still exists. Bergscope checks both from metadata and version listings. The synthetic sandbox is available at {{site}}/#sandbox. I’m looking for data-platform leads who already have a repeat purge review process and are willing to time a comparison.
 
 # Developer directories
 
