@@ -1912,6 +1912,52 @@ def read_review(workspace: UUID, identity: UUID, request: Request):
             "can_decide": can_decide and not is_api_key}
 
 
+class WorkspaceFeedback(Model):
+    rating: int | None = Field(default=None, ge=1, le=5)
+    message: str = Field(min_length=12, max_length=3000)
+
+    @field_validator("message")
+    @classmethod
+    def trim_message(cls, value):
+        value = value.strip()
+        if len(value) < 12:
+            raise ValueError("Please add a little more detail")
+        return value
+
+
+@api.put("/workspaces/{workspace}/scans/{identity}/feedback")
+def save_workspace_feedback(workspace: UUID, identity: UUID, data: WorkspaceFeedback, request: Request):
+    check_origin(request)
+    workspace_access(request, workspace, allow_key=False)
+    actor = user_for(request)
+    with transaction(workspace) as tx:
+        run = tx.execute("SELECT status FROM runs WHERE workspace_id=%s AND id=%s FOR SHARE",
+                         (workspace, identity)).fetchone()
+        if not run or run["status"] != "completed":
+            raise HTTPException(404, "Completed evidence run not found")
+        tx.execute(
+            """INSERT INTO workspace_feedback(id,workspace_id,run_id,user_id,rating,message)
+               VALUES (%s,%s,%s,%s,%s,%s)
+               ON CONFLICT(workspace_id,run_id,user_id) DO UPDATE
+               SET rating=excluded.rating,message=excluded.message""",
+            (uuid4(), workspace, identity, actor["id"], data.rating, data.message),
+        )
+    return {"saved": True}
+
+
+@api.get("/workspaces/{workspace}/scans/{identity}/feedback")
+def read_workspace_feedback(workspace: UUID, identity: UUID, request: Request):
+    workspace_access(request, workspace, allow_key=False)
+    actor = user_for(request)
+    with transaction(workspace) as tx:
+        row = tx.execute(
+            """SELECT rating,message FROM workspace_feedback
+               WHERE workspace_id=%s AND run_id=%s AND user_id=%s""",
+            (workspace, identity, actor["id"]),
+        ).fetchone()
+    return {"feedback": row}
+
+
 @api.get("/workspaces/{workspace}/scans/{identity}/reviews/export")
 def export_review(workspace: UUID, identity: UUID, request: Request):
     """Download the signed evidence envelope and its linked review history."""

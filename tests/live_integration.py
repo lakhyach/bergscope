@@ -76,6 +76,13 @@ def main():
         assert not report["coverageIssues"], report["coverageIssues"]
         assert report["verdict"] == "Retained / Leaked"
         assert any(not finding["latest"] and finding["path"] == CONFIG["targets"][0] for finding in report["findings"])
+        feedback = base + "/scans/" + live.json()["id"] + "/feedback"
+        assert client.get(feedback).json() == {"feedback": None}
+        for rating in (3, 5):
+            saved = client.put(feedback, headers=ORIGIN, json={"rating": rating, "message": "Useful for local review"})
+            assert saved.status_code == 200, saved.text
+            assert client.get(feedback).json()["feedback"]["rating"] == rating
+        assert client.put(feedback, json={"message": "Missing origin header"}).status_code == 403
         analytics = client.get(base + "/analytics")
         assert analytics.status_code == 200, analytics.text
         sources = analytics.json()["retainedRunsBySource"]
