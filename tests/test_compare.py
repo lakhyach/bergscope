@@ -13,7 +13,7 @@ def test_compare_validates_signatures_and_scope():
     after = sign({**payload, "summary": {"wastedBytes": 15, "monthlyUsd": "2.00"}}, key)
     trusted = [key.public_key().public_bytes_raw()]
     assert compare_reports(before, after, trusted)["delta"] == {"wastedBytes": 5, "monthlyUsd": "1.00000000"}
-    with pytest.raises(ValueError, match="different scope"):
+    with pytest.raises(ValueError, match=r"different scope.*\(engine\).*same scope"):
         compare_reports(before, sign({**payload, "engine": "other"}, key), trusted)
     with pytest.raises(ValueError, match="signatures"):
         compare_reports(before, {**after, "fingerprint": "0" * 64}, trusted)

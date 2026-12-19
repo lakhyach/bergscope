@@ -130,13 +130,18 @@ def compare_reports(before, after, trusted_keys=(), *, offset=0, limit=100):
         raise ValueError("Reports must have the same issuer key")
     left, right = before["payload"], after["payload"]
     keys = ("schema", "engine", "scope", "selection", "source", "selector", "options")
-    if any(left.get(key) != right.get(key) for key in keys) or not left.get("engine"):
-        raise ValueError("Reports have different scope, engine, or analysis settings")
+    changed = [key for key in keys if left.get(key) != right.get(key)]
+    if changed or not left.get("engine"):
+        detail = ", ".join(changed) or "engine unavailable"
+        raise ValueError(f"Reports have different scope, engine, or analysis settings ({detail}). "
+                         "Capture both runs with the same scope and settings.")
     if table_identities(left) is None or table_identities(left) != table_identities(right):
-        raise ValueError("Reports have different or unavailable table identities")
+        raise ValueError("Reports have different or unavailable table identities. "
+                         "Confirm the same Iceberg tables are included in both captures.")
     if any(payload.get("coverageIssues") or (payload.get("options") or {}).get("lifecycle_pending")
            for payload in (left, right)):
-        raise ValueError("Reports with incomplete coverage cannot be compared")
+        raise ValueError("Reports with incomplete coverage cannot be compared. "
+                         "Review coverage issues and pending lifecycle processing, then capture again.")
     if (left.get("capturedAt") and right.get("capturedAt")
             and datetime.fromisoformat(left["capturedAt"]) >= datetime.fromisoformat(right["capturedAt"])):
         raise ValueError("The later capture must be newer than the baseline capture")

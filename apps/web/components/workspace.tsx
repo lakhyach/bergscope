@@ -121,11 +121,17 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
   const later = choices.find(run => run.id === after);
   const ordered = !baseline || !later || (captureTime(baseline) < captureTime(later) &&
     Date.parse(baseline.created_at) <= Date.parse(later.created_at));
+  const differentScope = !!baseline && !!later && !!baseline.scope && !!later.scope &&
+    (baseline.scope.bucket !== later.scope.bucket || baseline.scope.prefix !== later.scope.prefix);
+  const differentSource = !!baseline?.source && !!later?.source &&
+    (baseline.source === "Synthetic sandbox") !== (later.source === "Synthetic sandbox");
   const options = (side: "before" | "after") => choices.map(run => <option key={run.id} value={run.id}
     disabled={side === "before" ? !!later && (captureTime(run) >= captureTime(later) ||
       Date.parse(run.created_at) > Date.parse(later.created_at)) : !!baseline &&
       (captureTime(run) <= captureTime(baseline) || Date.parse(run.created_at) < Date.parse(baseline.created_at))}>
     {new Date(run.captured_at ?? run.created_at).toLocaleString()} · {run.id.slice(0, 8)}
+    {run.source === "Synthetic sandbox" ? " · Practice" : ""}
+    {run.scope ? ` · ${run.scope.bucket}/${run.scope.prefix}` : ""}
   </option>);
   return <section className="surface">
     <h2>Compare signed evidence</h2>
@@ -145,7 +151,8 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
         }}>
           <option value="">Select later run</option>{options("after")}</select></label>
         {!ordered && <p role="status">Choose a later capture created after the baseline run.</p>}
-        <button className="button outline-button compact" disabled={busy || !before || !after || before === after || !ordered}>
+        {(differentScope || differentSource) && <p role="status">Choose two captures from the same storage scope and evidence type. Practice data cannot be compared with customer evidence.</p>}
+        <button className="button outline-button compact" disabled={busy || !before || !after || before === after || !ordered || differentScope || differentSource}>
           {busy ? "Comparing…" : "Compare runs"}</button>
       </form>}
     {error && <p className="errors" role="alert">{error}</p>}
