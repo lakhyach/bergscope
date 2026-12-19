@@ -33,6 +33,15 @@ test("calculator passes an editable estimate to the review request", async ({ pa
   await expect(page.getByLabel("What are you working through?")).toHaveValue("Please review our specific storage scope.");
 });
 
+test("calculator models review costs and restores the comparison horizon", async ({ page }) => {
+  await page.goto("/calculator?current=100000&noncurrent=0&rate=0.02&recoverable=100&plan=platform&reviewCost=100&months=2");
+  await expect(page.getByLabel("One-time review and cleanup cost (USD)")).toHaveValue("100");
+  await expect(page.getByLabel("Comparison period (months)")).toHaveValue("2");
+  await expect(page.getByText("Modeled net value over 2 months:", { exact: false })).toContainText("$2,902.00");
+  await page.getByLabel("Comparison period (months)").fill("0");
+  await expect(page.getByRole("button", { name: "Copy scenario link" })).toBeDisabled();
+});
+
 test("plan scope support opens the correct contact topic", async ({ page }) => {
   await page.goto("/contact?context=plan-scope");
   await expect(page.getByLabel("How can we help?")).toHaveValue("Workspace or billing support");
