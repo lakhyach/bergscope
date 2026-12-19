@@ -1323,6 +1323,15 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             <p>A checkout for {billing.checkoutPending.plan.replaceAll("_", " ")} is in progress with {billing.checkoutPending.provider}.
               {" "}The reservation expires at {new Date(billing.checkoutPending.expires_at).toLocaleString()}.
               Paid access starts after the provider confirms the subscription.</p>
+            {billing.providers.includes(billing.checkoutPending.provider) && <button type="button"
+              className="button solid compact" onClick={() => {
+                const pending = billing.checkoutPending;
+                if (pending) void perform(async () => {
+                  const result = await api<{ url: string }>(root + "billing/checkout",
+                    jsonPost({ provider: pending.provider, plan: pending.plan }));
+                  window.location.assign(result.url);
+                });
+              }}>Resume checkout</button>}
             <button type="button" className="button outline-button compact" onClick={() => void perform(refresh)}>Refresh billing status</button>
           </div>}
           {billingReturn === "cancel" && <p className="inline-note" role="status">You returned from checkout without a success confirmation. Your current subscription state is shown below.</p>}
