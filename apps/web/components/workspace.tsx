@@ -1258,6 +1258,11 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
     {tab === "settings" && <>
       <div className="surface"><h2>Alert notifications</h2>
         <p>Get an email when a scheduled monitor records an alert. Emails include the alert type and workspace link, never object paths or source metadata.</p>
+        {!notificationPreference && <p role="status">{refreshIssues.includes("notification-preferences")
+          ? "Notification preferences could not be loaded."
+          : "Loading notification preferences…"}</p>}
+        {!notificationPreference && refreshIssues.includes("notification-preferences") &&
+          <button className="button outline-button compact" onClick={() => void perform(refresh)}>Retry preferences</button>}
         {notificationPreference && <label className="check"><input type="checkbox" checked={notificationPreference.email_alerts}
           disabled={!notificationPreference.email_configured}
           onChange={event => { const emailAlerts = event.currentTarget.checked; void perform(async () => {

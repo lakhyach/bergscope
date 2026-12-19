@@ -476,6 +476,11 @@ input[type="checkbox"] { width: 18px; min-height: 18px; accent-color: var(--ds-v
 .form-stack .button { justify-self: start; }
 .calculator-result > strong { color: var(--ds-violet-deep); font-family: var(--font-heading); font-size: clamp(2.7rem, 5vw, 4rem); font-weight: 600; letter-spacing: -.06em; }
 .calculator-result > strong small { color: var(--ds-muted); font-family: var(--font-body); font-size: .95rem; font-weight: 500; letter-spacing: 0; }
+.calculator-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; margin-top: 20px; }
+.calculator-actions > div { display: grid; justify-items: start; gap: 6px; }
+.calculator-actions small { display: block; color: var(--ds-muted); line-height: 1.5; }
+.footer-badge { display: inline-flex; margin-top: 14px; }
+.footer-badge img { display: block; max-width: 150px; height: auto; }
 .errors { margin: 10px 0; padding: 11px 14px; color: var(--ds-danger); background: var(--ds-danger-soft); border: 1px solid #f0c7c3; border-radius: 10px; }
 .errors li { margin-left: 12px; }
 .verifier-result { margin-top: 16px; }

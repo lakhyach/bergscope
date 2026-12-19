@@ -1,6 +1,19 @@
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
+test("workspace settings opens and exposes notification preferences", async ({ page }) => {
+  await page.route("**/api/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    const body = path.endsWith("/auth/me") ? { email: "test@example.test", workspaces: [{ id: "workspace", name: "Test", role: "owner" }] }
+      : path.endsWith("/notification-preferences") ? { email_alerts: false, email_configured: true }
+        : path.endsWith("/dashboard/summary") || path.endsWith("/billing") || path.endsWith("/analytics") ? {} : [];
+    await route.fulfill({ json: body });
+  });
+  await page.goto("/workspace#page=settings");
+  await expect(page.getByRole("heading", { name: "Alert notifications" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Workspace settings" })).toBeVisible();
+});
+
 test("review support link honors the requested contact topic", async ({ page }) => {
   await page.goto("/contact?topic=Workspace%20or%20billing%20support&context=evidence-review");
   await expect(page.getByLabel("How can we help?")).toHaveValue("Workspace or billing support");

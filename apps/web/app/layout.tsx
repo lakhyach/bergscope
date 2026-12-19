@@ -52,6 +52,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <HomeBrandLink />
             <p>Storage accountability and deletion evidence for Apache Iceberg.</p>
             <span className="footer-assurance"><ShieldCheck size={14}/> Read-only observation · Replayable reports</span>
+            <a className="footer-badge" href="https://www.saashub.com/bergscope?utm_source=badge&utm_campaign=badge&utm_content=bergscope&badge_variant=color&badge_kind=approved" target="_blank" rel="noreferrer">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/saashub-approved.png" alt="Approved on SaaSHub" width="150" />
+            </a>
           </div>
           <nav aria-label="Product"><strong>Product</strong><Link href="/product">Platform overview</Link><a href="https://github.com/lakhyach/bergscope/tree/main/cli" target="_blank" rel="noreferrer">Open-source CLI</a></nav>
           <nav aria-label="Resources"><strong>Resources</strong><Link href="/docs">Documentation</Link><Link href="/blog">Field notes</Link><Link href="/events">Events and office hours</Link><Link href="/calculator">Storage cost calculator</Link><Link href="/reports/polaris">Sample audit report</Link><Link href="/verify">Report verifier</Link></nav>

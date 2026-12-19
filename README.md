@@ -20,7 +20,19 @@ The public sandbox uses synthetic metadata and object versions. It requires no a
 
 ## Product views
 
-These screenshots show the synthetic demonstration interface. The findings are sample data, not a measurement of a customer bucket.
+These screenshots show the synthetic demonstration interface. The findings are sample data, not a measurement of a customer bucket. The workspace views below are captured separately using the public synthetic report.
+
+| Workspace overview | Evidence runs | Catalog monitors |
+| --- | --- | --- |
+| ![Synthetic workspace overview](apps/web/public/product/workspace-overview.webp) | ![Evidence runs](apps/web/public/product/workspace-runs.webp) | ![Catalog monitors](apps/web/public/product/workspace-monitor.webp) |
+
+| Reports | Alerts | Workspace settings |
+| --- | --- | --- |
+| ![Reports](apps/web/public/product/workspace-reports.webp) | ![Alerts](apps/web/public/product/workspace-alerts.webp) | ![Workspace settings](apps/web/public/product/workspace-settings.webp) |
+
+| API keys | Team | Billing |
+| --- | --- | --- |
+| ![API keys](apps/web/public/product/workspace-keys.webp) | ![Team](apps/web/public/product/workspace-team.webp) | ![Billing](apps/web/public/product/workspace-billing.webp) |
 
 | Storage findings | File-level lineage | Bounded deletion evidence |
 | --- | --- | --- |

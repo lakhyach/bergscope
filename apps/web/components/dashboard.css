@@ -303,3 +303,12 @@ main .shell.auth-page:has(.ice){
 .ice .overview-onboarding[open] summary { margin-bottom:10px }
 .ice .overview-onboarding li { margin:.45em 0 }
 .ice .overview-onboarding li button { margin-left:.5em }
+
+/* Match the public site's controls inside the workspace as well as in its chrome. */
+.ice .workspace-stage .button { display:inline-flex; align-items:center; justify-content:center; gap:8px; width:fit-content; padding:8px 13px; border:1px solid var(--ds-border-strong); border-radius:9px; background:#fff; color:var(--ds-ink); font-weight:600; cursor:pointer; transition:transform .2s var(--ease), background .2s, border-color .2s, box-shadow .2s; }
+.ice .workspace-stage .button:hover:not(:disabled) { transform:translateY(-1px); border-color:var(--ds-violet); color:var(--ds-violet-deep); box-shadow:0 4px 12px #5836c61c; }
+.ice .workspace-stage .button:active:not(:disabled) { transform:translateY(0); }
+.ice .workspace-stage .button:disabled { opacity:.55; cursor:not-allowed; }
+.ice .workspace-stage :is(.surface,.form-stack)> .button { margin:4px 8px 6px 0; }
+.ice .workspace-stage .workspace-account { grid-column:1/-1; margin-bottom:12px; }
+@media(prefers-reduced-motion:reduce) { .ice .workspace-stage .button { transition:none; } }

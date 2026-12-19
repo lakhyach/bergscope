@@ -103,7 +103,7 @@ export function Calculator() {
         <small>This is a cost comparison, not a savings forecast. Actual recovery depends on verified scope, retention and cleanup decisions.</small>
         <p><Link href="/pricing">Review plan limits and pricing</Link></p>
       </section>}
-      <div><button type="button" className="button outline-button compact" disabled={!valid} onClick={() => void share()}>
+      <div className="calculator-actions"><div><button type="button" className="button outline-button compact" disabled={!valid} onClick={() => void share()}>
         Copy scenario link</button>
         <small>Links include the quantities and rate you entered. Share only if appropriate.</small>
         {shareStatus && <p role="status">{shareStatus}</p>}
@@ -111,6 +111,7 @@ export function Calculator() {
       </div>
       <button type="button" className="button solid compact" disabled={!valid} onClick={requestReview}>Discuss this estimate</button>
       <small>Opens a review request draft. You can edit it before sending.</small>
+      </div>
     </div>
   </div>;
 }
