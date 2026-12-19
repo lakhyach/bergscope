@@ -14,6 +14,18 @@ function Metric({ label, value, note }: { label: string; value: string; note: st
   </motion.div>;
 }
 
+function coverageNextStep(issue: string) {
+  const text = issue.toLowerCase();
+  if (text.includes("lifecycle")) return "Check the bucket lifecycle rules and processing state, then capture again.";
+  if (text.includes("ownership")) return "Confirm every table sharing the prefix is included, or select a dedicated prefix.";
+  if (text.includes("inventory") || text.includes("checkpoint")) return "Check version-list permissions and catalog stability, then repeat the capture.";
+  if (text.includes("no current version")) return "Check the listed paths against the declared prefix and current object inventory.";
+  if (text.includes("baseline")) return "Verify the baseline metadata and requested table or partition selection.";
+  if (text.includes("metadata") || text.includes("root") || text.includes("identity"))
+    return "Check the table metadata paths, permissions and qualified table identities.";
+  return "Review the source metadata and permissions before repeating the capture.";
+}
+
 export function ReportView({ report, exportBase }: { report: Report; exportBase: string }) {
   const { payload } = report;
   const reduceMotion = useReducedMotion();
@@ -59,7 +71,8 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
       Confirm ownership and retention before any cleanup.
     </p>
     {payload.coverageIssues.length > 0 && <section className="inline-note" aria-label="Coverage limitations"><strong>Evidence needs review</strong>
-      <ul>{payload.coverageIssues.map((item) => <li key={item}>{item}</li>)}</ul>
+      <ul>{payload.coverageIssues.map((item) => <li key={item}><strong>{item}</strong>
+        <small>{coverageNextStep(item)}</small></li>)}</ul>
       <p>Confirm the declared catalog owners, read permissions, and lifecycle state before relying on absence or recovery estimates. Capture again after resolving the gaps.</p>
       <a href="/docs#coverage">Read the evidence guidance <ArrowRight size={14}/></a>
     </section>}
