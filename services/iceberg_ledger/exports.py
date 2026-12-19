@@ -136,7 +136,8 @@ def triage_csv(report):
         writer.writerow(map(spreadsheet_cell, (
             report["fingerprint"], payload.get("capturedAt"), ("Priced candidate", "Unpriced candidate", "Excluded")[rank],
             item["path"], item["version"], item["category"], item["bytes"], item.get("storageClass"),
-            item.get("eligibleEstimate"), item.get("monthlyUsd") if rank == 0 else None, action)))
+            item.get("eligibleEstimate"), item.get("monthlyUsd") if rank == 0 else None,
+            action + (" · " + "; ".join(item["eligibilityReasons"]) if item.get("eligibilityReasons") else ""))))
     return output.getvalue()
 
 

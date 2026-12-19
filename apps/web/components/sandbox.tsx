@@ -128,6 +128,8 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
         <div><dt>Recovery estimate</dt><dd>{finding.eligibleEstimate ? "Eligible within captured scope" : "Excluded"}</dd></div>
         <div><dt>Monthly estimate</dt><dd>{!finding.eligibleEstimate ? "Excluded" : finding.monthlyUsd === null ? "Rate unavailable" : usd.format(Number(finding.monthlyUsd))}</dd></div>
       </dl>
+      {!!finding.eligibilityReasons?.length && <div><strong>Why this estimate is excluded</strong>
+        <ul>{finding.eligibilityReasons.map(reason => <li key={reason}>{reason}</li>)}</ul></div>}
       <p>{findingEdges.length ? "This path has references in the captured metadata. Retained versions may be needed for recovery." : "No references to this path were found in the captured metadata. Eligibility depends on coverage and age requirements."} Estimates do not authorize deletion.</p>
       {!!findingEdges.length && <button type="button" className="button plain compact" onClick={() => { selectEdge(findingEdges[0]); setFilter(finding.path); setTab("lineage"); setVisible(20); }}>Inspect linked lineage <ArrowRight size={14}/></button>}
     </section>}

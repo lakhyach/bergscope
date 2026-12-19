@@ -112,6 +112,21 @@ def test_recent_candidate_requires_safety_window():
     result = analyze(read_bundle(write_bundle(index, inventory, resources)), AnalysisOptions())
     assert result["summary"]["wastedBytes"] == 0
     assert result["findings"][0]["eligibleEstimate"] is False
+    assert "safety window" in result["findings"][0]["eligibilityReasons"][0]
+
+
+def test_exclusion_reasons_are_signed_and_legacy_replay_is_unchanged():
+    bundle = read_bundle(demo_bundle("versioning"))
+    options = AnalysisOptions(lifecycle_pending=True)
+    current = analyze(bundle, options)
+    assert current["engine"] == "0.1.6"
+    assert "Lifecycle processing is pending" in current["findings"][0]["eligibilityReasons"]
+    assert not current["findings"][0]["eligibleEstimate"]
+    from iceberg_ledger.exports import triage_csv
+
+    assert "Lifecycle processing is pending" in triage_csv({"payload": current, "fingerprint": "test"})
+    previous = analyze(bundle, options, engine_version="0.1.5")
+    assert "eligibilityReasons" not in previous["findings"][0]
 
 
 def test_pending_lifecycle_excludes_recovery_and_preserves_legacy_replay():

@@ -3,6 +3,7 @@ export type Scope = { bucket: string; prefix: string };
 export type Finding = {
   path: string; version: string; bytes: number; latest: boolean; category: string;
   eligibleEstimate: boolean; monthlyUsd: string | null; storageClass?: string; billableBytes?: number;
+  eligibilityReasons?: string[];
 };
 export type Edge = { path: string; table: string; snapshot: string; kind: string; via: string; metadata: string };
 export type Report = {
