@@ -143,6 +143,33 @@ def test_incomplete_or_unmatched_selection_is_inconclusive():
     assert result["verdict"] == INCONCLUSIVE
 
 
+def test_baseline_selector_rejects_ambiguous_unqualified_tables():
+    index, inventory, resources = fixture("clean")
+    baseline = next(root for root in index.roots if root.baseline)
+    other = baseline.model_copy(update={"namespace": "other"})
+    narrowed = index.model_copy(update={"roots": [*index.roots, other], "targets": [],
+                                        "selection": Selection(table=baseline.table)})
+    bundle = read_bundle(write_bundle(narrowed, inventory, resources))
+    current = analyze(bundle, AnalysisOptions())
+    assert current["verdict"] == INCONCLUSIVE
+    assert any("ambiguous or missing" in issue for issue in current["coverageIssues"])
+    assert current["summary"]["wastedBytes"] == 0
+    legacy = analyze(bundle, AnalysisOptions(), engine_version="0.1.4")
+    assert not any("ambiguous or missing" in issue for issue in legacy["coverageIssues"])
+
+
+def test_qualified_baseline_selector_resolves_one_namespace():
+    index, inventory, resources = fixture("clean")
+    baseline = next(root for root in index.roots if root.baseline)
+    other = baseline.model_copy(update={"namespace": "other"})
+    qualified = f"{baseline.catalog}.{baseline.namespace}.{baseline.table}"
+    narrowed = index.model_copy(update={"roots": [*index.roots, other], "targets": [],
+                                        "selection": Selection(table=qualified, partition={"day": "2026-10-01"})})
+    result = analyze(read_bundle(write_bundle(narrowed, inventory, resources)), AnalysisOptions())
+    assert result["verdict"] == VERIFIED
+    assert len(result["proof"]) == 2
+
+
 def test_retained_tag_protects_historical_files():
     import json
     index, inventory, resources = fixture()

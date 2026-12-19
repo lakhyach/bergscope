@@ -41,7 +41,7 @@ class Root(Model):
 
 
 class Selection(Model):
-    table: str | None = Field(default=None, max_length=150)
+    table: str | None = Field(default=None, max_length=452)
     partition: dict[str, str] = Field(default_factory=dict, max_length=16)
     day_field: str | None = Field(default=None, max_length=100)
     before: date | None = None

@@ -33,7 +33,7 @@ def iceberg_records(raw, *, validated=False):
         yield record
 
 
-def walk_roots(roots, load, *, check_qualified_names=True):
+def walk_roots(roots, load, *, check_qualified_names=True, qualified_baselines=False):
     graph = Graph()
     list_cache = {}
     manifest_cache = {}
@@ -50,6 +50,7 @@ def walk_roots(roots, load, *, check_qualified_names=True):
 
     def walk(root: Root):
         identity = f"{root.catalog}.{root.namespace}.{root.table}"
+        baseline_owner = identity if qualified_baselines else root.table
         metadata = metadata_json(load(root.metadata))
         if metadata.get("format-version") not in {1, 2}:
             raise BundleError("Only Iceberg format versions 1 and 2 are supported")
@@ -88,7 +89,7 @@ def walk_roots(roots, load, *, check_qualified_names=True):
             if root.baseline:
                 graph.baselines.add(uri)
                 graph.baseline_kinds[uri].add(kind)
-                graph.baseline_owners[uri].add(root.table)
+                graph.baseline_owners[uri].add(baseline_owner)
             else:
                 graph.links[uri].add((identity, str(snapshot_id), kind, via, root_uri))
 
@@ -129,7 +130,7 @@ def walk_roots(roots, load, *, check_qualified_names=True):
                     if status in (0, 1):
                         edge(uri, snapshot_id, kind, manifest)
                         if root.baseline:
-                            graph.baseline_partitions[uri].append((root.table, file.get("partition") or {}))
+                            graph.baseline_partitions[uri].append((baseline_owner, file.get("partition") or {}))
                     elif status == 2:
                         graph.retired[uri] = "removed-manifest-entry"
                     else:
@@ -143,11 +144,12 @@ def walk_roots(roots, load, *, check_qualified_names=True):
             graph.errors.append(f"{root.table}: duplicate root")
             continue
         identities.add(identity)
-        if not root.baseline and check_qualified_names:
+        if check_qualified_names and (not root.baseline or qualified_baselines):
             name = f"{root.catalog}.{root.namespace}.{root.table}"
-            if name in policy_names and policy_names[name] != identity:
+            name_key = (name, root.baseline)
+            if name_key in policy_names and policy_names[name_key] != identity:
                 graph.errors.append("Ambiguous qualified table identity")
-            policy_names[name] = identity
+            policy_names[name_key] = identity
         try:
             walk(root)
         except (ValueError, OSError, KeyError, TypeError, EOFError, RuntimeError, OverflowError, IndexError):

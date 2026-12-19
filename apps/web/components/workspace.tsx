@@ -983,7 +983,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
           <label>Current metadata S3 URIs (one per line)<textarea name="metadata"/></label>
           <label>Baseline metadata S3 URIs (one per line)<textarea name="baseline"/></label>
           <label>Explicit target S3 URIs (optional, one per line)<textarea name="targets"/></label>
-          <label>Baseline table, partition or window selector (optional JSON)<textarea name="selection" placeholder='{"partition":{"day":"2026-10-01"}}'/></label>
+          <label>Baseline table, partition or window selector (optional JSON)<textarea name="selection" placeholder='{"partition":{"day":"2026-10-01"}}'/>
+            <small>Use a qualified catalog.namespace.table name for the table selector when names repeat across namespaces.</small></label>
           <label>Standard monthly storage rate in USD<input name="rate" type="number" min="0" step="0.00001" defaultValue="0.023" required/></label>
           <label>Billing unit<select name="rateUnit"><option value="GiB">GiB (AWS S3)</option><option value="GB">Decimal GB</option></select></label>
           <label>Other storage-class rates (optional JSON)<textarea name="otherRates" placeholder='{"STANDARD_IA":"0.0125"}'/></label>
