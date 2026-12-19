@@ -214,7 +214,8 @@ def html_workpaper(report):
         f"<td>{item['bytes']:,}</td><td>{escape(item['category'])}</td>"
         f"<td>{escape(str(item.get('storageClass', 'Not recorded')))}</td>"
         f"<td>{'Eligible' if item['eligibleEstimate'] else 'Excluded'}</td>"
-        f"<td>{escape(str(item.get('monthlyUsd') or 'Unavailable')) if item['eligibleEstimate'] else 'Excluded'}</td></tr>"
+        f"<td>{escape(str(item.get('monthlyUsd') or 'Unavailable')) if item['eligibleEstimate'] else 'Excluded'}</td>"
+        f"<td>{escape('; '.join(item['eligibilityReasons']) or 'None recorded') if 'eligibilityReasons' in item else 'Not recorded'}</td></tr>"
         for item in payload["findings"]
     )
     issues = "".join(f"<li>{escape(value)}</li>" for value in payload["coverageIssues"])
@@ -252,7 +253,7 @@ trusted Bergscope issuer key.</p>
 <h3>Estimate assumptions</h3><ul>{notes}</ul>
 <h3>Eligible cost by storage class</h3><table><tr><th>Class</th><th>Candidate bytes</th><th>Billable bytes</th><th>Unpriced bytes</th><th>Monthly estimate</th></tr>{breakdown}</table>
 <h3>Deletion targets</h3><table><tr><th>Object</th><th>Verdict</th><th>Reason</th></tr>{rows}</table>
-<h3>Storage findings</h3><table><tr><th>Object</th><th>Version</th><th>Bytes</th><th>Finding</th><th>Storage class</th><th>Estimate eligibility</th><th>Monthly USD</th></tr>{findings}</table>
+<h3>Storage findings</h3><table><tr><th>Object</th><th>Version</th><th>Bytes</th><th>Finding</th><th>Storage class</th><th>Estimate eligibility</th><th>Monthly USD</th><th>Eligibility reasons</th></tr>{findings}</table>
 </html>"""
 
 
@@ -323,11 +324,13 @@ def pdf_workpaper(report):
               [[row["storageClass"], f"{row['bytes']:,}", f"{row['billable']:,}", f"{row['unpriced']:,}",
                 row["usd"] if row["bytes"] > row["unpriced"] else "Unavailable"]
                for row in estimate_breakdown(payload)], [95, 100, 100, 90, 100])
-    add_table("Storage findings", ["Object / version", "Bytes", "Finding / class", "Estimate"],
+    add_table("Storage findings", ["Object / version", "Bytes", "Finding / class", "Estimate / reasons"],
               [[f"{f['path']} · {f['version']}", f"{f['bytes']:,}",
                 f"{f['category']} · {f.get('storageClass', 'Not recorded')}",
-                (f"USD {f['monthlyUsd']}" if f.get("monthlyUsd") else "Rate unavailable")
-                if f["eligibleEstimate"] else "Excluded"]
+                ((f"USD {f['monthlyUsd']}" if f.get("monthlyUsd") else "Rate unavailable")
+                 if f["eligibleEstimate"] else "Excluded") + " · " +
+                (("; ".join(f["eligibilityReasons"]) or "No exclusions recorded")
+                 if "eligibilityReasons" in f else "Reasons not recorded")]
                for f in payload["findings"]], [185, 65, 120, 115])
     if payload.get("danglingReferences"):
         story.append(Paragraph("Referenced objects without a current version", styles["Heading2"]))

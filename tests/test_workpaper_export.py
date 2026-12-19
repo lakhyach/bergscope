@@ -25,3 +25,15 @@ def test_workpapers_preserve_provenance_and_evidence(monkeypatch):
     assert b"PDF rendering is not itself signed" in pdf
     assert b"Capture context" in pdf
     assert report["payload"]["inputSha256"].encode() in pdf
+
+
+def test_workpapers_preserve_and_escape_signed_eligibility_reasons(monkeypatch):
+    monkeypatch.setattr(rl_config, "pageCompression", 0)
+    payload = analyze(read_bundle(demo_bundle("polaris")), AnalysisOptions())
+    assert payload["findings"]
+    payload["findings"][0]["eligibilityReasons"] = ["Review <retention> window"]
+    report = sign(payload, key_from_env())
+    assert "Review &lt;retention&gt; window" in html_workpaper(report)
+    assert b"Review" in pdf_workpaper(report)
+    del payload["findings"][0]["eligibilityReasons"]
+    assert "Not recorded" in html_workpaper(sign(payload, key_from_env()))
