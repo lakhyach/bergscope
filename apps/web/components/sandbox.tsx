@@ -35,6 +35,11 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
   const [filter, setFilter] = useState("");
   const [priority, setPriority] = useState(false);
   const findings = useMemo(() => priority ? prioritizeFindings(payload.findings) : payload.findings, [priority, payload.findings]);
+  const minimumDurationClasses = useMemo(() => {
+    const days: Record<string, number> = { STANDARD_IA: 30, ONEZONE_IA: 30, GLACIER_IR: 90, GLACIER: 90, DEEP_ARCHIVE: 180 };
+    return [...new Set(payload.findings.filter(f => f.eligibleEstimate && f.storageClass && days[f.storageClass])
+      .map(f => f.storageClass!))].sort().map(name => ({ name, days: days[name] }));
+  }, [payload.findings]);
   const [selectedEdge, selectEdge] = useState<Edge>();
   const [finding, selectFinding] = useState<Finding>();
   const findingEdges = finding ? payload.lineage.filter(edge => edge.path === finding.path) : [];
@@ -80,6 +85,12 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
       <a href="/docs#coverage">Read the evidence guidance <ArrowRight size={14}/></a>
     </section>}
     {payload.summary.unpricedBytes > 0 && <p className="inline-note">{number.format(payload.summary.unpricedBytes)} eligible bytes are missing a storage-class rate.</p>}
+    {!!minimumDurationClasses.length && <details className="inline-note">
+      <summary>Minimum storage duration charges may apply</summary>
+      <p>These minimum durations apply to AWS S3. Other providers may differ. The capture does not establish time spent in each class. Early deletion charges can reduce net savings.</p>
+      <ul>{minimumDurationClasses.map(item => <li key={item.name}>{item.name} · {item.days} days</li>)}</ul>
+      <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html" target="_blank" rel="noreferrer">AWS storage class guidance</a>
+    </details>}
     {!!payload.danglingReferences?.length && <details className="inline-note">
       <summary>Referenced objects missing from the current inventory ({number.format(payload.danglingReferences.length)})</summary>
       <p>These metadata references have no observed current object version. Check the inventory scope and source permissions before drawing conclusions.</p>

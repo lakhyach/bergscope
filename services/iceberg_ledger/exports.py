@@ -155,6 +155,11 @@ def estimate_notes(payload):
             notes.append("No candidate storage classes have a configured rate. The displayed USD total is unavailable as a savings estimate.")
         else:
             notes.append("The displayed USD total is a partial estimate covering priced candidates only.")
+    durations = {"STANDARD_IA": 30, "ONEZONE_IA": 30, "GLACIER_IR": 90, "GLACIER": 90, "DEEP_ARCHIVE": 180}
+    for name in sorted({item.get("storageClass") for item in payload.get("findings", [])
+                        if item.get("eligibleEstimate") and item.get("storageClass") in durations}):
+        notes.append(f"For AWS S3, {name} has a minimum storage duration of {durations[name]} days. "
+                     "Time in the storage class is not established by this report; early deletion charges may apply.")
     return notes
 
 

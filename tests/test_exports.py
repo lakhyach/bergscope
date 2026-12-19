@@ -28,6 +28,19 @@ def test_workpapers_explain_unpriced_storage_and_pending_lifecycle():
     assert pdf_workpaper(report).startswith(b"%PDF")
 
 
+def test_estimate_notes_identify_minimum_duration_without_assuming_class_age():
+    payload = {"summary": {}, "findings": [
+        {"storageClass": "GLACIER", "eligibleEstimate": True},
+        {"storageClass": "DEEP_ARCHIVE", "eligibleEstimate": True},
+        {"storageClass": "STANDARD_IA", "eligibleEstimate": False},
+    ]}
+    notes = estimate_notes(payload)
+    assert any("GLACIER" in note and "90 days" in note for note in notes)
+    assert any("DEEP_ARCHIVE" in note and "180 days" in note for note in notes)
+    assert not any("STANDARD_IA" in note for note in notes)
+    assert any("not established" in note for note in notes)
+
+
 def test_findings_csv_escapes_spreadsheet_formulas_and_preserves_fingerprint():
     report = {"fingerprint": "abc", "payload": {"findings": [
         {"path": "s3://lake/a,b", "version": "=1+1", "bytes": 42, "category": "orphan",
