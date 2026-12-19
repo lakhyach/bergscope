@@ -6,7 +6,9 @@ test("workspace settings opens and exposes notification preferences", async ({ p
     const path = new URL(route.request().url()).pathname;
     const body = path.endsWith("/auth/me") ? { email: "test@example.test", workspaces: [{ id: "workspace", name: "Test", role: "owner" }] }
       : path.endsWith("/notification-preferences") ? { email_alerts: false, email_configured: true }
-        : path.endsWith("/dashboard/summary") || path.endsWith("/billing") || path.endsWith("/analytics") ? {} : [];
+        : path.endsWith("/dashboard/summary") ? { runs: { retained: 0, completed: 0, failed: 0 }, alertActivity: [] }
+          : path.endsWith("/billing") ? { account: null, runLimit: 3, usedRuns: 0 }
+            : path.endsWith("/analytics") ? {} : [];
     await route.fulfill({ json: body });
   });
   await page.goto("/workspace#page=settings");
