@@ -160,3 +160,16 @@ def test_class_changes_separates_unpriced_and_excluded_candidates():
     assert rows[0] == {"storageClass": "STANDARD", "before": {"bytes": 100, "unpricedBytes": 0},
                        "after": {"bytes": 0, "unpricedBytes": 0}, "deltaBytes": -100}
     assert rows[1]["after"] == {"bytes": 80, "unpricedBytes": 80}
+
+def test_policy_changes_tracks_removed_and_added_retention_settings():
+    from iceberg_ledger.compare import policy_changes
+
+    before = {"policy": {"table": {"properties": {"history.expire.min-snapshots-to-keep": "2"},
+                                  "refs": {"audit": {"type": "tag"}}}}}
+    after = {"policy": {"table": {"properties": {"history.expire.min-snapshots-to-keep": "5"},
+                                 "refs": {}}}}
+    rows = policy_changes(before, after)
+    assert len(rows) == 2
+    assert rows[0]["before"] == "2" and rows[0]["after"] == "5"
+    assert rows[1]["beforePresent"] and not rows[1]["afterPresent"]
+    assert policy_changes(before, before) == []

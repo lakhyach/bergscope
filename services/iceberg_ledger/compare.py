@@ -104,6 +104,23 @@ def class_changes(left, right):
     return sorted(rows, key=lambda row: (-abs(row["deltaBytes"]), row["storageClass"]))
 
 
+def policy_changes(left, right):
+    """Show observed retention property and ref-policy changes for matching tables."""
+    before, after = left.get("policy") or {}, right.get("policy") or {}
+    changes = []
+    for table in sorted(before.keys() & after.keys()):
+        for section in ("properties", "refs"):
+            a, b = before[table].get(section), after[table].get(section)
+            if not isinstance(a, dict) or not isinstance(b, dict):
+                continue
+            for name in sorted(a.keys() | b.keys()):
+                if a.get(name) != b.get(name) or (name in a) != (name in b):
+                    changes.append({"table": table, "section": section, "name": name,
+                                    "before": a.get(name), "after": b.get(name),
+                                    "beforePresent": name in a, "afterPresent": name in b})
+    return changes
+
+
 def compare_reports(before, after, trusted_keys=(), *, offset=0, limit=100):
     for report in (before, after):
         result = verify(report, trusted_keys)
@@ -140,6 +157,7 @@ def compare_reports(before, after, trusted_keys=(), *, offset=0, limit=100):
     return {"before": before["fingerprint"], "after": after["fingerprint"], "delta": delta,
             "costComparison": {"status": cost_status, "beforeUnpricedBytes": a.get("unpricedBytes", 0),
                                "afterUnpricedBytes": b.get("unpricedBytes", 0)},
+            "policyChanges": policy_changes(left, right),
             "storageClassChanges": class_changes(left, right),
             "findingChanges": finding_changes(left, right, limit=limit, offset=offset),
             "proofChanges": proof_changes(left, right, limit=limit, offset=offset),

@@ -55,6 +55,8 @@ function findingDescription(state: FindingState | null) {
     state.monthlyUsd == null ? undefined : `$${state.monthlyUsd}/month`].filter(Boolean).join(" · ");
 }
 type Comparison = { before: string; after: string; delta: Record<string, number | string>; note: string;
+  policyChanges?: { table: string; section: string; name: string; before: unknown; after: unknown;
+    beforePresent: boolean; afterPresent: boolean }[];
   storageClassChanges?: { storageClass: string; before: { bytes: number; unpricedBytes: number };
     after: { bytes: number; unpricedBytes: number }; deltaBytes: number }[];
   costComparison?: { status: "comparable" | "partial_pricing" | "unavailable"; beforeUnpricedBytes: number; afterUnpricedBytes: number };
@@ -167,6 +169,14 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
       </p>}
       {result.costComparison?.status === "unavailable" && <p className="inline-note">Cost change unavailable for these reports.</p>}
       <p>{result.note}</p>
+      {result.policyChanges && <details>
+        <summary>Retention policy changes ({result.policyChanges.length.toLocaleString()})</summary>
+        <p>These are observed table properties and reference retention settings. Policy changes do not establish that files were removed.</p>
+        {result.policyChanges.length ? <ul>{result.policyChanges.map(row =>
+          <li key={row.table + row.section + row.name}><strong>{row.table} · {row.name}</strong>
+            <small>{row.section}: {row.beforePresent ? JSON.stringify(row.before) : "Not set"} → {row.afterPresent ? JSON.stringify(row.after) : "Not set"}</small>
+          </li>)}</ul> : <p>No changes in recorded settings.</p>}
+      </details>}
       {!!result.storageClassChanges?.length && <details>
         <summary>Candidate storage by class</summary>
         <p>Eligible observed bytes by storage class. Changes do not establish realized savings.</p>
