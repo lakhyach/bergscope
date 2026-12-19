@@ -2001,9 +2001,21 @@ def analytics(workspace: UUID, request: Request):
                                    AND coalesce(report->'payload'->'options'->>'lifecycle_pending','false')='false') AS coverage_complete
                                  FROM runs WHERE workspace_id=%s AND status='completed' AND report IS NOT NULL
                                  GROUP BY 1 ORDER BY 1""", (workspace,)).fetchall()
+        private_value = tx.execute("""SELECT
+            extract(epoch FROM (min(r.changed_at)-w.created_at))::int AS first_seconds,
+            extract(epoch FROM (min(r.changed_at) FILTER (
+                WHERE coalesce(jsonb_array_length(r.report->'payload'->'coverageIssues'),1)=0
+                AND coalesce(r.report->'payload'->'options'->>'lifecycle_pending','false')='false'
+            )-w.created_at))::int AS complete_seconds
+            FROM workspaces w LEFT JOIN runs r ON r.workspace_id=w.id
+              AND r.status='completed' AND r.report IS NOT NULL
+              AND coalesce(r.report->'payload'->>'source','') <> 'Synthetic sandbox'
+            WHERE w.id=%s GROUP BY w.created_at""", (workspace,)).fetchone()
     return {"events": events, "activity": activity, "timeToValueSeconds": conversion["time_to_value"],
             "timeToCompleteSeconds": complete["time_to_complete"],
-            "retention90Days": retention, "retainedRunsBySource": sources}
+            "retention90Days": retention, "retainedRunsBySource": sources,
+            "firstNonSyntheticRunSeconds": private_value["first_seconds"],
+            "firstNonSyntheticCompleteSeconds": private_value["complete_seconds"]}
 
 
 class Checkout(Model):

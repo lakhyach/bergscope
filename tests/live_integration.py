@@ -79,6 +79,8 @@ def main():
         analytics = client.get(base + "/analytics")
         assert analytics.status_code == 200, analytics.text
         sources = analytics.json()["retainedRunsBySource"]
+        assert analytics.json()["firstNonSyntheticRunSeconds"] is not None
+        assert analytics.json()["firstNonSyntheticCompleteSeconds"] is not None
         assert sources == [{"kind": "live", "completed": 1, "coverage_complete": 1}], sources
         review = base + "/scans/" + live.json()["id"] + "/reviews"
         for action, expected in (("open", "opened"), ("approve", "approved"),

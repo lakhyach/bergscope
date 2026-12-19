@@ -310,6 +310,7 @@ type Billing = { account: { plan: string; status: string; provider: string; past
   providers: string[]; invoicesHaveMore: boolean; invoices: { provider: string; provider_invoice: string; currency: string; minor_amount: number; paid_at: string }[] };
 type Analytics = { events: { name: string; count: number }[]; timeToValueSeconds: number | null;
   timeToCompleteSeconds: number | null;
+  firstNonSyntheticRunSeconds?: number | null; firstNonSyntheticCompleteSeconds?: number | null;
   retainedRunsBySource?: { kind: string; completed: number; coverage_complete: number }[];
   activity: { day: string; runs: number }[]; retention90Days: { active_days: number; active_weeks: number } };
 type RunActivity = { day: string; runs: number };
@@ -1385,10 +1386,11 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
         <InvoiceHistory key={root} root={root} initial={billing.invoices} initialMore={billing.invoicesHaveMore}/>
       </div>}
       {tab === "settings" && analytics && <div className="surface"><h2>Onboarding &amp; usage</h2>
-        <ul><li>Workspace created</li><li>{analytics.timeToValueSeconds === null ? "Pending: complete a first analysis" : "First analysis completed"}</li>
+        <ul><li>Workspace created</li><li>{analytics.firstNonSyntheticRunSeconds == null ? "Pending: complete a non-synthetic analysis" : "First non-synthetic analysis completed"}</li>
           <li>{monitors.some(item => item.enabled) ? "Monitor active" : "Optional: schedule a read-only monitor"}</li></ul>
-        <p>First successful run: {analytics.timeToValueSeconds === null ? "Pending" : Math.round(analytics.timeToValueSeconds / 60) + " min"}</p>
-        <p>First coverage-complete run: {analytics.timeToCompleteSeconds == null ? "Pending or not recorded" : Math.round(analytics.timeToCompleteSeconds / 60) + " min"}</p>
+        <p>First non-synthetic run: {analytics.firstNonSyntheticRunSeconds == null ? "Pending or not recorded" : Math.round(analytics.firstNonSyntheticRunSeconds / 60) + " min"}</p>
+        <p>First non-synthetic coverage-complete run: {analytics.firstNonSyntheticCompleteSeconds == null ? "Pending or not recorded" : Math.round(analytics.firstNonSyntheticCompleteSeconds / 60) + " min"}</p>
+        <small>These milestones use retained reports and exclude the built-in synthetic sandbox. Offline bundle contents are supplied by the uploader.</small>
         {analytics.retainedRunsBySource && <section><h3>Evidence sources</h3>
           {analytics.retainedRunsBySource.length ? analytics.retainedRunsBySource.map(source => <p key={source.kind}>
             {source.kind === "synthetic" ? "Synthetic practice" : source.kind === "offline" ? "Offline bundles" : source.kind === "monitor" ? "Scheduled monitor captures" : "Live cloud captures"} · {source.completed} completed · {source.coverage_complete} coverage-complete
