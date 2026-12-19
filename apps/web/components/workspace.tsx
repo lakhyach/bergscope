@@ -312,6 +312,7 @@ type PreflightResult = { ok: boolean; readOnly: boolean; checks: { name: string;
 type TeamMember = { id: string; email: string; role: string };
 type Token = { id: string; label: string; created_at: string; expires_at: string | null; last_used_at: string | null; request_count: number; scopes: string[] };
 type Billing = { account: { plan: string; status: string; provider: string; past_due_ends_at: string | null } | null; paidAccess: boolean; runLimit: number; usedRuns: number;
+  resetsAt?: string;
   checkoutPending?: { provider: string; plan: string; expires_at: string } | null;
   tableLimit: number; monitorLimit: number;
   scope: { bucket: string; prefix: string; bound_at: string } | null;
@@ -1366,7 +1367,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
           </div>}
           <p>{billing.account ? billing.account.plan + " · " + billing.account.status : "Explorer allowance"} · {billing.tableLimit} Iceberg tables/capture · {billing.monitorLimit} scheduled monitors</p>
           <div className="billing-usage">
-            <div><strong>{billing.usedRuns.toLocaleString()} of {billing.runLimit.toLocaleString()} runs used</strong><span>This calendar month · deleted evidence does not restore allowance</span></div>
+            <div><strong>{billing.usedRuns.toLocaleString()} of {billing.runLimit.toLocaleString()} runs used</strong>
+              <span>{billing.resetsAt ? `Resets ${new Date(billing.resetsAt).toLocaleString(undefined, { timeZone: "UTC", timeZoneName: "short" })}` : "This calendar month"} · deleted evidence does not restore allowance</span></div>
             <div className="billing-usage-track" role="progressbar" aria-label="Monthly evidence run allowance" aria-valuemin={0} aria-valuemax={billing.runLimit} aria-valuenow={Math.min(billing.usedRuns, billing.runLimit)}>
               <span style={{ width: `${Math.min(100, billing.runLimit ? billing.usedRuns / billing.runLimit * 100 : 0)}%` }} />
             </div>

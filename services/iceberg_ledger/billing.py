@@ -30,6 +30,11 @@ MONITOR_LIMITS = {
 }
 FREE_LIMITS = (3, 1)
 
+# Use UTC regardless of the database session timezone for both quota checks
+# and the customer-visible reset date.
+MONTH_START_SQL = "date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
+MONTH_RESET_SQL = "(date_trunc('month', now() AT TIME ZONE 'UTC') + interval '1 month') AT TIME ZONE 'UTC'"
+
 
 class PlanScopeExceeded(ValueError):
     """A requested storage prefix falls outside the Design Partner entitlement."""
@@ -405,8 +410,8 @@ def check_table_limit(bundle, maximum):
 def charge_run(tx, workspace):
     maximum, _ = limits(tx, workspace)
     tx.execute("SELECT id FROM workspaces WHERE id=%s FOR UPDATE", (workspace,))
-    used = tx.execute("""SELECT count(*) AS n FROM run_usage WHERE workspace_id=%s
-                         AND created_at >= date_trunc('month', now())""", (workspace,)).fetchone()["n"]
+    used = tx.execute(f"""SELECT count(*) AS n FROM run_usage WHERE workspace_id=%s
+                         AND created_at >= {MONTH_START_SQL}""", (workspace,)).fetchone()["n"]
     if used >= maximum:
         return False
     tx.execute("INSERT INTO run_usage(id,workspace_id) VALUES (%s,%s)", (uuid4(), workspace))

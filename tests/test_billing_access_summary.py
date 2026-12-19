@@ -35,7 +35,8 @@ def test_billing_summary_reports_actual_paid_access(monkeypatch, status, plan, d
             if "FROM billing_accounts" in query:
                 return Result(account)
             if "count(*)" in query:
-                return Result({"n": 0})
+                assert "AT TIME ZONE 'UTC'" in query
+                return Result({"n": 0, "resets_at": datetime(2027, 1, 1, tzinfo=UTC)})
             return Result(None)
 
     @contextmanager
@@ -51,3 +52,4 @@ def test_billing_summary_reports_actual_paid_access(monkeypatch, status, plan, d
         response = client.get(f"/api/workspaces/{workspace}/billing")
     assert response.status_code == 200
     assert response.json()["paidAccess"] is expected
+    assert response.json()["resetsAt"].startswith("2027-01-01T00:00:00")

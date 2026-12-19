@@ -41,6 +41,8 @@ from .access import (
     workspace_access,
 )
 from .billing import (
+    MONTH_RESET_SQL,
+    MONTH_START_SQL,
     PLANS,
     PlanScopeExceeded,
     ProviderName,
@@ -2094,12 +2096,12 @@ def billing(workspace: UUID, request: Request):
                                          WHERE workspace_id=%s AND expires_at > now()""", (workspace,)).fetchone()
         maximum, table_limit = limits(tx, workspace)
         allowed_monitors = monitor_limit(tx, workspace)
-        used_runs = tx.execute("""SELECT count(*) AS n FROM run_usage WHERE workspace_id=%s
-                                 AND created_at >= date_trunc('month', now())""", (workspace,)).fetchone()["n"]
+        usage = tx.execute(f"""SELECT count(*) AS n, {MONTH_RESET_SQL} AS resets_at FROM run_usage
+                               WHERE workspace_id=%s AND created_at >= {MONTH_START_SQL}""", (workspace,)).fetchone()
     enabled = [provider for provider in ("stripe", "paddle", "dodo")
                if all(provider_checkout_ready(provider, plan) for plan in PLANS)]
     return {"account": data, "paidAccess": bool(data and data["plan"] in PLANS and account_has_paid_access(data)),
-            "runLimit": maximum, "usedRuns": used_runs, "tableLimit": table_limit,
+            "runLimit": maximum, "usedRuns": usage["n"], "resetsAt": usage["resets_at"], "tableLimit": table_limit,
             "monitorLimit": allowed_monitors, "providers": enabled, "checkoutPending": checkout_pending,
             "invoices": invoices[:50], "invoicesHaveMore": len(invoices) > 50, "profile": profile, "scope": scope}
 
