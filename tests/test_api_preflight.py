@@ -88,6 +88,23 @@ def test_lifecycle_schedule_output_is_bounded():
     assert len(projection["schedules"]) == 100
 
 
+def test_lifecycle_sample_date_rules_only_count_versions_before_reached_date():
+    from datetime import timedelta
+
+    now = datetime(2026, 12, 18, tzinfo=UTC)
+    boundary = now - timedelta(days=2)
+    projection = live.lifecycle_projection([
+        {"Status": "Enabled", "Expiration": {"Date": boundary}},
+        {"Status": "Enabled", "Transitions": [{"Date": now + timedelta(days=1)}]},
+    ], "warehouse/")
+    sample = live.lifecycle_sample(projection, [
+        {"Key": "warehouse/old", "IsLatest": True, "LastModified": boundary - timedelta(seconds=1)},
+        {"Key": "warehouse/new", "IsLatest": True, "LastModified": boundary},
+    ], now)
+    assert sample["pastConfiguredAgeByAction"] == {"current_expiration": 1, "transition": 0}
+    assert sample["pastConfiguredAge"] == 1
+
+
 def test_lifecycle_schedule_distinguishes_prefix_and_conditional_rules():
     projection = live.lifecycle_projection([
         {"Status": "Enabled", "Filter": {"Prefix": "warehouse/events/"}, "Expiration": {"Days": 60}},
@@ -103,7 +120,7 @@ def test_lifecycle_schedule_distinguishes_prefix_and_conditional_rules():
     assert projection["overlappingRules"] == 2
 
 
-def test_lifecycle_sample_excludes_conditional_noncurrent_and_date_rules():
+def test_lifecycle_sample_excludes_conditional_and_noncurrent_rules():
     from datetime import timedelta
 
     now = datetime(2026, 12, 18, tzinfo=UTC)
@@ -118,8 +135,8 @@ def test_lifecycle_sample_excludes_conditional_noncurrent_and_date_rules():
                 {"Key": "warehouse/a", "IsLatest": False, "LastModified": now - timedelta(days=90)}]
     sample = live.lifecycle_sample(projection, versions, now)
     assert sample["currentVersionsSampled"] == 2
-    assert sample["pastConfiguredAge"] == 1
-    assert sample["pastConfiguredAgeByAction"] == {"current_expiration": 1, "transition": 0}
+    assert sample["pastConfiguredAge"] == 2
+    assert sample["pastConfiguredAgeByAction"] == {"current_expiration": 2, "transition": 0}
 
 
 def test_lifecycle_sample_counts_overlapping_actions_once_per_version():

@@ -165,14 +165,23 @@ def lifecycle_sample(projection, versions, now):
             if rule["action"] not in {"current_expiration", "transition"}:
                 continue
             days = rule["schedule"].get("Days")
-            if type(days) is int and 0 < days <= 36500 and now - modified >= timedelta(days=days):
+            scheduled_date = rule["schedule"].get("Date")
+            date_reached = False
+            if isinstance(scheduled_date, str):
+                try:
+                    boundary = datetime.fromisoformat(scheduled_date)
+                    date_reached = boundary.utcoffset() is not None and now >= boundary and modified < boundary
+                except ValueError:
+                    pass
+            if date_reached or (type(days) is int and 0 < days <= 36500 and now - modified >= timedelta(days=days)):
                 matches.add(index)
                 by_action[rule["action"]].add(index)
     return {"currentVersionsSampled": len(current), "pastConfiguredAge": len(matches),
             "pastConfiguredAgeByAction": {action: len(indices) for action, indices in by_action.items()},
             "scheduleListTruncated": bool(projection and projection["scheduleCount"] > len(schedules)),
-            "limitations": "Bounded listing only. Age overlap excludes tag/size rules, noncurrent versions, date rules "
-                           "and provider rounding or processing. It does not establish eligibility or deletion."}
+            "limitations": "Bounded listing only. Age overlap excludes tag/size rules, noncurrent versions "
+                           "and provider rounding or processing. Date rules count only versions modified before "
+                           "the configured date. It does not establish eligibility or deletion."}
 
 
 def connection_preflight(workspace, config: CaptureConfig):

@@ -1010,9 +1010,9 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             <p>{preflight.lifecycleProjection.overlappingRules} overlapping rules · {Object.entries(preflight.lifecycleProjection.possibleActions)
               .filter(([, count]) => count > 0).map(([action, count]) => `${action.replaceAll("_", " ")}: ${count}`).join(" · ") || "No recognized actions"}</p>
             <small>{preflight.lifecycleProjection.limitations} Counts describe configured actions, not affected objects or completed deletions.</small></div>}
-          {preflight.lifecycleProjection?.sample && <div className="inline-note"><strong>Lifecycle age sample</strong>
+          {preflight.lifecycleProjection?.sample && <div className="inline-note"><strong>Lifecycle schedule sample</strong>
             <p>{preflight.lifecycleProjection.sample.pastConfiguredAge} of {preflight.lifecycleProjection.sample.currentVersionsSampled} sampled current versions
-              {" "}overlap a prefix-only age threshold.</p>
+              {" "}overlap a prefix-only age or date threshold.</p>
             {preflight.lifecycleProjection.sample.pastConfiguredAgeByAction && <p>
               Expiration · {preflight.lifecycleProjection.sample.pastConfiguredAgeByAction.current_expiration ?? 0}
               {" / "}Transitions · {preflight.lifecycleProjection.sample.pastConfiguredAgeByAction.transition ?? 0}
