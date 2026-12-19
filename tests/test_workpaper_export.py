@@ -15,8 +15,13 @@ def test_workpapers_preserve_provenance_and_evidence(monkeypatch):
     assert report["payload"]["source"] in html
     assert "Storage findings" in html
     assert "HTML rendering is not itself signed" in html
+    assert "Capture context" in html
+    assert report["payload"]["inputSha256"] in html
+    assert "Analysis settings" in html
     pdf = pdf_workpaper(report)
     assert pdf.startswith(b"%PDF")
     assert b"Storage findings" in pdf
     assert b"Deletion targets" in pdf
     assert b"PDF rendering is not itself signed" in pdf
+    assert b"Capture context" in pdf
+    assert report["payload"]["inputSha256"].encode() in pdf

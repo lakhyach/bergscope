@@ -1,5 +1,6 @@
 import csv
 import io
+import json
 from collections import defaultdict
 from decimal import Decimal
 from html import escape
@@ -186,6 +187,16 @@ def estimate_breakdown(payload):
             for name, values in sorted(groups.items())]
 
 
+def capture_context(payload):
+    """Describe the signed analysis inputs needed to interpret a workpaper."""
+    fields = [("Evidence schema", payload.get("schema")), ("Engine version", payload.get("engine")),
+              ("Input bundle SHA-256", payload.get("inputSha256")),
+              ("Selection", payload.get("selection")), ("Analysis settings", payload.get("options"))]
+    return [(label, "Not recorded" if value is None else
+             json.dumps(value, sort_keys=True, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value))
+            for label, value in fields]
+
+
 def html_workpaper(report):
     payload = report["payload"]
     summary = payload["summary"]
@@ -204,6 +215,8 @@ def html_workpaper(report):
     issues = "".join(f"<li>{escape(value)}</li>" for value in payload["coverageIssues"])
     dangling = "".join(f"<li><code>{escape(value)}</code></li>" for value in payload.get("danglingReferences", []))
     notes = "".join(f"<li>{escape(value)}</li>" for value in estimate_notes(payload))
+    context = "".join(f"<dt>{escape(label)}</dt><dd><code>{escape(value)}</code></dd>"
+                      for label, value in capture_context(payload))
     breakdown = "".join(
         f"<tr><td>{escape(row['storageClass'])}</td><td>{row['bytes']:,}</td><td>{row['billable']:,}</td>"
         f"<td>{row['unpriced']:,}</td><td>{'USD ' + row['usd'] if row['bytes'] > row['unpriced'] else 'Unavailable'}</td></tr>"
@@ -224,6 +237,7 @@ th{{background:#eae5ff;color:#382184}}code{{overflow-wrap:anywhere}}
 <p>Estimated recoverable storage: {summary["wastedBytes"]:,} bytes.
 Estimated monthly storage charge: {escape(estimate_display(summary))}.</p>
 <p>Fingerprint: <code>{escape(report["fingerprint"])}</code></p>
+<h3>Capture context</h3><dl>{context}</dl>
 <p>Evidence is bounded by the supplied baseline, declared ownership, and observed object versions.
 Use the JSON envelope to verify the signature or replay the bundle.</p>
 <p>This HTML rendering is not itself signed. Verify the original JSON envelope against an independently
@@ -278,6 +292,10 @@ def pdf_workpaper(report):
     ]
     for line in lines:
         story.extend([paragraph(line), Spacer(1, 6)])
+
+    story.append(Paragraph("Capture context", styles["Heading2"]))
+    for label, value in capture_context(payload):
+        story.extend([paragraph(f"{label}: {value}"), Spacer(1, 6)])
 
     def add_table(title, headers, rows, widths):
         story.append(Paragraph(title, styles["Heading2"]))
