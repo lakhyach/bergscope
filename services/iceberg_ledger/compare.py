@@ -125,7 +125,7 @@ def policy_changes(left, right):
     return changes
 
 
-def compare_reports(before, after, trusted_keys=(), *, offset=0, limit=100):
+def compare_reports(before, after, trusted_keys=(), *, offset=0, limit=100, summary_only=False):
     for report in (before, after):
         result = verify(report, trusted_keys)
         if not result["valid"] or (trusted_keys and not result["trustedIssuer"]):
@@ -163,11 +163,14 @@ def compare_reports(before, after, trusted_keys=(), *, offset=0, limit=100):
                 cost_status = "comparable"
         except (KeyError, InvalidOperation, TypeError, ValueError):
             pass
-    return {"before": before["fingerprint"], "after": after["fingerprint"], "delta": delta,
-            "costComparison": {"status": cost_status, "beforeUnpricedBytes": a.get("unpricedBytes", 0),
-                               "afterUnpricedBytes": b.get("unpricedBytes", 0)},
+    summary = {"before": before["fingerprint"], "after": after["fingerprint"], "delta": delta,
+               "costComparison": {"status": cost_status, "beforeUnpricedBytes": a.get("unpricedBytes", 0),
+                                  "afterUnpricedBytes": b.get("unpricedBytes", 0)},
+               "note": "Changes are observations, not proof of deletion or realized savings."}
+    if summary_only:
+        return summary
+    return {**summary,
             "policyChanges": policy_changes(left, right),
             "storageClassChanges": class_changes(left, right),
             "findingChanges": finding_changes(left, right, limit=limit, offset=offset),
-            "proofChanges": proof_changes(left, right, limit=limit, offset=offset),
-            "note": "Changes are observations, not proof of deletion or realized savings."}
+            "proofChanges": proof_changes(left, right, limit=limit, offset=offset)}

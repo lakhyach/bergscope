@@ -68,6 +68,48 @@ type Comparison = { before: string; after: string; delta: Record<string, number 
   findingChanges?: { total: number; offset?: number; counts?: Record<string, number>; ordering?: string;
     rows: { path: string; version: string; change: string; before: FindingState | null; after: FindingState | null }[] } };
 
+function CaptureTrend({runs, root}: {runs: Run[]; root: string}) {
+  const [rows, setRows] = useState<{from: Run; to: Run; result?: Comparison; error?: string}[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const recent = runs.filter(run => run.status === "completed")
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).slice(-6);
+  async function loadTrend() {
+    setBusy(true); setRows([]); setLoaded(false);
+    try {
+      const comparisons = [];
+      for (let i = 1; i < recent.length; i++) {
+        const from = recent[i - 1], to = recent[i];
+        try {
+          const result = await api<Comparison>(root + "compare?before=" + encodeURIComponent(from.id)
+            + "&after=" + encodeURIComponent(to.id) + "&format=summary");
+          comparisons.push({from, to, result});
+        } catch (err) {
+          comparisons.push({from, to, error: err instanceof Error ? err.message : "Comparison unavailable."});
+        }
+      }
+      setRows(comparisons); setLoaded(true);
+    } finally { setBusy(false); }
+  }
+  return <section className="surface">
+    <h2>Recent capture changes</h2>
+    <p>Review changes between adjacent runs in the six most recent completed captures. Each pair must pass signature, scope and coverage checks.</p>
+    {recent.length < 2 ? <p>Complete two runs to review changes over time.</p> :
+      <button type="button" className="button outline-button compact" disabled={busy} onClick={loadTrend}>
+        {busy ? "Checking captures…" : loaded ? "Refresh capture changes" : "Check capture changes"}</button>}
+    {loaded && <div className="capture-trend" aria-live="polite">
+      {rows.map(({from, to, result, error}) => <article key={from.id + to.id}>
+        <strong>{new Date(from.captured_at ?? from.created_at).toLocaleString()} → {new Date(to.captured_at ?? to.created_at).toLocaleString()}</strong>
+        {result ? <><p>Candidate bytes change: {Number(result.delta.wastedBytes ?? 0).toLocaleString()} · Findings change: {Number(result.delta.findings ?? 0).toLocaleString()}
+          {result.costComparison?.status === "comparable" && result.delta.monthlyUsd != null
+            ? ` · Estimated monthly USD change: ${result.delta.monthlyUsd}` : " · Cost change unavailable"}</p>
+          <small>Verified comparison · {result.before.slice(0, 10)} → {result.after.slice(0, 10)}. Observations do not prove deletion or savings.</small></>
+          : <p>Not comparable. {error}</p>}
+      </article>)}
+    </div>}
+  </section>;
+}
+
 function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
   const completed = runs.filter(run => run.status === "completed");
   const [selectedRuns, setSelectedRuns] = useState<Record<string, Run>>({});
@@ -135,7 +177,7 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
     {run.source === "Synthetic sandbox" ? " · Practice" : ""}
     {run.scope ? ` · ${run.scope.bucket}/${run.scope.prefix}` : ""}
   </option>);
-  return <section className="surface">
+  return <><section className="surface">
     <h2>Compare signed evidence</h2>
     <p>Compare two completed runs with matching scope, table identities and analysis settings. Changes describe observations and do not establish deletion or savings.</p>
     {choices.length < 2 ? <p>Complete two comparable evidence runs to enable comparison. Browse older runs below to find additional candidates.</p> :
@@ -244,7 +286,7 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
         </>}
       </details>}
     </div>}
-  </section>;
+  </section><CaptureTrend runs={runs} root={root}/></>;
 }
 type ReviewEvent = { id: string; event_type: string; note: string; report_fingerprint: string;
   created_at: string; actor_email: string | null; assigned_to_email: string | null };

@@ -1075,7 +1075,7 @@ def retry_scan(workspace: UUID, identity: UUID, request: Request):
 @api.get("/workspaces/{workspace}/compare")
 def compare_workspace_runs(workspace: UUID, request: Request, before: UUID, after: UUID,
                            offset: int = Query(default=0, ge=0, le=400000),
-                           format: Literal["json", "csv", "proof-csv", "class-csv", "policy-csv"] = "json"):
+                           format: Literal["json", "summary", "csv", "proof-csv", "class-csv", "policy-csv"] = "json"):
     """Compare retained signed reports inside the caller's workspace."""
     workspace_access(request, workspace, api_scope="scans:read")
     if before == after:
@@ -1094,6 +1094,9 @@ def compare_workspace_runs(workspace: UUID, request: Request, before: UUID, afte
     if left["created_at"] > right["created_at"]:
         raise HTTPException(400, "Choose the earlier run as the baseline")
     try:
+        if format == "summary":
+            comparison = compare_reports(left["report"], right["report"], trusted_keys(), summary_only=True)
+            return {key: comparison[key] for key in ("before", "after", "delta", "costComparison", "note")}
         if format in {"csv", "proof-csv", "class-csv", "policy-csv"}:
             comparison = compare_reports(left["report"], right["report"], trusted_keys(),
                                         limit=len(left["report"]["payload"].get("findings", []))

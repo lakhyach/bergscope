@@ -41,6 +41,11 @@ def test_workspace_comparison_checks_scope_and_signatures(monkeypatch):
     with TestClient(api_module.app) as client:
         url = f"/api/workspaces/{workspace}/compare?before={before}&after={after}"
         assert client.get(url).json()["delta"]["wastedBytes"] == 5
+        summary = client.get(url + "&format=summary")
+        assert summary.status_code == 200
+        assert summary.json()["delta"]["wastedBytes"] == 5
+        assert "findingChanges" not in summary.json()
+        assert summary.json()["before"] == rows[0]["report"]["fingerprint"]
         export = client.get(url + "&format=csv")
         assert export.status_code == 200
         records = list(csv.DictReader(io.StringIO(export.text)))
@@ -49,6 +54,7 @@ def test_workspace_comparison_checks_scope_and_signatures(monkeypatch):
         assert records[0]["later_fingerprint"] == rows[1]["report"]["fingerprint"]
         rows[1]["report"]["fingerprint"] = "0" * 64
         assert client.get(url).status_code == 409
+        assert client.get(url + "&format=summary").status_code == 409
         assert client.get(url + "&format=csv").status_code == 409
         rows.pop()
         assert client.get(url).status_code == 404

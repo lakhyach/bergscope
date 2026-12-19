@@ -2171,6 +2171,10 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 .ops-glass:hover::after { left:115%; }
 .run-history-row { display:flex; align-items:center; gap:9px; border-bottom:1px solid var(--ops-line); }
 .workspace-stage .run-history-row .run-row { flex:1; min-width:0; border-bottom:0; }
+.capture-trend { display: grid; gap: 8px; margin-top: 12px; }
+.capture-trend article { padding: 10px 12px; border: 1px solid var(--ops-line, #dce2ee); border-radius: 10px; overflow-wrap: anywhere; }
+.capture-trend article p { margin: 4px 0; }
+.capture-trend article small { display: block; }
 .run-delete { display:inline-flex; flex:none; align-items:center; gap:5px; padding:7px 9px; color:var(--ops-muted); background:rgba(255,255,255,.025); border:1px solid transparent; border-radius:8px; font-size:.7rem; cursor:pointer; transition:color .18s var(--ease),background .18s var(--ease),border-color .18s var(--ease); }
 .run-delete:hover { color:#ffadb7; background:rgba(241,138,157,.08); border-color:rgba(241,138,157,.22); }
 .run-delete:focus-visible { outline:2px solid var(--ops-rose); outline-offset:2px; }
