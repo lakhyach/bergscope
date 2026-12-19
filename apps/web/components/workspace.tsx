@@ -863,7 +863,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
     view={id => {if (id !== selected) selectRun(id); navigate("reports");}}>
     {tab === "settings" && account}
     <div aria-live="polite">{refreshIssues.length > 0 && <p className="inline-note" role="status">Some workspace data could not be refreshed ({refreshIssues.join(", ")}). Displayed values may be out of date. Use Refresh to try again.</p>}{error && <p className="errors" role="alert">{error}</p>}{message && <p className="inline-note">{message}</p>}</div>
-    {tab === "overview" && dataReady && !runs.some(run => run.status === "completed" && run.source !== "Synthetic sandbox") && <details className="surface overview-onboarding">
+    {tab === "runs" && dataReady && !runs.some(run => run.status === "completed" && run.source !== "Synthetic sandbox") && <details className="surface overview-onboarding">
       <summary>Complete your first evidence review</summary>
       <p>Start with a bounded, read-only scope. A completed report from your own scope will populate the overview with your results.</p>
       {runs.some(run => run.status === "completed" && run.source === "Synthetic sandbox") && <p className="inline-note">
