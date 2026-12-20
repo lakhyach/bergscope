@@ -9,6 +9,7 @@ import { api, jsonPost, Report } from "@/lib/report";
 import { campaignSource, trackAnalyticsEvent } from "@/lib/analytics";
 import { ReportView } from "./sandbox";
 import { RunFeedback } from "./run-feedback";
+import { SharedFeedback } from "./shared-feedback";
 
 type Membership = { id: string; name: string; role: "owner" | "admin" | "member" };
 type Person = { email: string; workspaces: Membership[] };
@@ -1348,6 +1349,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
     </>}
     <div className="workspace-grid">
     {tab === "settings" && <>
+      {admin && <SharedFeedback key={root} root={root} openRun={id => { navigate("runs"); selectRun(id); }}/>}
       <div className="surface"><h2>Alert notifications</h2>
         <p>Get an email when a scheduled monitor records an alert. Emails include the alert type and workspace link, never object paths or source metadata.</p>
         {!notificationPreference && <p role="status">{refreshIssues.includes("notification-preferences")

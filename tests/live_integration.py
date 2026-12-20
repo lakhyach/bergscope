@@ -83,6 +83,13 @@ def main():
             assert saved.status_code == 200, saved.text
             assert client.get(feedback).json()["feedback"]["rating"] == rating
         assert client.put(feedback, json={"message": "Missing origin header"}).status_code == 403
+        shared = base + "/feedback"
+        assert client.get(shared).json()["items"] == []
+        saved = client.put(feedback, headers=ORIGIN, json={"message": "Shared for team review", "share_with_admins": True})
+        assert saved.status_code == 200, saved.text
+        assert client.get(shared).json()["items"][0]["message"] == "Shared for team review"
+        assert client.put(feedback, headers=ORIGIN, json={"message": "Private again for review"}).status_code == 200
+        assert client.get(shared).json()["items"] == []
         analytics = client.get(base + "/analytics")
         assert analytics.status_code == 200, analytics.text
         sources = analytics.json()["retainedRunsBySource"]

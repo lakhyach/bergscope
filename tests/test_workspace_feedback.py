@@ -35,7 +35,7 @@ def test_feedback_requires_session_origin_and_completed_run(monkeypatch):
         assert client.put(url, headers=headers, json={"message": "Useful evidence for review", "rating": 6}).status_code == 422
         assert client.put(url, headers=headers, json={"message": "Useful evidence for review", "rating": 4}).status_code == 200
     assert calls[0] == {"allow_key": False}
-    assert calls[-1][1][1:] == (workspace, run, user, 4, "Useful evidence for review")
+    assert calls[-1][1][1:] == (workspace, run, user, 4, "Useful evidence for review", False)
 
 
 def test_feedback_rejects_unfinished_run(monkeypatch):

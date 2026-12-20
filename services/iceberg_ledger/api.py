@@ -1915,6 +1915,7 @@ def read_review(workspace: UUID, identity: UUID, request: Request):
 class WorkspaceFeedback(Model):
     rating: int | None = Field(default=None, ge=1, le=5)
     message: str = Field(min_length=12, max_length=3000)
+    share_with_admins: bool = False
 
     @field_validator("message")
     @classmethod
@@ -1936,11 +1937,12 @@ def save_workspace_feedback(workspace: UUID, identity: UUID, data: WorkspaceFeed
         if not run or run["status"] != "completed":
             raise HTTPException(404, "Completed evidence run not found")
         tx.execute(
-            """INSERT INTO workspace_feedback(id,workspace_id,run_id,user_id,rating,message)
-               VALUES (%s,%s,%s,%s,%s,%s)
+            """INSERT INTO workspace_feedback(id,workspace_id,run_id,user_id,rating,message,share_with_admins)
+               VALUES (%s,%s,%s,%s,%s,%s,%s)
                ON CONFLICT(workspace_id,run_id,user_id) DO UPDATE
-               SET rating=excluded.rating,message=excluded.message""",
-            (uuid4(), workspace, identity, actor["id"], data.rating, data.message),
+               SET rating=excluded.rating,message=excluded.message,share_with_admins=excluded.share_with_admins,
+                   updated_at=now()""",
+            (uuid4(), workspace, identity, actor["id"], data.rating, data.message, data.share_with_admins),
         )
     return {"saved": True}
 
@@ -1951,11 +1953,23 @@ def read_workspace_feedback(workspace: UUID, identity: UUID, request: Request):
     actor = user_for(request)
     with transaction(workspace) as tx:
         row = tx.execute(
-            """SELECT rating,message FROM workspace_feedback
+            """SELECT rating,message,share_with_admins FROM workspace_feedback
                WHERE workspace_id=%s AND run_id=%s AND user_id=%s""",
             (workspace, identity, actor["id"]),
         ).fetchone()
     return {"feedback": row}
+
+
+@api.get("/workspaces/{workspace}/feedback")
+def shared_workspace_feedback(workspace: UUID, request: Request, offset: int = Query(default=0, ge=0, le=1000000)):
+    workspace_access(request, workspace, "admin", allow_key=False)
+    with transaction(workspace) as tx:
+        rows = tx.execute(
+            """SELECT id,run_id,rating,message,updated_at FROM workspace_feedback
+               WHERE workspace_id=%s AND share_with_admins
+               ORDER BY updated_at DESC,id DESC LIMIT 51 OFFSET %s""", (workspace, offset),
+        ).fetchall()
+    return {"items": rows[:50], "has_more": len(rows) > 50}
 
 
 @api.get("/workspaces/{workspace}/scans/{identity}/reviews/export")
