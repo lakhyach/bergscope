@@ -1972,6 +1972,18 @@ def shared_workspace_feedback(workspace: UUID, request: Request, offset: int = Q
     return {"items": rows[:50], "has_more": len(rows) > 50}
 
 
+@api.delete("/workspaces/{workspace}/scans/{identity}/feedback")
+def delete_workspace_feedback(workspace: UUID, identity: UUID, request: Request):
+    check_origin(request)
+    workspace_access(request, workspace, allow_key=False)
+    actor = user_for(request)
+    with transaction(workspace) as tx:
+        tx.execute("""DELETE FROM workspace_feedback
+                      WHERE workspace_id=%s AND run_id=%s AND user_id=%s""",
+                   (workspace, identity, actor["id"]))
+    return {"deleted": True}
+
+
 @api.get("/workspaces/{workspace}/scans/{identity}/reviews/export")
 def export_review(workspace: UUID, identity: UUID, request: Request):
     """Download the signed evidence envelope and its linked review history."""

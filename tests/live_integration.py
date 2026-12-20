@@ -85,6 +85,9 @@ def main():
         assert client.put(feedback, json={"message": "Missing origin header"}).status_code == 403
         shared = base + "/feedback"
         assert client.get(shared).json()["items"] == []
+        assert client.delete(feedback).status_code == 403
+        assert client.delete(feedback, headers=ORIGIN).status_code == 200
+        assert client.get(feedback).json() == {"feedback": None}
         saved = client.put(feedback, headers=ORIGIN, json={"message": "Shared for team review", "share_with_admins": True})
         assert saved.status_code == 200, saved.text
         assert client.get(shared).json()["items"][0]["message"] == "Shared for team review"

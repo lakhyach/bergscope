@@ -36,6 +36,16 @@ export function RunFeedback({ endpoint }: { endpoint: string }) {
       setBusy(false);
     }
   }
+  async function remove() {
+    if (!window.confirm("Delete your feedback for this run? It will also disappear from the administrator queue.")) return;
+    setBusy(true); setStatus("");
+    try {
+      await api(endpoint, { method: "DELETE" });
+      setMessage(""); setRating(""); setShared(false); setStatus("Your feedback was deleted.");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Could not delete feedback.");
+    } finally { setBusy(false); }
+  }
   return <details className="inline-note">
     <summary>Share feedback on this evidence run</summary>
     <p>Your feedback is linked to this run and stays private unless you share it with workspace administrators. Avoid credentials and customer data.</p>
@@ -50,6 +60,8 @@ export function RunFeedback({ endpoint }: { endpoint: string }) {
       <label className="check"><input type="checkbox" checked={shared} onChange={event => setShared(event.target.checked)}/>
         Also share with this workspace’s administrators</label>
       <button className="button outline-button compact" disabled={!ready || busy}>{busy ? "Saving…" : "Save feedback"}</button>
+      {ready && !!message && <button type="button" className="button outline-button compact" disabled={busy}
+        onClick={() => void remove()}>Delete my feedback</button>}
       {status && <p role="status">{status}</p>}
     </form>
   </details>;
