@@ -1,4 +1,5 @@
 import os
+import re
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
@@ -70,6 +71,16 @@ def captured(workspace, config: CaptureConfig):
                           root_check=check, selection=config.selection,
                           confirmed_empty=config.confirm_no_active_tables,
                           source="Live MinIO" if endpoint else "Live AWS")
+
+
+def trust_policy(workspace, principal):
+    """Generate a role trust document for a verified Bergscope AWS principal."""
+    if not re.fullmatch(r"arn:aws:iam::[0-9]{12}:(?:root|role/[A-Za-z0-9_+=,.@/-]{1,512})", principal):
+        raise ValueError("Enter a verified AWS account root or IAM role ARN, not an STS session ARN.")
+    return {"Version": "2012-10-17", "Statement": [{
+        "Effect": "Allow", "Principal": {"AWS": principal}, "Action": "sts:AssumeRole",
+        "Condition": {"StringEquals": {"sts:ExternalId": str(workspace)}},
+    }]}
 
 
 def iam_policy(config: CaptureConfig):

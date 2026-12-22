@@ -77,7 +77,7 @@ from .exports import (
     proof_comparison_csv,
     triage_csv,
 )
-from .live import CaptureConfig, connection_preflight, iam_policy
+from .live import CaptureConfig, connection_preflight, iam_policy, trust_policy
 from .model import AnalysisOptions, Model
 from .observability import install
 from .signing import key_from_env, sign, verify, verify_review_packet
@@ -820,6 +820,21 @@ def policy(data: CaptureConfig):
     rate("iam", 120)
     try:
         return iam_policy(data)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+
+
+class TrustPolicyRequest(Model):
+    principal: str = Field(min_length=1, max_length=600)
+
+
+@api.post("/workspaces/{workspace}/trust-policy")
+def workspace_trust_policy(workspace: UUID, data: TrustPolicyRequest, request: Request):
+    check_origin(request)
+    workspace_access(request, workspace, "admin", allow_key=False)
+    rate("trust-policy:" + str(workspace), 60)
+    try:
+        return trust_policy(workspace, data.principal)
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
 

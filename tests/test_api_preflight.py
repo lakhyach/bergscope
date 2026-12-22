@@ -11,6 +11,19 @@ from iceberg_ledger.billing import PlanScopeExceeded
 from iceberg_ledger.live import CaptureConfig
 
 
+def test_role_trust_policy_binds_verified_principal_and_workspace():
+    import pytest
+
+    workspace = uuid4()
+    arn = "arn:aws:iam::123456789012:role/platform/capture"
+    policy = live.trust_policy(workspace, arn)
+    assert policy["Statement"][0]["Principal"] == {"AWS": arn}
+    assert policy["Statement"][0]["Condition"]["StringEquals"]["sts:ExternalId"] == str(workspace)
+    for invalid in ("*", "arn:aws:sts::123456789012:assumed-role/test/session", arn + "*"):
+        with pytest.raises(ValueError):
+            live.trust_policy(workspace, invalid)
+
+
 def test_object_lock_preflight_is_advisory_and_does_not_expose_retention_details(monkeypatch):
     config = CaptureConfig(scope={"bucket": "customer-lake", "prefix": "warehouse"},
                            connection="minio", metadata=["s3://customer-lake/warehouse/metadata/v1.json"])

@@ -691,6 +691,9 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [iam, setIam] = useState("");
+  const [principal, setPrincipal] = useState("");
+  const [trust, setTrust] = useState("");
+  const [trustBusy, setTrustBusy] = useState(false);
   const [preflight, setPreflight] = useState<PreflightResult | null>(null);
   const [createdKey, setCreatedKey] = useState("");
   const [invitation, setInvitation] = useState("");
@@ -1175,6 +1178,24 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
         </section>}
         {iam && <><div className="docs-callout"><ShieldCheck size={17}/><p><strong>Permissions policy for your customer-owned read-only role.</strong> This JSON does not create the role trust policy or grant your caller permission to use <code>sts:AssumeRole</code>. Configure the role trust to allow your capture principal and require the workspace UUID as the external ID. The hosted scan path additionally requires Bergscope’s hosted AWS caller identity. For SSE-KMS encrypted metadata, the role may also need <code>kms:Decrypt</code> on the specific customer key; add that only after confirming the key ARN with your storage administrator.</p></div><pre>{iam}</pre><a className="button outline-button compact"
           href={"data:application/json;charset=utf-8," + encodeURIComponent(iam)} download="bergscope-readonly-policy.json">Download IAM policy</a></>}
+        <section className="docs-callout">
+          <ShieldCheck size={17}/><div><h3>Generate role trust policy</h3>
+            <p>Enter the verified AWS account root or IAM role ARN of the capture caller. For hosted scans, obtain Bergscope’s caller ARN from support first. Prefer a specific role ARN where available.</p>
+            <label>Verified caller ARN<input value={principal} onChange={event => { setPrincipal(event.target.value); setTrust(""); }}
+              placeholder="arn:aws:iam::123456789012:role/capture"/></label>
+            <button type="button" className="button outline-button compact" disabled={!principal.trim() || trustBusy}
+              onClick={() => void perform(async () => {
+                setTrustBusy(true);
+                try {
+                  const policy = await api(root + "trust-policy", jsonPost({ principal: principal.trim() }));
+                  setTrust(JSON.stringify(policy, null, 2));
+                } finally { setTrustBusy(false); }
+              })}>Generate trust policy</button>
+            {trust && <><pre>{trust}</pre><a className="button outline-button compact"
+              href={"data:application/json;charset=utf-8," + encodeURIComponent(trust)}
+              download="bergscope-role-trust.json">Download trust policy</a></>}
+          </div>
+        </section>
       </form>}
       <div className="workspace-grid">
         <div className="surface"><h2>Scheduled monitors</h2>
