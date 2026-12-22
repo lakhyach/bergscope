@@ -125,7 +125,7 @@ def test_submit_refuses_to_overwrite_a_report_without_force(tmp_path, monkeypatc
     assert output.read_text(encoding="utf-8") == "keep"
 
 
-def test_submit_does_not_retry_when_upload_acknowledgement_is_lost(monkeypatch, tmp_path):
+def test_submit_reports_uncertain_acceptance_after_one_keyed_retry(monkeypatch, tmp_path):
     args = args_for(tmp_path / "report.json")
     attempts = []
 
@@ -139,8 +139,29 @@ def test_submit_does_not_retry_when_upload_acknowledgement_is_lost(monkeypatch, 
     monkeypatch.setattr(cli.urllib.request, "build_opener", lambda *_handlers: InterruptedUpload())
     with pytest.raises(RuntimeError, match="Check workspace run history before retrying"):
         cli.submit_capture(args)
-    assert attempts == [120]
+    assert attempts == [120, 120]
     assert not Path(args.out).exists()
+
+
+def test_submit_retries_with_same_idempotency_key(monkeypatch, tmp_path):
+    args = args_for(tmp_path / "report.json")
+    report = sign({"verdict": "Observed"}, key_from_env())
+    posts = []
+
+    class Opener:
+        def open(self, request, timeout):
+            if request.get_method() == "POST":
+                posts.append((request.get_header("Idempotency-key"), request.data))
+                if len(posts) == 1:
+                    raise urllib.error.URLError("connection reset")
+                return Response({"id": str(uuid4())})
+            return Response({"status": "completed", "report": report})
+
+    monkeypatch.setenv("BERGSCOPE_API_KEY", "test")
+    monkeypatch.setattr(cli, "from_s3", lambda _: b"bundle")
+    monkeypatch.setattr(cli.urllib.request, "build_opener", lambda *_: Opener())
+    assert cli.submit_capture(args) == 0
+    assert len(posts) == 2 and posts[0] == posts[1] and posts[0][0]
 
 
 def test_submit_never_saves_a_report_with_an_invalid_signature(monkeypatch, tmp_path):

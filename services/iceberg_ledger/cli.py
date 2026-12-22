@@ -9,7 +9,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import boto3
 
@@ -78,12 +78,15 @@ def _api_base(value):
     return value.rstrip("/")
 
 
-def _api_request(opener, url, token, *, method="GET", body=None, content_type="application/json", timeout=30):
+def _api_request(opener, url, token, *, method="GET", body=None, content_type="application/json", timeout=30,
+                 request_key=None):
     request = urllib.request.Request(
         url, data=body, method=method,
         headers={"Authorization": "Bearer " + token, "Accept": "application/json",
                  "Content-Type": content_type, "User-Agent": "Bergscope-Inspector-CLI/0.1"},
     )
+    if request_key:
+        request.add_header("Idempotency-Key", str(request_key))
     try:
         with opener.open(request, timeout=timeout) as response:
             payload = response.read(MAX_API_RESPONSE + 1)
@@ -132,15 +135,21 @@ def submit_capture(args):
     bundle = from_s3(args)
     opener = urllib.request.build_opener(_NoRedirect)
     endpoint = f"{base}/workspaces/{workspace}/scans/bundle"
+    request_key = uuid4()
     print("Uploading the metadata-only bundle to the workspace…", file=sys.stderr)
     try:
         accepted = _api_request(opener, endpoint, token, method="POST", body=bundle,
-                                content_type="application/zip", timeout=120)
-    except ConnectionError as error:
-        raise RuntimeError(
-            f"The upload response was interrupted and the run may have been accepted: {error}. "
-            "Check workspace run history before retrying."
-        ) from None
+                                content_type="application/zip", timeout=120, request_key=request_key)
+    except ConnectionError:
+        print("Upload response interrupted. Retrying the same bundle with its original request key…", file=sys.stderr)
+        try:
+            accepted = _api_request(opener, endpoint, token, method="POST", body=bundle,
+                                    content_type="application/zip", timeout=120, request_key=request_key)
+        except ConnectionError as error:
+            raise RuntimeError(
+                f"The upload response was interrupted and the run may have been accepted: {error}. "
+                "Check workspace run history before retrying."
+            ) from None
     run_id = accepted.get("id") if isinstance(accepted, dict) else None
     try:
         run_id = str(UUID(run_id))
