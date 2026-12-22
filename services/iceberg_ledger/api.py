@@ -332,6 +332,9 @@ class ContactSubmission(Model):
                    "Workspace or billing support", "Product feedback", "Other product question"]
     message: str = Field(min_length=12, max_length=3000)
     rating: int | None = Field(default=None, ge=1, le=5)
+    pilot_question: Literal["storage", "deletion", "monitoring", "unsure"] | None = None
+    pilot_access: Literal["offline", "aws", "unsure"] | None = None
+    pilot_timing: Literal["now", "month", "later"] | None = None
     campaign_source: Literal["hn", "reddit", "iceberg", "producthunt", "x", "linkedin", "directories", "general"] | None = None
     website: str = Field(default="", max_length=200)
 
@@ -368,6 +371,8 @@ def contact(request: Request, data: ContactSubmission):
     check_origin(request)
     if data.rating is not None and data.topic != "Product feedback":
         raise HTTPException(422, "Ratings are available for product feedback only.")
+    if any((data.pilot_question, data.pilot_access, data.pilot_timing)) and data.topic != "Design-partner pilot":
+        raise HTTPException(422, "Pilot details are available for design-partner requests only.")
     rate("contact", 5, 3600, request=request)
     if data.website:
         return {"accepted": True}
@@ -378,6 +383,9 @@ def contact(request: Request, data: ContactSubmission):
     message = "\n".join((f"Name: {data.name}", f"Work email: {data.email}",
                           f"Company: {data.company or 'Not provided'}", f"Topic: {data.topic}", "",
                           *((f"Product rating: {data.rating}/5",) if data.rating is not None else ()),
+                          *((f"Pilot question: {data.pilot_question or 'unspecified'}",
+                             f"Capture preference: {data.pilot_access or 'unspecified'}",
+                             f"Timing: {data.pilot_timing or 'unspecified'}") if data.topic == "Design-partner pilot" else ()),
                           *((f"Launch campaign source: {data.campaign_source}",) if data.campaign_source else ()),
                           data.message))
     try:
