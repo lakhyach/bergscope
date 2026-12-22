@@ -64,6 +64,10 @@ def list_inventory(s3, scope: Scope) -> Inventory:
                      versioning=versioning)
 
 
+class GlueScopeCoverageError(BundleError):
+    """Glue discovery cannot establish complete scoped coverage."""
+
+
 def glue_roots(glue, catalog, namespaces, scope: Scope):
     roots = []
     for namespace in sorted(namespaces):
@@ -71,10 +75,32 @@ def glue_roots(glue, catalog, namespaces, scope: Scope):
             for table in page.get("TableList", []):
                 uri = table.get("Parameters", {}).get("metadata_location")
                 if not uri:
+                    if str(table.get("Parameters", {}).get("table_type", "")).upper() == "ICEBERG":
+                        raise GlueScopeCoverageError("A Glue Iceberg table has no metadata location; verify catalog coverage.")
                     continue
                 bucket, key = location(uri)
                 if bucket == scope.bucket and key.startswith(scope.prefix):
                     roots.append(Root(catalog=catalog, namespace=namespace, table=table["Name"], metadata=uri))
+                else:
+                    # Glue metadata can live outside the data prefix. A table
+                    # with overlapping storage cannot be safely omitted from
+                    # a scoped reachability scan.
+                    storage = (table.get("StorageDescriptor") or {}).get("Location")
+                    if storage and storage.startswith(("s3://", "s3a://", "s3n://")):
+                        try:
+                            storage_bucket, storage_key = location(storage.rstrip("/") + "/_scope_probe")
+                            storage_prefix = storage_key.removesuffix("_scope_probe")
+                        except ValueError:
+                            raise BundleError("Glue table storage location is not a supported S3 URI") from None
+                        overlaps = storage_bucket == scope.bucket and (
+                            storage_prefix.startswith(scope.prefix) or scope.prefix.startswith(storage_prefix))
+                    else:
+                        overlaps = False
+                    if overlaps:
+                        raise GlueScopeCoverageError(
+                            "A Glue table overlaps the selected prefix but its metadata is outside it. "
+                            "Choose a dedicated scope containing its metadata or use an offline bundle."
+                        )
                 if len(roots) > MAX_TABLES:
                     raise BundleError(f"Scope contains more than {MAX_TABLES} Glue tables")
     return sorted(roots, key=lambda root: (root.catalog, root.namespace, root.table, root.metadata))

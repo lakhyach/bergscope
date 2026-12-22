@@ -4,13 +4,41 @@ from time import sleep
 import boto3
 import pytest
 from botocore.exceptions import ClientError
-from iceberg_ledger.bundle import read_bundle
-from iceberg_ledger.connectors import capture_bundle
+from iceberg_ledger.bundle import BundleError, read_bundle
+from iceberg_ledger.connectors import capture_bundle, glue_roots
 from iceberg_ledger.demo import fixture
 from iceberg_ledger.engine import RETAINED, analyze
 from iceberg_ledger.live import CaptureConfig, iam_policy
-from iceberg_ledger.model import AnalysisOptions
+from iceberg_ledger.model import AnalysisOptions, Scope
 from moto import mock_aws
+
+
+def test_glue_discovery_rejects_overlapping_storage_with_external_metadata():
+    scope = Scope(bucket="audit-bucket", prefix="warehouse")
+
+    class Glue:
+        def get_paginator(self, name):
+            return self
+
+        def paginate(self, **kwargs):
+            return [{"TableList": [{"Name": "orders",
+                "Parameters": {"metadata_location": "s3://audit-bucket/catalog/orders/metadata/v1.json"},
+                "StorageDescriptor": {"Location": "s3://audit-bucket/warehouse/orders"}}]}]
+
+    with pytest.raises(BundleError, match="metadata is outside"):
+        glue_roots(Glue(), "123456789012", ["db"], scope)
+
+
+def test_glue_discovery_rejects_iceberg_without_metadata():
+    class Glue:
+        def get_paginator(self, name):
+            return self
+
+        def paginate(self, **kwargs):
+            return [{"TableList": [{"Name": "orders", "Parameters": {"table_type": "ICEBERG"}}]}]
+
+    with pytest.raises(BundleError, match="no metadata location"):
+        glue_roots(Glue(), "123456789012", ["db"], Scope(bucket="audit-bucket", prefix="warehouse"))
 
 
 @pytest.mark.parametrize("code", ["SlowDown", "AccessDenied", "NoSuchKey"])

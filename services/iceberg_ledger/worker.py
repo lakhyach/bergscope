@@ -25,6 +25,7 @@ from .billing import (
     store_meter_event,
 )
 from .bundle import read_bundle
+from .connectors import GlueScopeCoverageError
 from .db import transaction
 from .engine import analyze
 from .live import CaptureConfig, captured
@@ -108,7 +109,8 @@ def run_scan(self, workspace, run_id):
         NoCredentialsError, PartialCredentialsError, ValueError, KeyError,
         OSError, RuntimeError, TypeError, EOFError,
     ) as error:
-        category = (str(error) if isinstance(error, ValueError) and "Iceberg tables" in str(error)
+        category = (str(error) if isinstance(error, GlueScopeCoverageError) or
+                    isinstance(error, ValueError) and "Iceberg tables" in str(error)
                     else type(error).__name__)
         fail_run(workspace, run_id, attempt, category)
     except ClientError as error:
@@ -147,7 +149,8 @@ def fail_run(workspace, run_id, attempt, category):
     elif category in CLOUD_FAILURE_MESSAGES:
         error_message = CLOUD_FAILURE_MESSAGES[category]
     else:
-        error_message = (category if category.startswith("Capture contains ") else
+        error_message = (category if category.startswith(("Capture contains ", "A Glue Iceberg table ",
+                                                         "A Glue table overlaps ")) else
                          f"Scan failed ({category}). Check scope, read access and bundle format.")
     with transaction(workspace) as tx:
         tx.execute("""UPDATE runs SET status='failed', changed_at=now(), error=%s
