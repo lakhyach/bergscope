@@ -59,6 +59,9 @@ function findingDescription(state: FindingState | null) {
     ...(state.eligibilityReasons ?? [])].filter(Boolean).join(" · ");
 }
 type Comparison = { before: string; after: string; delta: Record<string, number | string>; note: string;
+  lineageChanges?: { status: "available" | "unavailable"; total: number; newlyObserved?: number;
+    noLongerObserved?: number; unchanged?: number; rows: { table: string; snapshot: string; kind: string;
+      via: string; metadata: string; path: string; change: string }[] };
   policyChanges?: { table: string; section: string; name: string; before: unknown; after: unknown;
     beforePresent: boolean; afterPresent: boolean }[];
   storageClassChanges?: { storageClass: string; before: { bytes: number; unpricedBytes: number };
@@ -146,6 +149,22 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const captureTime = (run: Run) => Date.parse(run.captured_at ?? run.created_at);
+  async function moreLineageChanges() {
+    if (!result?.lineageChanges || busy) return;
+    setBusy(true); setError("");
+    try {
+      const next = await api<Comparison>(root + "compare?before=" + encodeURIComponent(before)
+        + "&after=" + encodeURIComponent(after) + "&offset=" + result.lineageChanges.rows.length);
+      if (!next.lineageChanges || next.before !== result.before || next.after !== result.after) {
+        throw new Error("Comparison changed. Run the comparison again.");
+      }
+      const page = next.lineageChanges;
+      setResult(previous => previous?.lineageChanges ? { ...previous, lineageChanges: {
+        ...previous.lineageChanges, rows: [...previous.lineageChanges.rows, ...page.rows],
+      }} : previous);
+    } catch (err) { setError(err instanceof Error ? err.message : "Additional lineage changes unavailable."); }
+    finally { setBusy(false); }
+  }
   async function moreChanges() {
     if (!result?.findingChanges || busy) return;
     setBusy(true); setError("");
@@ -272,6 +291,24 @@ function CompareEvidence({runs, root}: {runs: Run[]; root: string}) {
           {(row.before.unpricedBytes > 0 || row.after.unpricedBytes > 0) &&
             <small>Unpriced bytes: {row.before.unpricedBytes.toLocaleString()} → {row.after.unpricedBytes.toLocaleString()}</small>}
         </li>)}</ul>
+      </details>}
+      {result.lineageChanges && <details>
+        <summary>Observed lineage changes ({result.lineageChanges.total.toLocaleString()})</summary>
+        {result.lineageChanges.status === "unavailable" ? <p>Lineage was not recorded in both captures.</p> : <>
+          <p>{result.lineageChanges.newlyObserved?.toLocaleString()} newly observed · {result.lineageChanges.noLongerObserved?.toLocaleString()} no longer observed · {result.lineageChanges.unchanged?.toLocaleString()} unchanged edges.</p>
+          <p>Changes describe recorded references. An absent reference does not prove physical deletion.</p>
+          {!!result.lineageChanges.total && <a className="button outline-button compact"
+            href={"/api/" + root + "compare?before=" + encodeURIComponent(before) + "&after=" + encodeURIComponent(after)
+              + "&format=lineage-csv"} download="bergscope-lineage-changes.csv">
+            <Download size={15}/> Download lineage changes CSV</a>}
+          {result.lineageChanges.rows.map(row => <article className="run-row" key={JSON.stringify(row)}>
+            <span className="wrap"><strong>{row.path}</strong><small>{row.change} · {row.table} · {row.kind}</small>
+              <small>Snapshot {row.snapshot} · via {row.via} · {row.metadata}</small></span>
+          </article>)}
+          {result.lineageChanges.total > result.lineageChanges.rows.length && <button type="button"
+            className="button outline-button compact" disabled={busy} onClick={() => void moreLineageChanges()}>
+            {busy ? "Loading…" : "Load more lineage changes"}</button>}
+        </>}
       </details>}
       {result.proofChanges && <details>
         <summary>Deletion target changes ({result.proofChanges.total.toLocaleString()})</summary>

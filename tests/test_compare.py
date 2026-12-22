@@ -1,7 +1,20 @@
 import pytest
-from iceberg_ledger.compare import compare_reports, finding_changes, proof_changes
-from iceberg_ledger.exports import proof_comparison_csv
+from iceberg_ledger.compare import compare_reports, finding_changes, lineage_changes, proof_changes
+from iceberg_ledger.exports import lineage_comparison_csv, proof_comparison_csv
 from iceberg_ledger.signing import key_from_env, sign
+
+
+def test_lineage_comparison_preserves_reference_context_and_pages():
+    edge = {"table": "catalog.db.table", "snapshot": "1", "kind": "data",
+            "via": "manifest", "metadata": "metadata.json", "path": "s3://bucket/file"}
+    later = {**edge, "snapshot": "2"}
+    result = lineage_changes({"lineage": [edge, edge]}, {"lineage": [later]}, limit=1)
+    assert (result["total"], result["newlyObserved"], result["noLongerObserved"]) == (2, 1, 1)
+    assert len(result["rows"]) == 1
+    assert lineage_changes({"lineage": [edge]}, {"lineage": [later]}, offset=1)["rows"] != result["rows"]
+    assert lineage_changes({}, {"lineage": []})["status"] == "unavailable"
+    csv = lineage_comparison_csv({"before": "a", "after": "b", "lineageChanges": result})
+    assert "baseline_fingerprint" in csv and "s3://bucket/file" in csv
 
 
 def test_compare_validates_signatures_and_scope():

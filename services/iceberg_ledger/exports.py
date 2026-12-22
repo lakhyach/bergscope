@@ -93,6 +93,18 @@ def policy_comparison_csv(comparison):
     return output.getvalue()
 
 
+def lineage_comparison_csv(comparison):
+    """Export all observed reference changes with both signed fingerprints."""
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(["baseline_fingerprint", "later_fingerprint", "change", "table", "snapshot",
+                     "kind", "via", "metadata", "path"])
+    for row in comparison["lineageChanges"]["rows"]:
+        writer.writerow(map(spreadsheet_cell, (comparison["before"], comparison["after"], row["change"],
+                         row["table"], row["snapshot"], row["kind"], row["via"], row["metadata"], row["path"])))
+    return output.getvalue()
+
+
 def lineage_csv(report, path=None):
     """Export captured reference edges, optionally for one exact object path."""
     output = io.StringIO(newline="")

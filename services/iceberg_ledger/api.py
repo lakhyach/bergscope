@@ -69,6 +69,7 @@ from .exports import (
     comparison_csv,
     findings_csv,
     html_workpaper,
+    lineage_comparison_csv,
     lineage_csv,
     pdf_page,
     pdf_workpaper,
@@ -1079,7 +1080,7 @@ def retry_scan(workspace: UUID, identity: UUID, request: Request):
 @api.get("/workspaces/{workspace}/compare")
 def compare_workspace_runs(workspace: UUID, request: Request, before: UUID, after: UUID,
                            offset: int = Query(default=0, ge=0, le=400000),
-                           format: Literal["json", "summary", "csv", "proof-csv", "class-csv", "policy-csv"] = "json"):
+                           format: Literal["json", "summary", "csv", "proof-csv", "class-csv", "policy-csv", "lineage-csv"] = "json"):
     """Compare retained signed reports inside the caller's workspace."""
     workspace_access(request, workspace, api_scope="scans:read")
     if before == after:
@@ -1101,12 +1102,20 @@ def compare_workspace_runs(workspace: UUID, request: Request, before: UUID, afte
         if format == "summary":
             comparison = compare_reports(left["report"], right["report"], trusted_keys(), summary_only=True)
             return {key: comparison[key] for key in ("before", "after", "delta", "costComparison", "note")}
-        if format in {"csv", "proof-csv", "class-csv", "policy-csv"}:
+        if format in {"csv", "proof-csv", "class-csv", "policy-csv", "lineage-csv"}:
             comparison = compare_reports(left["report"], right["report"], trusted_keys(),
                                         limit=len(left["report"]["payload"].get("findings", []))
                                         + len(right["report"]["payload"].get("findings", []))
                                         + len(left["report"]["payload"].get("proof", []))
-                                        + len(right["report"]["payload"].get("proof", [])))
+                                        + len(right["report"]["payload"].get("proof", []))
+                                        + len(left["report"]["payload"].get("lineage", []))
+                                        + len(right["report"]["payload"].get("lineage", [])))
+            if format == "lineage-csv":
+                if comparison["lineageChanges"]["status"] != "available":
+                    raise HTTPException(409, "Lineage was not recorded in both captures")
+                return Response(lineage_comparison_csv(comparison), media_type="text/csv",
+                                headers={"Content-Disposition": 'attachment; filename="bergscope-lineage-changes.csv"',
+                                         "Cache-Control": "no-store"})
             if format == "policy-csv":
                 return Response(policy_comparison_csv(comparison), media_type="text/csv",
                                 headers={"Content-Disposition": 'attachment; filename="bergscope-policy-changes.csv"',

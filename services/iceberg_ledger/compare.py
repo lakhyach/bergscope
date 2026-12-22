@@ -125,6 +125,27 @@ def policy_changes(left, right):
     return changes
 
 
+def lineage_changes(left, right, limit=100, offset=0):
+    """Compare recorded edges, without inferring physical deletion from absence."""
+    fields = ("table", "snapshot", "kind", "via", "metadata", "path")
+
+    def edges(payload):
+        return {tuple(str(edge.get(field, "")) for field in fields)
+                for edge in payload.get("lineage", []) if isinstance(edge, dict)}
+
+    if not isinstance(left.get("lineage"), list) or not isinstance(right.get("lineage"), list):
+        return {"status": "unavailable", "total": 0, "rows": [], "offset": max(0, offset)}
+    before, after = edges(left), edges(right)
+    changes = sorted([(edge, "newly observed") for edge in after - before]
+                     + [(edge, "no longer observed") for edge in before - after])
+    start = max(0, offset)
+    return {"status": "available", "total": len(changes), "offset": start,
+            "newlyObserved": len(after - before), "noLongerObserved": len(before - after),
+            "unchanged": len(before & after),
+            "rows": [{**dict(zip(fields, edge)), "change": change}
+                     for edge, change in changes[start:start + max(0, limit)]]}
+
+
 def compare_reports(before, after, trusted_keys=(), *, offset=0, limit=100, summary_only=False):
     for report in (before, after):
         result = verify(report, trusted_keys)
@@ -172,5 +193,6 @@ def compare_reports(before, after, trusted_keys=(), *, offset=0, limit=100, summ
     return {**summary,
             "policyChanges": policy_changes(left, right),
             "storageClassChanges": class_changes(left, right),
+            "lineageChanges": lineage_changes(left, right, limit=limit, offset=offset),
             "findingChanges": finding_changes(left, right, limit=limit, offset=offset),
             "proofChanges": proof_changes(left, right, limit=limit, offset=offset)}
