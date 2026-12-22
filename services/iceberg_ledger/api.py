@@ -913,6 +913,13 @@ async def upload(workspace: UUID, request: Request):
     check_origin(request)
     await asyncio.to_thread(workspace_access, request, workspace, api_scope="scans:create")
     await asyncio.to_thread(rate, "runs:" + str(workspace), 20)
+    options_header = request.headers.get("x-bergscope-analysis-options")
+    if options_header is not None and len(options_header) > 8192:
+        raise HTTPException(422, "Analysis options exceed the header size limit")
+    try:
+        options = AnalysisOptions.model_validate_json(options_header).model_dump(mode="json") if options_header is not None else {}
+    except ValueError:
+        raise HTTPException(422, "Invalid analysis options") from None
     raw = await bounded(request, MAX_UPLOAD)
     if not raw.startswith(b"PK\x03\x04"):
         raise HTTPException(415, "Upload an Inspector ZIP metadata bundle")
@@ -926,7 +933,7 @@ async def upload(workspace: UUID, request: Request):
         check_table_limit(bundle, table_limit)
     except ValueError:
         raise HTTPException(402, f"This plan supports up to {table_limit} Iceberg tables per capture") from None
-    return await asyncio.to_thread(enqueue, workspace, "offline", raw, {}, bundle.inventory.scope, scan_request_key(request))
+    return await asyncio.to_thread(enqueue, workspace, "offline", raw, options, bundle.inventory.scope, scan_request_key(request))
 
 
 def check_live_config(workspace, config):

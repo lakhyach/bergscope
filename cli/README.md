@@ -108,3 +108,5 @@ iceberg-ledger fetch --workspace WORKSPACE_UUID --run RUN_UUID --out report.json
 Set `BERGSCOPE_API_KEY` to a key with `scans:read`. This command only reads the existing run, verifies its signature and saves the report. It does not upload a bundle or consume another run. Use `--force` only to replace an existing output file. Without `--trusted-key`, signature validity is checked without pinning the issuer.
 
 `submit` retries an interrupted upload once with the same request key and bundle. If both responses fail, check workspace history before starting a new submission. A new CLI invocation uses a new key.
+
+To customize signed analysis assumptions, pass `--options analysis.json` to `submit`. For example, `{"rates":{"STANDARD":"0.023","STANDARD_IA":"0.0125"},"rate_unit":"GiB","minimum_age_hours":72,"lifecycle_pending":false}`. Rates are USD per selected unit per month. The server validates and records the options; omitted storage classes remain unpriced.

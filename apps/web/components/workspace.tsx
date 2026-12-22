@@ -876,17 +876,21 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (uploading) return;
-    const file = new FormData(event.currentTarget).get("bundle");
+    const form = new FormData(event.currentTarget);
+    const file = form.get("bundle");
     if (!(file instanceof File) || !file.size) return;
+    const options = { rates: { STANDARD: value(form, "standardRate") }, rate_unit: value(form, "rateUnit"),
+      minimum_age_hours: Number(value(form, "minimumAge")), lifecycle_pending: form.get("pending") === "on" };
     void perform(async () => {
       setUploading(true);
       try {
           // File names and timestamps can collide across different exports. Bind retries to bytes.
           if (file.size > 32 * 1024 ** 2) throw new Error("Metadata ZIP must be 32 MiB or smaller.");
           const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
-          const input = "file:" + Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+          const input = "file:" + Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("") + JSON.stringify(options);
         const data = await api<{ id: string }>(root + "scans/bundle", {
-          method: "POST", headers: { "content-type": "application/zip", "idempotency-key": submissionKey(input) }, body: file,
+          method: "POST", headers: { "content-type": "application/zip", "idempotency-key": submissionKey(input),
+            "x-bergscope-analysis-options": JSON.stringify(options) }, body: file,
         });
         submissionKeys.current.delete(input);
         selectRun(data.id); await refresh();
@@ -1019,6 +1023,13 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
           <p>Capture Iceberg metadata and object-version inventory with the Inspector CLI.</p>
           {runIntent === "new" && admin && <p>For a connected cloud scan, <button type="button" className="button plain compact" onClick={() => navigate("monitor")}>open catalog monitors</button> to check your read-only scope.</p>}
           <label>Metadata ZIP<input id="workspace-bundle-input" name="bundle" type="file" accept=".zip,application/zip" required/></label>
+          <div className="field-grid">
+            <label>Standard storage rate (USD)<input name="standardRate" type="number" min="0" max="100" step="any" defaultValue="0.023" required/></label>
+            <label>Rate unit<select name="rateUnit" defaultValue="GiB"><option value="GiB">GiB-month</option><option value="GB">GB-month</option></select></label>
+            <label>Minimum object age (hours)<input name="minimumAge" type="number" min="0" max="8760" defaultValue="24" required/></label>
+          </div>
+          <label className="checkbox-label"><input name="pending" type="checkbox"/> Lifecycle processing is pending</label>
+          <p>Rates and age are recorded in the signed report. Other storage classes remain unpriced unless supplied through the API or CLI.</p>
           <button className="button solid compact" disabled={uploading}><Upload size={16}/> {uploading ? "Uploading…" : "Queue analysis"}</button>
           <Link href="/api/demo/polaris/bundle" download prefetch={false}>Download a sample bundle</Link>
         </form>}

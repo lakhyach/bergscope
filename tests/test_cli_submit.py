@@ -164,6 +164,28 @@ def test_submit_retries_with_same_idempotency_key(monkeypatch, tmp_path):
     assert len(posts) == 2 and posts[0] == posts[1] and posts[0][0]
 
 
+def test_submit_passes_validated_analysis_options(monkeypatch, tmp_path):
+    args = args_for(tmp_path / "report.json")
+    options = tmp_path / "options.json"
+    options.write_text('{"rates":{"STANDARD":"0.04"},"minimum_age_hours":72}', encoding="utf-8")
+    args.options = str(options)
+    report = sign({"verdict": "Observed"}, key_from_env())
+
+    class Opener:
+        def open(self, request, timeout):
+            if request.get_method() == "POST":
+                header = json.loads(request.get_header("X-bergscope-analysis-options"))
+                assert header["minimum_age_hours"] == 72
+                assert header["rates"]["STANDARD"] == "0.04"
+                return Response({"id": str(uuid4())})
+            return Response({"status": "completed", "report": report})
+
+    monkeypatch.setenv("BERGSCOPE_API_KEY", "test")
+    monkeypatch.setattr(cli, "from_s3", lambda _: b"bundle")
+    monkeypatch.setattr(cli.urllib.request, "build_opener", lambda *_: Opener())
+    assert cli.submit_capture(args) == 0
+
+
 def test_submit_never_saves_a_report_with_an_invalid_signature(monkeypatch, tmp_path):
     args = args_for(tmp_path / "invalid-report.json")
     report = sign({"verdict": "Observed"}, key_from_env())

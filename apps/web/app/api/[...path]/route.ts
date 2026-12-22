@@ -13,7 +13,8 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
   const destination = new URL("/api/" + segments.map(encodeURIComponent).join("/"), origin);
   destination.search = request.nextUrl.search;
   const headers = new Headers();
-  for (const key of ["accept", "authorization", "content-type", "cookie", "origin", "stripe-signature",
+  for (const key of ["accept", "authorization", "content-type", "cookie", "origin", "idempotency-key",
+    "x-bergscope-analysis-options", "stripe-signature",
     "paddle-signature", "x-signature", "webhook-id", "webhook-signature", "webhook-timestamp", "x-forwarded-for"]) {
     const value = request.headers.get(key);
     if (value) headers.set(key, value);

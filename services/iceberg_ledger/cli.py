@@ -79,7 +79,7 @@ def _api_base(value):
 
 
 def _api_request(opener, url, token, *, method="GET", body=None, content_type="application/json", timeout=30,
-                 request_key=None):
+                 request_key=None, options=None):
     request = urllib.request.Request(
         url, data=body, method=method,
         headers={"Authorization": "Bearer " + token, "Accept": "application/json",
@@ -87,6 +87,8 @@ def _api_request(opener, url, token, *, method="GET", body=None, content_type="a
     )
     if request_key:
         request.add_header("Idempotency-Key", str(request_key))
+    if options is not None:
+        request.add_header("X-Bergscope-Analysis-Options", json.dumps(options, separators=(",", ":")))
     try:
         with opener.open(request, timeout=timeout) as response:
             payload = response.read(MAX_API_RESPONSE + 1)
@@ -131,6 +133,14 @@ def submit_capture(args):
     if output.exists() and not args.force:
         raise ValueError(f"Output already exists: {output}. Choose another path or pass --force to replace it.")
 
+    options = None
+    if getattr(args, "options", None):
+        path = Path(args.options)
+        if path.stat().st_size > 8192:
+            raise ValueError("Analysis options must be 8192 bytes or smaller")
+        options = AnalysisOptions.model_validate_json(path.read_bytes()).model_dump(mode="json")
+        if len(json.dumps(options, separators=(",", ":"))) > 8192:
+            raise ValueError("Normalized analysis options exceed the header size limit")
     print("Capturing metadata with the local AWS credential chain…", file=sys.stderr)
     bundle = from_s3(args)
     opener = urllib.request.build_opener(_NoRedirect)
@@ -139,12 +149,12 @@ def submit_capture(args):
     print("Uploading the metadata-only bundle to the workspace…", file=sys.stderr)
     try:
         accepted = _api_request(opener, endpoint, token, method="POST", body=bundle,
-                                content_type="application/zip", timeout=120, request_key=request_key)
+                                content_type="application/zip", timeout=120, request_key=request_key, options=options)
     except ConnectionError:
         print("Upload response interrupted. Retrying the same bundle with its original request key…", file=sys.stderr)
         try:
             accepted = _api_request(opener, endpoint, token, method="POST", body=bundle,
-                                    content_type="application/zip", timeout=120, request_key=request_key)
+                                    content_type="application/zip", timeout=120, request_key=request_key, options=options)
         except ConnectionError as error:
             raise RuntimeError(
                 f"The upload response was interrupted and the run may have been accepted: {error}. "
@@ -258,6 +268,7 @@ def main():
     submit.add_argument("--out", required=True, help="Path for the verified signed JSON report")
     submit.add_argument("--force", action="store_true", help="Replace an existing output file")
     submit.add_argument("--trusted-key", help="Require this base64 Ed25519 issuer key before saving the report")
+    submit.add_argument("--options", help="JSON file with analysis rates, age window and lifecycle assumptions")
     resume = modes.add_parser("fetch", help="Retrieve and verify an existing workspace run without uploading again")
     resume.add_argument("--workspace", required=True)
     resume.add_argument("--run", required=True)
