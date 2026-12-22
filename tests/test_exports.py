@@ -88,6 +88,17 @@ def test_unchanged_comparison_csv_preserves_both_fingerprints():
     assert None not in rows[0]
 
 
+def test_empty_comparison_exports_preserve_provenance():
+    from iceberg_ledger.exports import class_comparison_csv, lineage_comparison_csv, policy_comparison_csv
+
+    comparison = {"before": "baseline", "after": "later", "storageClassChanges": [],
+                  "policyChanges": [], "lineageChanges": {"rows": []}}
+    for export in (class_comparison_csv, lineage_comparison_csv, policy_comparison_csv):
+        row = next(csv.DictReader(StringIO(export(comparison))))
+        assert row["baseline_fingerprint"] == "baseline"
+        assert row["later_fingerprint"] == "later"
+
+
 def test_triage_prioritizes_priced_candidates_without_exposing_excluded_costs():
     report = {"fingerprint": "signed", "payload": {"capturedAt": "today", "findings": [
         {"path": "excluded", "version": "1", "bytes": 999, "eligibleEstimate": False, "monthlyUsd": "99"},

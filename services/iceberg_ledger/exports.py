@@ -69,6 +69,8 @@ def class_comparison_csv(comparison):
     writer.writerow(["baseline_fingerprint", "later_fingerprint", "storage_class",
                      "before_candidate_bytes", "after_candidate_bytes", "delta_bytes",
                      "before_unpriced_bytes", "after_unpriced_bytes"])
+    if not comparison["storageClassChanges"]:
+        writer.writerow([comparison["before"], comparison["after"], "No candidate classes", "", "", "", "", ""])
     for row in comparison["storageClassChanges"]:
         writer.writerow(map(spreadsheet_cell, (comparison["before"], comparison["after"], row["storageClass"],
             row["before"]["bytes"], row["after"]["bytes"], row["deltaBytes"],
@@ -84,6 +86,8 @@ def policy_comparison_csv(comparison):
     writer = csv.writer(output)
     writer.writerow(["baseline_fingerprint", "later_fingerprint", "table", "section", "setting",
                      "before_present", "after_present", "before_value", "after_value"])
+    if not comparison["policyChanges"]:
+        writer.writerow([comparison["before"], comparison["after"], "", "", "No policy changes", "", "", "", ""])
     for row in comparison["policyChanges"]:
         writer.writerow(map(spreadsheet_cell, (
             comparison["before"], comparison["after"], row["table"], row["section"], row["name"],
@@ -99,6 +103,8 @@ def lineage_comparison_csv(comparison):
     writer = csv.writer(output)
     writer.writerow(["baseline_fingerprint", "later_fingerprint", "change", "table", "snapshot",
                      "kind", "via", "metadata", "path"])
+    if not comparison["lineageChanges"]["rows"]:
+        writer.writerow([comparison["before"], comparison["after"], "No lineage changes", "", "", "", "", "", ""])
     for row in comparison["lineageChanges"]["rows"]:
         writer.writerow(map(spreadsheet_cell, (comparison["before"], comparison["after"], row["change"],
                          row["table"], row["snapshot"], row["kind"], row["via"], row["metadata"], row["path"])))
