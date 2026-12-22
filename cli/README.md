@@ -93,3 +93,13 @@ iceberg-ledger --demo clean
 ```
 
 This CLI uses the same scanner as the Bergscope service. Apache-2.0 licensed.
+
+# Resume an accepted workspace run
+
+If the submission times out after acceptance, use the run UUID from the CLI or workspace history:
+
+```sh
+iceberg-ledger fetch --workspace WORKSPACE_UUID --run RUN_UUID --out report.json --trusted-key BASE64_PUBLIC_KEY
+```
+
+Set `BERGSCOPE_API_KEY` to a key with `scans:read`. This command only reads the existing run, verifies its signature and saves the report. It does not upload a bundle or consume another run. Use `--force` only to replace an existing output file. Without `--trusted-key`, signature validity is checked without pinning the issuer.

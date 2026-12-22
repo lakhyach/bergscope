@@ -3,6 +3,7 @@ import base64
 import json
 import os
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -146,6 +147,11 @@ def submit_capture(args):
     except (ValueError, TypeError, AttributeError):
         raise RuntimeError("The workspace accepted the upload without returning a valid run ID. Check run history before retrying.") from None
 
+    return wait_for_report(args, workspace, run_id, base, token, trusted_keys, opener, output)
+
+
+def wait_for_report(args, workspace, run_id, base, token, trusted_keys, opener, output):
+    """Retrieve an accepted run using GET only."""
     run_url = f"{base}/workspaces/{workspace}/scans/{run_id}"
     deadline = time.monotonic() + args.wait_seconds
     delay = 2
@@ -168,9 +174,19 @@ def submit_capture(args):
             if not verification.get("valid") or (trusted_keys and not verification.get("trustedIssuer")):
                 raise RuntimeError(f"Run {run_id} completed, but its report signature could not be verified. The report was not saved.")
             output.parent.mkdir(parents=True, exist_ok=True)
-            temporary = output.with_name(output.name + ".tmp")
-            temporary.write_text(json.dumps(report, ensure_ascii=True, indent=2) + "\n", encoding="utf-8")
-            temporary.replace(output)
+            temporary = None
+            try:
+                with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent,
+                                                 delete=False) as destination:
+                    temporary = Path(destination.name)
+                    destination.write(json.dumps(report, ensure_ascii=True, indent=2) + "\n")
+                if args.force:
+                    temporary.replace(output)
+                else:
+                    os.link(temporary, output)
+            finally:
+                if temporary is not None:
+                    temporary.unlink(missing_ok=True)
             print(f"Run {run_id} completed; verified report saved to {output} "
                   f"(fingerprint {report['fingerprint']}).", file=sys.stderr)
             return 0
@@ -233,6 +249,14 @@ def main():
     submit.add_argument("--out", required=True, help="Path for the verified signed JSON report")
     submit.add_argument("--force", action="store_true", help="Replace an existing output file")
     submit.add_argument("--trusted-key", help="Require this base64 Ed25519 issuer key before saving the report")
+    resume = modes.add_parser("fetch", help="Retrieve and verify an existing workspace run without uploading again")
+    resume.add_argument("--workspace", required=True)
+    resume.add_argument("--run", required=True)
+    resume.add_argument("--api-url", default="https://bergscope.com/api")
+    resume.add_argument("--wait-seconds", type=int, default=300)
+    resume.add_argument("--out", required=True)
+    resume.add_argument("--force", action="store_true")
+    resume.add_argument("--trusted-key", help="Require this base64 Ed25519 issuer key")
     audit = modes.add_parser("audit", help="Inspect a captured metadata-only bundle offline")
     audit.add_argument("bundle")
     audit.add_argument("--out")
@@ -346,6 +370,25 @@ def main():
             return 0
         if args.command == "submit":
             return submit_capture(args)
+        if args.command == "fetch":
+            token = os.environ.get("BERGSCOPE_API_KEY", "").strip()
+            if not token:
+                raise ValueError("Set BERGSCOPE_API_KEY to a workspace key with scans:read permission")
+            workspace, run_id = str(UUID(args.workspace)), str(UUID(args.run))
+            if not 1 <= args.wait_seconds <= 1800:
+                raise ValueError("Wait time must be between 1 and 1800 seconds")
+            base = _api_base(args.api_url)
+            keys = []
+            if args.trusted_key:
+                key = base64.b64decode(args.trusted_key, validate=True)
+                if len(key) != 32:
+                    raise ValueError("Expected a base64-encoded 32-byte Ed25519 public key")
+                keys.append(key)
+            output = Path(args.out)
+            if output.exists() and not args.force:
+                raise ValueError(f"Output already exists: {output}. Choose another path or pass --force to replace it.")
+            return wait_for_report(args, workspace, run_id, base, token, keys,
+                                   urllib.request.build_opener(_NoRedirect), output)
         data = Path(args.bundle).read_bytes() if args.command == "audit" else from_s3(args)
         if args.command == "capture":
             Path(args.out).write_bytes(data)

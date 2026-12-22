@@ -166,3 +166,25 @@ def test_submit_never_saves_a_report_with_an_invalid_signature(monkeypatch, tmp_
     with pytest.raises(RuntimeError, match="signature could not be verified"):
         cli.submit_capture(args)
     assert not Path(args.out).exists()
+
+
+def test_fetch_resumes_with_get_only(monkeypatch, tmp_path):
+    workspace, run = uuid4(), uuid4()
+    output = tmp_path / "report.json"
+    report = sign({"verdict": "Observed"}, key_from_env())
+    requests = []
+
+    class Opener:
+        def open(self, request, timeout):
+            requests.append(request)
+            return Response({"status": "completed", "report": report})
+
+    monkeypatch.setenv("BERGSCOPE_API_KEY", "test")
+    monkeypatch.setattr(cli, "from_s3", lambda _: pytest.fail("fetch must not capture"))
+    monkeypatch.setattr(cli.urllib.request, "build_opener", lambda *_: Opener())
+    monkeypatch.setattr(cli.sys, "argv", ["iceberg-ledger", "fetch", "--workspace", str(workspace),
+                                         "--run", str(run), "--out", str(output)])
+    assert cli.main() == 0
+    assert len(requests) == 1 and requests[0].get_method() == "GET"
+    assert requests[0].full_url.endswith(f"/workspaces/{workspace}/scans/{run}")
+    assert json.loads(output.read_text(encoding="utf-8"))["fingerprint"] == report["fingerprint"]
