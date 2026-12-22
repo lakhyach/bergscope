@@ -276,7 +276,7 @@ def main():
     compare.add_argument("before")
     compare.add_argument("after")
     compare.add_argument("--trusted-key", required=True, help="Expected base64 Ed25519 issuer key")
-    compare.add_argument("--format", choices=["json", "findings-csv", "proof-csv"], default="json",
+    compare.add_argument("--format", choices=["json", "findings-csv", "proof-csv", "class-csv", "policy-csv", "lineage-csv"], default="json",
                          help="Output format; CSV includes all changes")
     compare.add_argument("--offset", type=int, default=0, help="JSON change offset")
     compare.add_argument("--limit", type=int, default=100, help="JSON rows per change type")
@@ -313,7 +313,13 @@ def main():
             sys.stdout.write(triage_csv(report))
             return 0
         if args.command == "compare":
-            from .exports import comparison_csv, proof_comparison_csv
+            from .exports import (
+                class_comparison_csv,
+                comparison_csv,
+                lineage_comparison_csv,
+                policy_comparison_csv,
+                proof_comparison_csv,
+            )
 
             if args.offset < 0 or not 1 <= args.limit <= 400000:
                 raise ValueError("Comparison offset must be nonnegative and limit between 1 and 400000")
@@ -328,12 +334,17 @@ def main():
                     raise ValueError("Evidence JSON must be 16 MiB or smaller")
                 reports.append(json.loads(path.read_bytes()))
             limit = args.limit if args.format == "json" else sum(
-                len(report["payload"].get(field, [])) for report in reports for field in ("findings", "proof"))
+                len(report["payload"].get(field, [])) for report in reports for field in ("findings", "proof", "lineage"))
             result = compare_reports(*reports, trusted_keys=[key], offset=args.offset, limit=limit)
             if args.format == "json":
                 print_json(result)
             else:
-                sys.stdout.write(comparison_csv(result) if args.format == "findings-csv" else proof_comparison_csv(result))
+                if args.format == "lineage-csv" and result["lineageChanges"]["status"] != "available":
+                    raise ValueError("Lineage was not recorded in both captures")
+                exporter = {"findings-csv": comparison_csv, "proof-csv": proof_comparison_csv,
+                            "class-csv": class_comparison_csv, "policy-csv": policy_comparison_csv,
+                            "lineage-csv": lineage_comparison_csv}[args.format]
+                sys.stdout.write(exporter(result))
             return 0
         if args.command in {"verify", "replay"}:
             report_path = Path(args.report)

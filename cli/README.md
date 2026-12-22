@@ -39,10 +39,13 @@ Compare signed reports using the issuer public key obtained through a trusted ch
 iceberg-ledger compare before.json after.json --trusted-key BASE64_ED25519_PUBLIC_KEY
 iceberg-ledger compare before.json after.json --trusted-key BASE64_ED25519_PUBLIC_KEY --format proof-csv
 iceberg-ledger compare before.json after.json --trusted-key BASE64_ED25519_PUBLIC_KEY --format findings-csv
+iceberg-ledger compare before.json after.json --trusted-key BASE64_ED25519_PUBLIC_KEY --format class-csv
+iceberg-ledger compare before.json after.json --trusted-key BASE64_ED25519_PUBLIC_KEY --format policy-csv
+iceberg-ledger compare before.json after.json --trusted-key BASE64_ED25519_PUBLIC_KEY --format lineage-csv
 ```
 
 Comparison requires matching scope, source, engine and settings, and complete coverage. Cost changes are omitted when either report lacks storage rates. Changes describe observations and do not establish realized savings or deletion.
-CSV output includes all changes and both report fingerprints. Redirect it to a file for review.
+CSV output includes all changes and both report fingerprints. Redirect it to a file for review. Lineage export requires lineage recorded in both captures.
 For JSON, use `--offset` and `--limit` to page through each change list.
 
 ## Read-only live capture
