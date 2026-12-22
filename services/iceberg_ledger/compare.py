@@ -127,22 +127,35 @@ def policy_changes(left, right):
 
 def lineage_changes(left, right, limit=100, offset=0):
     """Compare recorded edges, without inferring physical deletion from absence."""
-    fields = ("table", "snapshot", "kind", "via", "metadata", "path")
+    fields = ("table", "snapshot", "kind", "via", "path")
 
     def edges(payload):
-        return {tuple(str(edge.get(field, "")) for field in fields)
-                for edge in payload.get("lineage", []) if isinstance(edge, dict)}
+        result = {}
+        for edge in payload.get("lineage", []):
+            if isinstance(edge, dict):
+                # A new table metadata root can refer to the same retained object.
+                # Keep its provenance for display without treating that root as a new edge.
+                normalized = {**edge}
+                if edge.get("kind") in {"table-metadata", "metadata-history-or-statistics", "manifest-list"}:
+                    normalized["via"] = ""
+                    if edge.get("kind") in {"table-metadata", "metadata-history-or-statistics"}:
+                        normalized["snapshot"] = ""
+                identity = tuple(str(normalized.get(field, "")) for field in fields)
+                result.setdefault(identity, set()).add(str(edge.get("metadata", "")))
+        return result
 
     if not isinstance(left.get("lineage"), list) or not isinstance(right.get("lineage"), list):
         return {"status": "unavailable", "total": 0, "rows": [], "offset": max(0, offset)}
     before, after = edges(left), edges(right)
-    changes = sorted([(edge, "newly observed") for edge in after - before]
-                     + [(edge, "no longer observed") for edge in before - after])
+    added, removed = after.keys() - before.keys(), before.keys() - after.keys()
+    changes = sorted([(edge, "newly observed") for edge in added]
+                     + [(edge, "no longer observed") for edge in removed])
     start = max(0, offset)
     return {"status": "available", "total": len(changes), "offset": start,
-            "newlyObserved": len(after - before), "noLongerObserved": len(before - after),
-            "unchanged": len(before & after),
-            "rows": [{**dict(zip(fields, edge)), "change": change}
+            "newlyObserved": len(added), "noLongerObserved": len(removed),
+            "unchanged": len(before.keys() & after.keys()),
+            "rows": [{**dict(zip(fields, edge)), "metadata": ", ".join(sorted(
+                after[edge] if change == "newly observed" else before[edge])), "change": change}
                      for edge, change in changes[start:start + max(0, limit)]]}
 
 

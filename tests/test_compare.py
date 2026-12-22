@@ -13,6 +13,12 @@ def test_lineage_comparison_preserves_reference_context_and_pages():
     assert len(result["rows"]) == 1
     assert lineage_changes({"lineage": [edge]}, {"lineage": [later]}, offset=1)["rows"] != result["rows"]
     assert lineage_changes({}, {"lineage": []})["status"] == "unavailable"
+    rewritten = {**edge, "metadata": "new-metadata.json"}
+    stable = lineage_changes({"lineage": [edge]}, {"lineage": [rewritten]})
+    assert stable["total"] == 0 and stable["unchanged"] == 1
+    manifest = {**edge, "kind": "manifest-list", "via": "old-root"}
+    assert lineage_changes({"lineage": [manifest]}, {"lineage": [
+        {**manifest, "via": "new-root", "metadata": "new-root"}]})["total"] == 0
     csv = lineage_comparison_csv({"before": "a", "after": "b", "lineageChanges": result})
     assert "baseline_fingerprint" in csv and "s3://bucket/file" in csv
 
