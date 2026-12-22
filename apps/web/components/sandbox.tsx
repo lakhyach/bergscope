@@ -34,7 +34,17 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
   const [visible, setVisible] = useState(20);
   const [filter, setFilter] = useState("");
   const [priority, setPriority] = useState(false);
+  const [eligibility, setEligibility] = useState("all");
+  const [storageClass, setStorageClass] = useState("all");
   const findings = useMemo(() => priority ? prioritizeFindings(payload.findings) : payload.findings, [priority, payload.findings]);
+  const storageClasses = useMemo(() => [...new Set(payload.findings.map(item => item.storageClass ?? "Unknown"))].sort(), [payload.findings]);
+  const filteredFindings = useMemo(() => findings.filter(item =>
+    item.path.toLowerCase().includes(filter.toLowerCase()) &&
+    (storageClass === "all" || (item.storageClass ?? "Unknown") === storageClass) &&
+    (eligibility === "all" || (eligibility === "eligible" ? item.eligibleEstimate :
+      eligibility === "priced" ? item.eligibleEstimate && item.monthlyUsd !== null :
+      eligibility === "unpriced" ? item.eligibleEstimate && item.monthlyUsd === null : !item.eligibleEstimate)),
+  ), [findings, filter, storageClass, eligibility]);
   const minimumDurationClasses = useMemo(() => {
     const days: Record<string, number> = { STANDARD_IA: 30, ONEZONE_IA: 30, GLACIER_IR: 90, GLACIER: 90, DEEP_ARCHIVE: 180 };
     return [...new Set(payload.findings.filter(f => f.eligibleEstimate && f.storageClass && days[f.storageClass])
@@ -43,7 +53,8 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
   const [selectedEdge, selectEdge] = useState<Edge>();
   const [finding, selectFinding] = useState<Finding>();
   const findingEdges = finding ? payload.lineage.filter(edge => edge.path === finding.path) : [];
-  const rows = payload[tab].filter((row) => row.path.toLowerCase().includes(filter.toLowerCase()));
+  const rowCount = tab === "findings" ? filteredFindings.length :
+    payload[tab].filter(row => row.path.toLowerCase().includes(filter.toLowerCase())).length;
   const chain: Edge[] = [];
   if (selectedEdge) {
     let node: Edge | undefined = selectedEdge;
@@ -121,6 +132,17 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
         {priority ? "Show original order" : "Prioritize review"}
       </button>
       {priority && <small>Priced candidates first, then unpriced candidates and excluded findings. Confirm ownership and retention before cleanup.</small>}
+      <label>Estimate status<select value={eligibility} onChange={event => {
+        setEligibility(event.target.value); setVisible(20); selectFinding(undefined);
+      }}><option value="all">All findings</option><option value="eligible">Eligible estimates</option>
+        <option value="priced">Priced candidates</option><option value="unpriced">Unpriced candidates</option>
+        <option value="excluded">Excluded</option></select></label>
+      <label>Storage class<select value={storageClass} onChange={event => {
+        setStorageClass(event.target.value); setVisible(20); selectFinding(undefined);
+      }}><option value="all">All classes</option>{storageClasses.map(name => <option key={name}>{name}</option>)}</select></label>
+      {(eligibility !== "all" || storageClass !== "all" || !!filter) && <button type="button"
+        className="button plain compact" onClick={() => { setEligibility("all"); setStorageClass("all"); setFilter(""); setVisible(20); selectFinding(undefined); }}>Clear filters</button>}
+      <small role="status">{number.format(filteredFindings.length)} of {number.format(payload.findings.length)} findings</small>
     </div>}
     <motion.div key={tab} className="report-content" initial={{ opacity: 0, y: reduceMotion ? 0 : 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? .06 : .16, ease: "easeOut" }}>
     {tab === "findings" && finding && <section className="finding-detail" aria-label="Finding details">
@@ -148,20 +170,20 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
         <span title={node.path}><small>{node.kind.replaceAll("-", " ")}</small>{leaf(node.path)}</span>
       </div>)}
     </div>}
-    {rows.length ? <div className="report-table" tabIndex={0} aria-label={tab + " report"}>
+    {rowCount ? <div className="report-table" tabIndex={0} aria-label={tab + " report"}>
       {tab === "lineage" ? <div className="lineage-list">{payload.lineage.filter((edge) => edge.path.toLowerCase().includes(filter.toLowerCase())).slice(0, visible).map((edge, index) =>
         <button type="button" className="lineage-row" aria-pressed={selectedEdge === edge} onClick={() => selectEdge(edge)} key={edge.path + edge.snapshot + edge.via + index}>
           <span><GitBranch size={15}/> {edge.table} / {edge.snapshot}</span><ArrowRight size={14}/><span title={edge.via}>{leaf(edge.via) || "Metadata root"}</span><ArrowRight size={14}/><strong title={edge.path}>{leaf(edge.path)}</strong>
         </button>)}</div> : <table>
         <thead>{tab === "findings" ? <tr><th>Object</th><th>Version</th><th>Finding</th><th>Storage</th></tr> : <tr><th>Target</th><th>Status</th><th>Observation</th></tr>}</thead>
-        <tbody>{tab === "findings" ? findings.filter((item) => item.path.toLowerCase().includes(filter.toLowerCase())).slice(0, visible).map((item) =>
+        <tbody>{tab === "findings" ? filteredFindings.slice(0, visible).map((item) =>
           <tr key={item.path + item.version}><td title={item.path}><button type="button" className="finding-link" aria-pressed={finding === item} onClick={() => selectFinding(item)}>{leaf(item.path)}</button></td><td title={item.version}>{item.latest ? "Current" : "Noncurrent"}</td>
             <td>{item.category.replaceAll("-", " ")}{priority && <small>{["Priced candidate", "Unpriced candidate", "Excluded"][reviewPriority(item)]}</small>}</td><td>{item.bytes < 1e6 ? number.format(item.bytes) + " B" : number.format(item.bytes / 1e9) + " GB"}</td></tr>) :
           payload.proof.filter((item) => item.path.toLowerCase().includes(filter.toLowerCase())).slice(0, visible).map((item) =>
             <tr key={item.path}><td title={item.path}>{leaf(item.path)}</td><td>{item.status}</td><td>{item.reason}</td></tr>)}</tbody>
       </table>}
     </div> : <div className="empty-table">{filter ? "No objects match that path." : "No records in this view."}</div>}
-    {rows.length > visible && <button className="button plain compact" onClick={() => setVisible(visible + 30)}>Show more <ChevronDown size={16}/></button>}
+    {rowCount > visible && <button className="button plain compact" onClick={() => setVisible(visible + 30)}>Show more <ChevronDown size={16}/></button>}
     </motion.div>
     <div className="fingerprint"><FileCode2 size={15}/><span>SHA-256</span><code>{report.fingerprint}</code></div>
   </div>;

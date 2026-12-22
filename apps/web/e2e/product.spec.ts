@@ -1,6 +1,29 @@
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
+test("report finding filters combine and reset", async ({ page }) => {
+  await page.route("**/api/demo/polaris", async route => {
+    await route.fulfill({ json: { fingerprint: "a".repeat(64), payload: {
+      source: "Synthetic sandbox", verdict: "Inconclusive (Permission / Lifecycle Pending)",
+      coverageIssues: [], proof: [], lineage: [], findings: [
+        { path: "s3://lake/a", version: "1", bytes: 100, latest: false, category: "retained-version",
+          storageClass: "STANDARD", eligibleEstimate: true, monthlyUsd: "1" },
+        { path: "s3://lake/b", version: "2", bytes: 200, latest: false, category: "retained-version",
+          storageClass: "GLACIER", eligibleEstimate: false, monthlyUsd: null },
+      ], summary: { wastedBytes: 100, wastedGb: "0", monthlyUsd: "1", findings: 2, reachable: 0,
+        objects: 2, versions: 2, proofTargets: 0, unpricedBytes: 0 },
+    }}});
+  });
+  await page.goto("/#sandbox");
+  await page.getByRole("button", { name: "Run scan" }).click();
+  await page.getByLabel("Estimate status").selectOption("excluded");
+  await expect(page.getByText("1 of 2 findings")).toBeVisible();
+  await page.getByLabel("Storage class").selectOption("STANDARD");
+  await expect(page.getByText("0 of 2 findings")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.getByText("2 of 2 findings")).toBeVisible();
+});
+
 test("incident observation history loads source fingerprints and older pages", async ({ page }) => {
   const incident = { id: "incident", kind: "storage_leak", status: "open", occurrence_count: 51,
     first_seen_at: "2026-12-01T00:00:00Z", last_seen_at: "2026-12-02T00:00:00Z", latest_run_id: "run-0" };
