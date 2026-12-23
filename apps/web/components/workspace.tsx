@@ -962,12 +962,15 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
           if (file.size > 32 * 1024 ** 2) throw new Error("Metadata ZIP must be 32 MiB or smaller.");
           const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
           const input = "file:" + Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("") + JSON.stringify(options);
-        const data = await api<{ id: string }>(root + "scans/bundle", {
+        const data = await api<{ id: string; synthetic_sample: boolean }>(root + "scans/bundle", {
           method: "POST", headers: { "content-type": "application/zip", "idempotency-key": submissionKey(input),
             "x-bergscope-analysis-options": JSON.stringify(options) }, body: file,
         });
         submissionKeys.current.delete(input);
-        trackAnalyticsEvent("evidence_run_accepted", { capture_method: "offline_bundle" });
+        trackAnalyticsEvent("evidence_run_accepted", {
+          capture_method: "offline_bundle",
+          synthetic_sample: data.synthetic_sample,
+        });
         selectRun(data.id); await refresh();
       } finally { setUploading(false); }
     });
@@ -1029,7 +1032,9 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
         ...jsonPost(config), headers: { "content-type": "application/json", "idempotency-key": submissionKey(inputKey) },
       });
       submissionKeys.current.delete(inputKey);
-      trackAnalyticsEvent("evidence_run_accepted", { capture_method: "live_scan", connection_type: config.connection });
+      trackAnalyticsEvent("evidence_run_accepted", {
+        capture_method: "live_scan", connection_type: config.connection, synthetic_sample: false,
+      });
       navigate("runs"); selectRun(data.id); await refresh();
     });
   }

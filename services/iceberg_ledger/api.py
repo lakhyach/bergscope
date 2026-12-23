@@ -933,7 +933,11 @@ async def upload(workspace: UUID, request: Request):
         check_table_limit(bundle, table_limit)
     except ValueError:
         raise HTTPException(402, f"This plan supports up to {table_limit} Iceberg tables per capture") from None
-    return await asyncio.to_thread(enqueue, workspace, "offline", raw, options, bundle.inventory.scope, scan_request_key(request))
+    result = await asyncio.to_thread(
+        enqueue, workspace, "offline", raw, options, bundle.inventory.scope, scan_request_key(request),
+    )
+    result["synthetic_sample"] = bundle.index.source == "Synthetic sandbox"
+    return result
 
 
 def check_live_config(workspace, config):

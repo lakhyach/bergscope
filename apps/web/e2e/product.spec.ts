@@ -641,7 +641,9 @@ test("workspace offline scan queues, streams and publishes a receipt", async ({ 
   await expect.poll(() => page.evaluate(() => {
     const calls = (window as Window & { __bergscopeAnalyticsCalls?: unknown[][] }).__bergscopeAnalyticsCalls ?? [];
     return calls.filter(call => call[0] === "event").map(call => [call[1], call[2]]);
-  })).toEqual(expect.arrayContaining([["evidence_run_accepted", { capture_method: "offline_bundle" }]]));
+  })).toEqual(expect.arrayContaining([["evidence_run_accepted", {
+    capture_method: "offline_bundle", synthetic_sample: true,
+  }]]));
   expect(await page.evaluate(() => {
     const calls = (window as Window & { __bergscopeAnalyticsCalls?: unknown[][] }).__bergscopeAnalyticsCalls ?? [];
     return calls.some(call => call[0] === "event" && call[1] === "workspace_report_completed");
