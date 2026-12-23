@@ -19,6 +19,61 @@ type RunResult = { status: string; report: Report | null; error?: string };
 type PendingInvitation = { recipient: string; role: string; expires_at: string };
 const workspacePages: PageId[] = ["overview", "runs", "monitor", "alerts", "reports", "keys", "team", "billing", "settings"];
 
+function shellQuote(value: string) {
+  return "'" + value.replaceAll("'", "'\"'\"'") + "'";
+}
+
+function makeLocalSubmit(form: HTMLFormElement, workspaceId: string) {
+  const input = new FormData(form);
+  const get = (name: string) => String(input.get(name) ?? "").trim();
+  const rows = (name: string) => get(name).split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+  const connection = get("connection");
+  if (connection !== "aws") return { error: "Customer-run CLI submission is available for AWS scopes. Ask your storage administrator about the configured S3-compatible endpoint." };
+  const bucket = get("bucket");
+  const prefix = get("prefix");
+  if (!bucket || !prefix) return { error: "Enter the AWS bucket and literal prefix first." };
+  const catalog = get("catalog");
+  const namespaces = rows("namespaces");
+  const metadata = rows("metadata");
+  if (catalog && !namespaces.length) return { error: "Add at least one Glue namespace before building the command." };
+  if (!catalog && !metadata.length) return { error: "Add at least one current metadata S3 URI, or enter a Glue catalog and namespace." };
+
+  const args = ["iceberg-ledger submit", "--workspace " + shellQuote(workspaceId),
+    "--bucket " + shellQuote(bucket), "--prefix " + shellQuote(prefix),
+    "--region " + shellQuote(get("region") || "us-east-1")];
+  const profile = get("profile");
+  if (profile) args.push("--profile " + shellQuote(profile));
+  if (catalog) args.push("--catalog " + shellQuote(catalog));
+  for (const namespace of namespaces) args.push("--namespace " + shellQuote(namespace));
+  for (const uri of metadata) args.push("--metadata " + shellQuote(uri));
+  for (const uri of rows("baseline")) args.push("--baseline " + shellQuote(uri));
+  const targets = rows("targets");
+  if (targets.length) args.push("--targets ./bergscope-targets.txt");
+  const selection = get("selection");
+  if (selection) {
+    try { JSON.parse(selection); } catch { return { error: "Enter a valid JSON table, partition, or window selector first." }; }
+    args.push("--select " + shellQuote(selection));
+  }
+  if (input.get("ownership") === "on") args.push("--attest-complete");
+  if (input.get("emptyScope") === "on") args.push("--no-active-tables");
+  const rates: Record<string, string> = { STANDARD: get("rate") || "0.023" };
+  const otherRates = get("otherRates");
+  if (otherRates) {
+    try {
+      const parsed: unknown = JSON.parse(otherRates);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
+        Object.values(parsed).some(rate => (typeof rate !== "number" && typeof rate !== "string") ||
+          String(rate).trim() === "" || !Number.isFinite(Number(rate)) || Number(rate) < 0 || Number(rate) > 100)) throw new Error();
+      Object.assign(rates, parsed);
+    } catch { return { error: "Enter a valid storage-class rates JSON object before building the command." }; }
+  }
+  const options = JSON.stringify({ rates, rate_unit: get("rateUnit") || "GiB",
+    lifecycle_pending: input.get("pending") === "on" }, null, 2);
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+  args.push("--options ./bergscope-analysis-options.json", "--out ./bergscope-report-" + stamp + ".json");
+  return { command: args.map((arg, index) => index === 0 ? arg : "  " + arg).join(" \\\n"), options, targets: targets.join("\n") + (targets.length ? "\n" : "") };
+}
+
 function recoverySteps(message?: string): string[] {
   if (!message) return ["Review the run status and contact support if the failure persists."];
   const text = message.toLowerCase();
@@ -695,6 +750,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const [trust, setTrust] = useState("");
   const [trustBusy, setTrustBusy] = useState(false);
   const [preflight, setPreflight] = useState<PreflightResult | null>(null);
+  const [cliHandoff, setCliHandoff] = useState<ReturnType<typeof makeLocalSubmit> | null>(null);
+  const [cliCopied, setCliCopied] = useState(false);
   const [createdKey, setCreatedKey] = useState("");
   const [invitation, setInvitation] = useState("");
   const [pendingInvitations, setPendingInvitations] = useState<PendingInvitation[]>([]);
@@ -1123,6 +1180,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
         <div className="field-grid">
           <label>Connection<select name="connection"><option value="aws">AWS S3 / Glue</option><option value="minio">Operator-assigned MinIO</option></select></label>
           <label>AWS region<input name="region" defaultValue="us-east-1" required/></label>
+          <label>Local AWS profile (optional)<input name="profile" placeholder="default"/><small>Used only by the customer-run CLI on your machine. Leave blank to use the standard AWS credential chain.</small></label>
           <label>Bucket<input name="bucket" required/></label><label>Literal prefix<input name="prefix" required/></label>
           <label>Read-only role ARN<input name="role"/></label><label>Glue catalog account ID<input name="catalog"/></label>
           <label>Glue namespaces (one per line)<textarea name="namespaces"/></label>
@@ -1148,6 +1206,33 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
           <button className="button solid compact" value="scan"><Cloud size={16}/> Run live scan</button>
           <button className="button outline-button compact" value="monitor">Schedule monitor</button>
           <button className="button outline-button compact" value="policy">Generate IAM policy</button></div>
+        <details className="docs-callout cli-capture-guide">
+          <summary>Run capture in your AWS environment</summary>
+          <p>If hosted AWS access is unavailable, run the generated command in Bash on Linux, macOS or WSL, using the AWS credentials or role you already use from your machine or CI. The command uses this workspace and the scope entered above. It never includes an AWS credential or workspace API key.</p>
+          <button type="button" className="button outline-button compact" onClick={event => {
+            const form = event.currentTarget.form;
+            if (!form) return;
+            setCliHandoff(makeLocalSubmit(form, current.id)); setCliCopied(false);
+          }}>Build my CLI command</button>
+          {cliHandoff && ("error" in cliHandoff ? <p role="alert" className="errors">{cliHandoff.error}</p> : <div className="cli-handoff-result">
+            <p>Install the CLI with <code>python -m pip install "git+https://github.com/lakhyach/bergscope.git"</code>. Then set <code>BERGSCOPE_API_KEY</code> to a workspace key with <code>scans:create</code> and <code>scans:read</code>. Read the key from a secret manager or enter it with a hidden prompt; do not put it in the command below. The selected local profile or your standard AWS credential chain must already have the scoped read-only permissions.</p>
+            <pre>{cliHandoff.command}</pre>
+            <div className="inline-actions">
+              <button type="button" className="button outline-button compact" onClick={() => void navigator.clipboard.writeText(cliHandoff.command).then(() => setCliCopied(true)).catch(() => setCliCopied(false))}>Copy CLI command</button>
+              <button type="button" className="button outline-button compact" onClick={() => {
+                const url = URL.createObjectURL(new Blob([cliHandoff.options], { type: "application/json" }));
+                const link = document.createElement("a"); link.href = url; link.download = "bergscope-analysis-options.json"; link.click();
+                window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+              }}>Download analysis options</button>
+              {!!cliHandoff.targets && <button type="button" className="button outline-button compact" onClick={() => {
+                const url = URL.createObjectURL(new Blob([cliHandoff.targets], { type: "text/plain;charset=utf-8" }));
+                const link = document.createElement("a"); link.href = url; link.download = "bergscope-targets.txt"; link.click();
+                window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+              }}>Download target list</button>}
+            </div>
+            <small role="status">{cliCopied ? "Command copied. " : ""}The command and downloaded option files are created in your browser. Running it captures and uploads metadata, consumes one monthly run, and writes a locally verified signed report.</small>
+          </div>)}
+        </details>
         {preflight && <section className="preflight-results" aria-live="polite">
           <div className="report-header"><h3>Connection checks</h3><span>{preflight.readOnly ? "Read only" : ""}</span></div>
           <p>{preflight.ok ? "No blocking checks were found. Review warnings before starting a scan." :

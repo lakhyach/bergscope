@@ -106,6 +106,54 @@ test("workspace settings opens and exposes notification preferences", async ({ p
   await expect(page.getByRole("checkbox", { name: "Email alerts for my account" })).toBeVisible();
 });
 
+test("AWS monitor scope builds a safe customer-run CLI handoff", async ({ page }) => {
+  await page.route("**/api/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/auth/me")) {
+      await route.fulfill({ json: { email: "owner@example.test", workspaces: [{ id: "workspace", name: "Test", role: "owner" }] } });
+    } else if (path.endsWith("/dashboard/summary")) {
+      await route.fulfill({ json: { runs: { retained: 0, completed: 0, failed: 0 }, alertActivity: [] } });
+    } else if (/\/(scans|activity|monitors|alerts|alert-incidents|members)$/.test(path)) {
+      await route.fulfill({ json: [] });
+    } else {
+      await route.fulfill({ status: 404, json: { detail: "Not available in test" } });
+    }
+  });
+  await page.goto("/workspace#page=monitor");
+  await page.getByLabel("Bucket", { exact: true }).fill("lake-bucket");
+  await page.getByLabel("Literal prefix", { exact: true }).fill("warehouse/events");
+  await page.getByLabel("Local AWS profile (optional)").fill("customer-review");
+  await page.getByLabel("Current metadata S3 URIs (one per line)").fill("s3://lake-bucket/warehouse/events/metadata/v1.metadata.json");
+  await page.getByLabel("Explicit target S3 URIs (optional, one per line)").fill("s3://lake-bucket/warehouse/events/data/file-1.parquet");
+  await page.getByLabel("Other storage-class rates (optional JSON)").fill('{"STANDARD_IA":"0.0125"}');
+  await page.getByLabel("I verified all table owners for this prefix are included.").check();
+  await page.getByText("Run capture in your AWS environment").click();
+  await page.getByRole("button", { name: "Build my CLI command" }).click();
+  const command = page.locator(".cli-handoff-result pre");
+  await expect(command).toContainText("--workspace 'workspace'");
+  await expect(command).toContainText("--bucket 'lake-bucket'");
+  await expect(command).toContainText("--profile 'customer-review'");
+  await expect(command).toContainText("--targets ./bergscope-targets.txt");
+  await expect(command).toContainText("--attest-complete");
+  await expect(command).toContainText("--options ./bergscope-analysis-options.json");
+  await expect(command).not.toContainText("BERGSCOPE_API_KEY");
+  await expect(page.getByRole("button", { name: "Download analysis options" })).toBeVisible();
+  const [optionsDownload] = await Promise.all([
+    page.waitForEvent("download"), page.getByRole("button", { name: "Download analysis options" }).click(),
+  ]);
+  const optionsPath = await optionsDownload.path();
+  expect(optionsPath).not.toBeNull();
+  expect(JSON.parse((await readFile(optionsPath!)).toString())).toMatchObject({
+    rates: { STANDARD: "0.023", STANDARD_IA: "0.0125" }, rate_unit: "GiB", lifecycle_pending: false,
+  });
+  const [targetDownload] = await Promise.all([
+    page.waitForEvent("download"), page.getByRole("button", { name: "Download target list" }).click(),
+  ]);
+  const targetPath = await targetDownload.path();
+  expect(targetPath).not.toBeNull();
+  expect((await readFile(targetPath!)).toString()).toContain("s3://lake-bucket/warehouse/events/data/file-1.parquet");
+});
+
 test("review support link honors the requested contact topic", async ({ page }) => {
   await page.goto("/contact?topic=Workspace%20or%20billing%20support&context=evidence-review");
   await expect(page.getByLabel("How can we help?")).toHaveValue("Workspace or billing support");

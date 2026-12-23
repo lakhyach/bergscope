@@ -1543,6 +1543,11 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 .docs-lede { margin-bottom:23px; font-size:1.08rem !important; }
 .docs-callout { display:flex; align-items:flex-start; gap:11px; margin:25px 0 32px; padding:16px 18px; color:var(--ds-body); background:#f0f6ff; border:1px solid var(--ds-border); border-radius:10px; }
 .docs-callout svg { color:var(--ds-violet); }
+.cli-capture-guide { display:block; margin:16px 0 0; padding:14px 16px; }
+.cli-capture-guide summary { color:var(--ds-violet-deep); font-weight:650; cursor:pointer; }
+.cli-capture-guide > p { margin:10px 0; }
+.cli-capture-guide .cli-handoff-result { margin-top:12px; }
+.cli-capture-guide .cli-handoff-result small { display:block; margin-top:12px; color:var(--ds-muted); line-height:1.55; }
 .docs-card-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:15px; }
 .docs-card { scroll-margin-top:110px; padding:21px; background:#fafcff; border:1px solid var(--ds-border); border-radius:13px; }
 .docs-card-heading { display:flex; align-items:center; justify-content:space-between; color:var(--ds-violet); }
