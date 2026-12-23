@@ -14,8 +14,8 @@ const measurementId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
 export const metadata: Metadata = {
   metadataBase: new URL(origin),
   icons: { icon: [{ url: "/favicon.svg?v=2", type: "image/svg+xml", sizes: "any" }], apple: [{ url: "/apple-touch-icon.png", type: "image/png", sizes: "180x180" }] },
-  title: { default: "Iceberg Storage Accountability & Deletion Evidence | Bergscope", template: "%s | Bergscope" },
-  description: "Find Iceberg storage leaks and verify deletion with file-level lineage and signed, replayable evidence.",
+  title: { default: "Bergscope | Apache Iceberg Storage Evidence", template: "%s | Bergscope" },
+  description: "Bergscope helps Apache Iceberg teams investigate orphaned files and retained S3 object versions with scoped, read-only analysis and signed, replayable evidence.",
   openGraph: { type: "website", siteName: "Bergscope", title: "Bergscope", description: "Read-only evidence for Iceberg storage.", images: [{ url: "/og/home-v4", width: 1200, height: 630, alt: "Bergscope — Read-only evidence for Iceberg storage" }] },
   twitter: { card: "summary_large_image", title: "Bergscope", description: "Read-only evidence for Iceberg storage.", images: ["/og/home-v4"] },
 };
@@ -24,9 +24,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return <html lang="en" data-scroll-behavior="smooth">
     <head>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify([
-        { "@context": "https://schema.org", "@type": "WebSite", name: "Bergscope", alternateName: ["Bergscope Iceberg Storage Intelligence"], url: origin },
-        { "@context": "https://schema.org", "@type": "Organization", name: "Bergscope", url: origin, sameAs: ["https://github.com/lakhyach/bergscope"], logo: new URL("/favicon-256.png", origin).href, contactPoint: { "@type": "ContactPoint", email: "hello@bergscope.com", contactType: "customer support" } },
-        { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Bergscope", applicationCategory: "BusinessApplication", operatingSystem: "Web", url: origin, description: "Iceberg storage leak detection and bounded deletion evidence with object-version reconciliation." },
+        { "@context": "https://schema.org", "@type": "WebSite", "@id": `${origin}/#website`, name: "Bergscope", alternateName: ["Bergscope Iceberg Storage Evidence", "Bergscope Apache Iceberg Storage Accountability"], url: origin, publisher: { "@id": `${origin}/#organization` } },
+        { "@context": "https://schema.org", "@type": "Organization", "@id": `${origin}/#organization`, name: "Bergscope", url: origin, sameAs: ["https://github.com/lakhyach/bergscope", "https://www.linkedin.com/company/bergscope/", "https://www.saashub.com/bergscope"], logo: new URL("/favicon-256.png", origin).href, contactPoint: { "@type": "ContactPoint", email: "hello@bergscope.com", contactType: "customer support" } },
+        { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Bergscope", applicationCategory: "BusinessApplication", operatingSystem: "Web", url: origin, publisher: { "@id": `${origin}/#organization` }, description: "Bergscope helps Apache Iceberg teams reconcile table metadata with observed object versions and produce scoped, read-only storage and deletion evidence." },
       ]) }} />
       <link rel="preconnect" href="https://fonts.googleapis.com" />
       <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
