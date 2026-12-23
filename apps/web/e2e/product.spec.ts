@@ -641,10 +641,11 @@ test("workspace offline scan queues, streams and publishes a receipt", async ({ 
   await expect.poll(() => page.evaluate(() => {
     const calls = (window as Window & { __bergscopeAnalyticsCalls?: unknown[][] }).__bergscopeAnalyticsCalls ?? [];
     return calls.filter(call => call[0] === "event").map(call => [call[1], call[2]]);
-  })).toEqual(expect.arrayContaining([
-    ["evidence_run_accepted", { capture_method: "offline_bundle" }],
-    ["workspace_report_completed", {}],
-  ]));
+  })).toEqual(expect.arrayContaining([["evidence_run_accepted", { capture_method: "offline_bundle" }]]));
+  expect(await page.evaluate(() => {
+    const calls = (window as Window & { __bergscopeAnalyticsCalls?: unknown[][] }).__bergscopeAnalyticsCalls ?? [];
+    return calls.some(call => call[0] === "event" && call[1] === "workspace_report_completed");
+  })).toBe(false);
   await page.getByRole("button", { name: "Publish fingerprint receipt" }).click();
   await expect(page.getByText("Fingerprint receipt published.")).toBeVisible();
   const fingerprint = await page.locator(".fingerprint code").textContent();
