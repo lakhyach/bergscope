@@ -717,6 +717,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
   const [dashboardSummary, setDashboardSummary] = useState<DashboardSummary>();
   const [monitors, setMonitors] = useState<Monitor[]>([]);
   const submissionKeys = useRef(new Map<string, string>());
+  const trackedCompletions = useRef(new Set<string>());
   const [historySearch, setHistorySearch] = useState("");
   const [historyStatus, setHistoryStatus] = useState("all");
   const [historyOffset, setHistoryOffset] = useState(0);
@@ -852,6 +853,11 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
     const stream = new EventSource("/api/" + root + "scans/" + selected + "/stream");
     const load = () => api<RunResult>(root + "scans/" + selected).then((data) => {
       if (!active) return;
+      if (data.status === "completed" && data.report && data.report.payload.source !== "Synthetic sandbox" &&
+        !trackedCompletions.current.has(selected)) {
+        trackedCompletions.current.add(selected);
+        trackAnalyticsEvent("workspace_report_completed");
+      }
       setResult(data); setStatus(data.status);
       if (data.status === "completed" || data.status === "failed") {
         stream.close(); clearInterval(polling);
@@ -961,6 +967,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             "x-bergscope-analysis-options": JSON.stringify(options) }, body: file,
         });
         submissionKeys.current.delete(input);
+        trackAnalyticsEvent("evidence_run_accepted", { capture_method: "offline_bundle" });
         selectRun(data.id); await refresh();
       } finally { setUploading(false); }
     });
@@ -1014,6 +1021,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
       if (action === "monitor") {
         await api(root + "monitors", jsonPost({ name: value(input, "name") || config.scope.prefix,
           schedule_hours: Number(value(input, "hours")), storage_alert_min_bytes: Number(value(input, "alertMin") || 0), config }));
+        trackAnalyticsEvent("catalog_monitor_scheduled", { connection_type: config.connection });
         setMessage("Monitor scheduled."); await refresh(); return;
       }
       const inputKey = "live:" + JSON.stringify(config);
@@ -1021,6 +1029,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
         ...jsonPost(config), headers: { "content-type": "application/json", "idempotency-key": submissionKey(inputKey) },
       });
       submissionKeys.current.delete(inputKey);
+      trackAnalyticsEvent("evidence_run_accepted", { capture_method: "live_scan", connection_type: config.connection });
       navigate("runs"); selectRun(data.id); await refresh();
     });
   }

@@ -603,6 +603,12 @@ test("mobile documentation navigation and architecture diagram fit without horiz
 });
 
 test("workspace offline scan queues, streams and publishes a receipt", async ({ page, request, baseURL }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("bergscope.analytics-consent.v1", "accepted");
+    const analyticsWindow = window as Window & { __bergscopeAnalyticsCalls?: unknown[][]; gtag?: (...args: unknown[]) => void };
+    analyticsWindow.__bergscopeAnalyticsCalls = [];
+    analyticsWindow.gtag = (...args) => analyticsWindow.__bergscopeAnalyticsCalls?.push(args);
+  });
   await page.goto("/workspace");
   await page.getByRole("button", { name: "Create a workspace" }).click();
   await page.getByLabel("Workspace name").fill("Browser regression");
@@ -632,6 +638,13 @@ test("workspace offline scan queues, streams and publishes a receipt", async ({ 
   await page.getByLabel("Metadata ZIP").setInputFiles({ name: "clean.zip", mimeType: "application/zip", buffer: await file.body() });
   await page.getByRole("button", { name: "Queue analysis" }).click();
   await expect(page.getByText("Verified Purged", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => page.evaluate(() => {
+    const calls = (window as Window & { __bergscopeAnalyticsCalls?: unknown[][] }).__bergscopeAnalyticsCalls ?? [];
+    return calls.filter(call => call[0] === "event").map(call => [call[1], call[2]]);
+  })).toEqual(expect.arrayContaining([
+    ["evidence_run_accepted", { capture_method: "offline_bundle" }],
+    ["workspace_report_completed", {}],
+  ]));
   await page.getByRole("button", { name: "Publish fingerprint receipt" }).click();
   await expect(page.getByText("Fingerprint receipt published.")).toBeVisible();
   const fingerprint = await page.locator(".fingerprint code").textContent();
