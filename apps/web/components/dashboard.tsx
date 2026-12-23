@@ -21,7 +21,7 @@ export type DashboardRun = {
   scope?:{bucket:string;prefix:string}; fingerprint?:string;
 };
 export type DashboardSummary = {
-  runs: { retained:number; completed:number; failed:number };
+  runs: { retained:number; completed:number; failed:number; practice_retained:number; practice_completed:number };
   latestCustomerRun?:DashboardRun|null;
   incidents?: { active:number; unacknowledged:number };
   alertActivity: { day:string; alerts:number }[];
@@ -177,7 +177,7 @@ export function Dashboard(p:Props) {
       <h1 className={tab==="overview"?"ice-hidden":"ice-title"}>{pages.find(([id])=>id===tab)?.[1]}</h1>
       <header className="ice-top">
         <button onClick={()=>go("monitor")}><i style={{background:p.monitors?"#16c78c":"#a8a3bc"}}/><span>{p.unavailable.includes("monitors")?"Monitor status unavailable":!p.dataReady?"Loading…":p.monitors?"Monitor Active":"No active monitors"}<small>Iceberg storage monitoring</small></span></button>
-        <button onClick={()=>go("runs")}><span><small>{latest?.source === "Synthetic sandbox" ? "Latest run · practice" : "Latest run"}</small><b className={latest?.status==="completed"?"good":""}>{scansUnavailable?"Unavailable":latest?.status??"—"}</b></span>{!activityUnavailable && <Spark values={activity} label="Accepted runs per day · 30 days, including practice"/>}</button>
+        <button onClick={()=>go("runs")}><span><small>{latest?.source === "Synthetic sandbox" ? "Latest run · practice" : "Latest customer run"}</small><b className={latest?.status==="completed"?"good":""}>{scansUnavailable?"Unavailable":latest?.status??"—"}</b></span>{!activityUnavailable && <Spark values={activity} label="Accepted runs per day · 30 days, including practice"/>}</button>
         <button onClick={open}><span><small>Tables</small>{fmt(s?.tables)}</span><span><small>Duration</small>{duration===null?"—":[Math.floor(duration/3600),Math.floor(duration/60)%60,duration%60].map(v=>String(v).padStart(2,"0")).join(":")}</span></button>
         <button onClick={()=>go(current.role==="owner"?"billing":"settings")}><span className="quota" style={{background:"conic-gradient(var(--ds-violet) "+(percent??0)+"%,var(--ops-line) 0)"}}/><span><small>Run quota</small>{percent===null?"—":percent+"%"}</span><Ellipsis/></button>
       </header>
@@ -225,7 +225,7 @@ export function Dashboard(p:Props) {
           <button className="ice-primary" onClick={open}>{report?"View report":"Start first run"}<ArrowRight size={18}/></button>
         </aside>
         <section className="ice-bottom pane">
-          <div><h2 title="All retained runs; storage estimates from latest completed run">Workspace summary</h2><div>{summary.map(([k,v],i)=><span key={k}><small>{k}</small>{i<3?summaryUnavailable?"—":v:scansUnavailable?"—":v}</span>)}</div></div>
+          <div><h2 title="Customer evidence totals; synthetic practice is reported separately">Workspace summary</h2><div>{summary.map(([k,v],i)=><span key={k}><small>{k}</small>{i<3?summaryUnavailable?"—":v:scansUnavailable?"—":v}</span>)}</div>{(p.aggregate?.runs.practice_retained ?? 0)>0 && <small className="ice-practice-note">{fmt(p.aggregate?.runs.practice_retained)} synthetic practice {p.aggregate?.runs.practice_retained===1?"run":"runs"} excluded from customer evidence totals.</small>}</div>
           <div><h2>Quick actions</h2><div>
             <button disabled={p.refreshing} title={p.lastRefreshed?.toLocaleString()} onClick={p.refresh}><RefreshCw/>{p.refreshing?"Updating":"Refresh"}</button>
             <button onClick={()=>p.startRun(true)}><Upload/>Upload bundle</button>

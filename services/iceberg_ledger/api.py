@@ -1020,8 +1020,21 @@ def dashboard_summary(workspace: UUID, request: Request):
     workspace_access(request, workspace, allow_key=False)
     with transaction(workspace) as tx:
         counts = tx.execute(
-            """SELECT count(*) AS retained, count(*) FILTER (WHERE status='completed') AS completed,
-                      count(*) FILTER (WHERE status='failed') AS failed
+            """SELECT count(*) FILTER (
+                          WHERE report->'payload'->>'source' IS DISTINCT FROM 'Synthetic sandbox'
+                      ) AS retained,
+                      count(*) FILTER (
+                          WHERE status='completed'
+                            AND report->'payload'->>'source' IS DISTINCT FROM 'Synthetic sandbox'
+                      ) AS completed,
+                      count(*) FILTER (WHERE status='failed') AS failed,
+                      count(*) FILTER (
+                          WHERE report->'payload'->>'source'='Synthetic sandbox'
+                      ) AS practice_retained,
+                      count(*) FILTER (
+                          WHERE status='completed'
+                            AND report->'payload'->>'source'='Synthetic sandbox'
+                      ) AS practice_completed
                FROM runs WHERE workspace_id=%s""", (workspace,)
         ).fetchone()
         incidents = tx.execute(

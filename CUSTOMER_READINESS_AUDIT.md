@@ -1,5 +1,12 @@
 # Bergscope customer-readiness and product audit
 
+## Follow-up review, 23 December 2026
+
+- The signed-in production workspace shows the account's completed run as **practice**, not customer data. Its observed-storage, recoverable-storage, table, and report metrics are blank because no customer scan has been completed in this workspace. The billing page reports **1 of 3 runs used**; onboarding currently tells users that sample runs count toward the monthly allowance.
+- Found one dashboard reporting inconsistency: synthetic practice was included in the workspace's retained/completed run totals even though the storage summary and activation analytics exclude it. Updated the dashboard summary API to report customer runs and synthetic practice separately, and added a visible practice-count note. Practice still counts toward the allowance under the published product rule; changing that rule requires a separately designed anti-abuse entitlement.
+- Google Search for the standalone brand currently autocorrects “bergscope” to “periscope.” The signed-in search page offered “Search instead for bergscope”; browser automation was then blocked by an extension overlay, so an exact-query result and AI Mode answer were not verified. Do not infer rankings from Search Console verification, sitemap inclusion, or IndexNow acceptance.
+- Validation: full Python suite **267 passed**; frontend lint, TypeScript check, and production build passed. Local Playwright could not connect to `localhost:3000`; Docker Desktop's Linux engine is unavailable on this workstation, so the Compose-backed end-to-end suite remains unverified here. A production deployment and authenticated customer scan have not yet been verified for this follow-up.
+
 ## Follow-up review, 17 December 2026
 
 - All 24 current sitemap URLs returned HTTP 200 and the health endpoint returned
