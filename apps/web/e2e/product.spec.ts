@@ -580,6 +580,7 @@ test("workspace offline scan queues, streams and publishes a receipt", async ({ 
   await expect(page.getByLabel("Metadata ZIP")).toBeFocused();
   const file = await request.get("/api/demo/clean/bundle");
   expect(file.ok()).toBeTruthy();
+  await page.getByLabel("Other storage-class rates (optional JSON)").fill('{"STANDARD_IA":"0.0125"}');
   await page.getByLabel("Metadata ZIP").setInputFiles({ name: "clean.zip", mimeType: "application/zip", buffer: await file.body() });
   await page.getByRole("button", { name: "Queue analysis" }).click();
   await expect(page.getByText("Verified Purged", { exact: true })).toBeVisible({ timeout: 30_000 });

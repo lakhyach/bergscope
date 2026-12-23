@@ -879,7 +879,18 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
     const form = new FormData(event.currentTarget);
     const file = form.get("bundle");
     if (!(file instanceof File) || !file.size) return;
-    const options = { rates: { STANDARD: value(form, "standardRate") }, rate_unit: value(form, "rateUnit"),
+    let rates: Record<string, string | number> = {};
+    const otherRates = value(form, "otherRates");
+    if (otherRates) {
+      try {
+        const parsed: unknown = JSON.parse(otherRates);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
+          Object.values(parsed).some(rate => (typeof rate !== "number" && typeof rate !== "string") ||
+            String(rate).trim() === "" || !Number.isFinite(Number(rate)) || Number(rate) < 0 || Number(rate) > 100)) throw new Error();
+        rates = parsed as Record<string, string | number>;
+      } catch { setError("Enter a JSON object mapping storage classes to rates between 0 and 100."); return; }
+    }
+    const options = { rates: { ...rates, STANDARD: value(form, "standardRate") }, rate_unit: value(form, "rateUnit"),
       minimum_age_hours: Number(value(form, "minimumAge")), lifecycle_pending: form.get("pending") === "on" };
     void perform(async () => {
       setUploading(true);
@@ -1028,8 +1039,9 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
             <label>Rate unit<select name="rateUnit" defaultValue="GiB"><option value="GiB">GiB-month</option><option value="GB">GB-month</option></select></label>
             <label>Minimum object age (hours)<input name="minimumAge" type="number" min="0" max="8760" defaultValue="24" required/></label>
           </div>
+          <label>Other storage-class rates (optional JSON)<textarea name="otherRates" placeholder='{"STANDARD_IA":"0.0125","GLACIER":"0.0036"}'/></label>
           <label className="checkbox-label"><input name="pending" type="checkbox"/> Lifecycle processing is pending</label>
-          <p>Rates and age are recorded in the signed report. Other storage classes remain unpriced unless supplied through the API or CLI.</p>
+          <p>Rates and age are recorded in the signed report. Unpriced storage classes remain visible and are excluded from the cost estimate.</p>
           <button className="button solid compact" disabled={uploading}><Upload size={16}/> {uploading ? "Uploading…" : "Queue analysis"}</button>
           <Link href="/api/demo/polaris/bundle" download prefetch={false}>Download a sample bundle</Link>
         </form>}
