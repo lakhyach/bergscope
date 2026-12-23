@@ -5,6 +5,15 @@ const config: NextConfig = {
   // Allow isolated verification builds without interrupting a running local app.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
+  async redirects() {
+    return [
+      { source: "/reviews", destination: "/workspace#page=reports", permanent: true },
+      { source: "/alerts", destination: "/workspace#page=alerts", permanent: true },
+      { source: "/monitors", destination: "/workspace#page=monitor", permanent: true },
+      { source: "/scans", destination: "/workspace#page=runs", permanent: true },
+      { source: "/scans/bundle", destination: "/workspace#page=runs", permanent: true },
+    ];
+  },
   async headers() {
     return [{
       source: "/:path*",

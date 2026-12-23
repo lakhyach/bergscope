@@ -89,6 +89,10 @@ services:
       traefik.http.routers.bergscope-web.entrypoints: websecure
       traefik.http.routers.bergscope-web.tls: "true"
       traefik.http.routers.bergscope-web.tls.certresolver: le
+      traefik.http.routers.bergscope-web.middlewares: bergscope-canonical-host
+      traefik.http.middlewares.bergscope-canonical-host.redirectregex.regex: '^https?://www\.bergscope\.com/(.*)'
+      traefik.http.middlewares.bergscope-canonical-host.redirectregex.replacement: https://bergscope.com/$${1}
+      traefik.http.middlewares.bergscope-canonical-host.redirectregex.permanent: "true"
       traefik.http.services.bergscope-web.loadbalancer.server.port: "3000"
     networks: [private, proxy]
 
