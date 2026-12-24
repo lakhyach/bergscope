@@ -28,8 +28,8 @@ def test_failed_offline_retry_preserves_input_and_creates_new_run(monkeypatch):
         assert scope == workspace
         yield Transaction()
 
-    def enqueue(scope, kind, data, config, bucket_scope, request_key=None):
-        calls.append((scope, kind, data, config, bucket_scope))
+    def enqueue(scope, kind, data, config, bucket_scope, request_key=None, **kwargs):
+        calls.append((scope, kind, data, config, bucket_scope, kwargs))
         return {"id": str(uuid4()), "status": "queued"}
 
     monkeypatch.setattr(api_module, "transaction", transaction)
@@ -39,6 +39,7 @@ def test_failed_offline_retry_preserves_input_and_creates_new_run(monkeypatch):
     assert response.status_code == 202
     assert calls[0][:4] == (workspace, "offline", raw, {})
     assert calls[0][4].bucket == "ledger-demo"
+    assert calls[0][5]["billable"] is False
 
 
 def test_retry_rejects_nonfailed_run(monkeypatch):

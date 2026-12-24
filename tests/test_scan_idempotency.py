@@ -45,3 +45,42 @@ def test_replayed_submission_does_not_charge_or_dispatch_twice(monkeypatch):
         api_module.enqueue(workspace, "live", None, {"scope": "b"}, None, key)
     assert conflict.value.status_code == 409
     assert len(charges) == 1
+
+
+def test_only_exact_official_sample_bundles_are_free_practice():
+    from iceberg_ledger.demo import demo_bundle
+
+    official = demo_bundle("polaris")
+    assert api_module.is_official_sample_bundle(official)
+    assert not api_module.is_official_sample_bundle(official + b"changed")
+    assert not api_module.is_official_sample_bundle(b"not a sample")
+
+
+def test_nonbillable_practice_run_dispatches_without_charging(monkeypatch):
+    workspace = uuid4()
+    queries, dispatches = [], []
+
+    class Transaction:
+        def execute(self, query, _params):
+            queries.append(query)
+
+    @contextmanager
+    def transaction(scope):
+        assert scope == workspace
+        yield Transaction()
+
+    def charge_must_not_run(*_args):
+        raise AssertionError("official sample practice must not consume the plan allowance")
+
+    monkeypatch.setattr(api_module, "transaction", transaction)
+    monkeypatch.setattr(api_module, "charge_run", charge_must_not_run)
+    scopes = []
+    monkeypatch.setattr(api_module, "enforce_design_partner_scope", lambda *args: scopes.append(args))
+    monkeypatch.setattr(api_module.run_scan, "apply_async", lambda **kw: dispatches.append(kw))
+
+    result = api_module.enqueue(workspace, "offline", b"sample", {}, None, billable=False)
+
+    assert result["status"] == "queued"
+    assert len(dispatches) == 1
+    assert any("INSERT INTO telemetry" in query for query in queries)
+    assert scopes == []

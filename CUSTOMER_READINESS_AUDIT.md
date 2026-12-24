@@ -1,5 +1,11 @@
 # Bergscope customer-readiness and product audit
 
+## Practice-to-customer activation fix in progress, 24 December 2026
+
+- The free synthetic sample upload previously consumed a paid monthly run and passed its `ledger-demo/warehouse/events` scope into Design Partner prefix binding. For a Design Partner workspace, that could both reduce paid capacity and bind the workspace to the demo prefix, blocking the customer’s intended source.
+- Updated submission and retry handling so only byte-for-byte matches of Bergscope’s server-generated sample bundles are non-billable and skip customer prefix binding. Any modified bundle remains billable, even if its editable manifest says it is synthetic. The UI, pricing footnote, and docs now explain this rule.
+- Validation: full Python suite **272 passed**; web lint, TypeScript check, and production build passed. The official sample upload is covered through the bundle upload path, the modified-bundle case remains billable, and failed-run retries preserve the exemption. Deployment and a fresh live customer-session check are still pending.
+
 ## Search visibility and directory privacy follow-up, 24 December 2026
 
 - Google’s live `site:bergscope.com` query now returns the homepage and multiple public pages, including the product page, documentation, calculator, contact, blog, trust, and about pages. This confirms discovery and indexing of public URLs; it does not establish rankings for non-brand queries or placement in AI Overviews.
@@ -14,7 +20,7 @@
 
 ## Follow-up review, 23 December 2026
 
-- The signed-in production workspace shows the account's completed run as **practice**, not customer data. Its observed-storage, recoverable-storage, table, and report metrics are blank because no customer scan has been completed in this workspace. The billing page reports **1 of 3 runs used**; onboarding currently tells users that sample runs count toward the monthly allowance.
+- At the time of this earlier check, the signed-in production workspace showed a completed **practice** run, not customer data. Its observed-storage, recoverable-storage, table, and report metrics were blank because no customer scan had been completed in that workspace. The practice run had consumed allowance and its `ledger-demo` scope could also bind a Design Partner workspace; the 24 December activation fix above corrects both issues pending release verification.
 - Found one dashboard reporting inconsistency: synthetic practice was included in the workspace's retained/completed run totals even though the storage summary and activation analytics exclude it. Updated the dashboard summary API to report customer runs and synthetic practice separately, and added a visible practice-count note. Practice still counts toward the allowance under the published product rule; changing that rule requires a separately designed anti-abuse entitlement.
 - Google Search for the standalone brand currently autocorrects “bergscope” to “periscope.” The signed-in search page offered “Search instead for bergscope”; browser automation was then blocked by an extension overlay, so an exact-query result and AI Mode answer were not verified. Do not infer rankings from Search Console verification, sitemap inclusion, or IndexNow acceptance.
 - Validation: full Python suite **267 passed**; frontend lint, TypeScript check, and production build passed. Local Playwright could not connect to `localhost:3000`; Docker Desktop's Linux engine is unavailable on this workstation, so the Compose-backed end-to-end suite remains unverified here. A production deployment and authenticated customer scan have not yet been verified for this follow-up.

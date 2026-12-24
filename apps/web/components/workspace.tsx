@@ -1204,7 +1204,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
       {runs.some(run => run.status === "completed" && run.source === "Synthetic sandbox") && <p className="inline-note">
         A synthetic report is available for practice. Connect your own scope or upload your own metadata to review customer evidence.
       </p>}
-      <p>Need to learn the workflow first? Download a synthetic metadata bundle and upload it from Evidence runs. Sample runs use your workspace’s monthly allowance and do not inspect your cloud.</p>
+      <p>Need to learn the workflow first? Download a synthetic metadata bundle and upload it from Evidence runs. Official Bergscope sample bundles are free to practice with and do not inspect your cloud. Customer bundles and live captures use your monthly allowance.</p>
       <Link className="button outline-button compact" href="/api/demo/polaris/bundle" download prefetch={false}>
         <Download size={15}/> Download synthetic bundle</Link>
       <button type="button" className="button plain compact" onClick={() => { setRunIntent("upload"); navigate("runs"); }}>

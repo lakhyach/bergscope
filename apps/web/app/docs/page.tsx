@@ -293,7 +293,7 @@ curl -G -H "Authorization: Bearer $BERGSCOPE_API_KEY" \
 
       <section className="docs-detail" id="plan-allowances">
         <p className="eyebrow">PLANS AND LIMITS</p><h2>Plan limits are enforced when work is submitted.</h2>
-        <p>Current monthly plan allowances cover accepted evidence runs, distinct non-baseline tables per capture, and scheduled monitor counts. Design Partner workspaces are bound to one agreed S3 bucket prefix after the first accepted scan or monitor. Platform and Enterprise support multiple configured prefixes within their respective quotas. The pricing page lists the published quantities and any scoped onboarding details.</p>
+        <p>Current monthly plan allowances cover accepted customer evidence runs, distinct non-baseline tables per capture, and scheduled monitor counts. Bergscope’s exact official synthetic sample bundles are excluded from the monthly run allowance; changing a sample’s contents means it is treated as a customer upload and counts when accepted. Design Partner workspaces are bound to one agreed S3 bucket prefix after the first accepted scan or monitor. Platform and Enterprise support multiple configured prefixes within their respective quotas. The pricing page lists the published quantities and any scoped onboarding details.</p>
         <p>When a limit is reached, the service rejects the affected action with a plan-limit response rather than silently increasing the allowance. Review usage in the workspace and choose a plan that fits before launching a larger capture. <Link href="/pricing">See current plans and allowances</Link>.</p>
       </section>
 

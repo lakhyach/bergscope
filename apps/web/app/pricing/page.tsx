@@ -58,7 +58,7 @@ export default function PricingPage() {
           <p>{plan.detail}</p>
           <Link className={`button ${plan.featured ? "solid" : "outline-button"}`} href={`/workspace/signup?plan=${plan.id}`}>{plan.action}<ArrowRight size={16}/></Link>
         </article>)}</div>
-        <p className="pricing-footnote">Runs are counted when a scan is accepted into the queue. Capture limits count distinct non-baseline Iceberg tables. Scheduled monitors are limited by plan; monitor intervals can be configured from 1 to 168 hours. Design Partner scope is limited to one agreed S3 bucket prefix. Scan results depend on source coverage, permissions, and capture time.</p>
+        <p className="pricing-footnote">Customer scans are counted when accepted into the queue; Bergscope’s exact official synthetic sample bundles are excluded. Capture limits count distinct non-baseline Iceberg tables. Scheduled monitors are limited by plan; monitor intervals can be configured from 1 to 168 hours. Design Partner scope is limited to one agreed S3 bucket prefix. Scan results depend on source coverage, permissions, and capture time.</p>
       </div>
     </section>
     <section className="pricing-next shell">

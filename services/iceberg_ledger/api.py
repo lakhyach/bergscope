@@ -897,7 +897,12 @@ def scan_request_key(request):
         raise HTTPException(400, "Idempotency-Key must be a UUID") from None
 
 
-def enqueue(workspace, kind, raw, config, scope, request_key=None):
+def is_official_sample_bundle(raw):
+    """Only exact, server-generated sample archives qualify for free practice."""
+    return raw in {demo_bundle(name) for name in DEMO_NAMES}
+
+
+def enqueue(workspace, kind, raw, config, scope, request_key=None, *, billable=True):
     identity = uuid4()
     request_hash = hashlib.sha256(
         kind.encode() + b"\0" + (raw or b"") + b"\0" + json.dumps(config, sort_keys=True).encode()
@@ -913,12 +918,15 @@ def enqueue(workspace, kind, raw, config, scope, request_key=None):
                 if previous["request_hash"] != request_hash:
                     raise HTTPException(409, "This request key was already used for different scan inputs")
                 return {"id": previous["run_id"], "status": "accepted"}
-        if not charge_run(tx, workspace):
+        if billable and not charge_run(tx, workspace):
             raise HTTPException(402, "Monthly scan allowance reached. Review billing.")
-        try:
-            enforce_design_partner_scope(tx, workspace, scope)
-        except PlanScopeExceeded as error:
-            raise HTTPException(402, str(error)) from None
+        if not billable:
+            tx.execute("INSERT INTO telemetry(workspace_id,name) VALUES (%s,'run_requested')", (workspace,))
+        if billable:
+            try:
+                enforce_design_partner_scope(tx, workspace, scope)
+            except PlanScopeExceeded as error:
+                raise HTTPException(402, str(error)) from None
         tx.execute("""INSERT INTO runs(workspace_id,id,kind,status,bundle,config)
                       VALUES (%s,%s,%s,'queued',%s,%s)""", (workspace, identity, kind, raw, Jsonb(config)))
         if request_key:
@@ -956,10 +964,12 @@ async def upload(workspace: UUID, request: Request):
         check_table_limit(bundle, table_limit)
     except ValueError:
         raise HTTPException(402, f"This plan supports up to {table_limit} Iceberg tables per capture") from None
+    synthetic_sample = is_official_sample_bundle(raw)
     result = await asyncio.to_thread(
         enqueue, workspace, "offline", raw, options, bundle.inventory.scope, scan_request_key(request),
+        billable=not synthetic_sample,
     )
-    result["synthetic_sample"] = bundle.index.source == "Synthetic sandbox"
+    result["synthetic_sample"] = synthetic_sample
     return result
 
 
@@ -1139,7 +1149,8 @@ def retry_scan(workspace: UUID, identity: UUID, request: Request):
             raise HTTPException(409, "The original bundle is unavailable. Upload it again.")
         raw = bytes(row["bundle"])
         scope = read_bundle(raw).inventory.scope
-        return enqueue(workspace, "offline", raw, row["config"] or {}, scope, scan_request_key(request))
+        return enqueue(workspace, "offline", raw, row["config"] or {}, scope, scan_request_key(request),
+                       billable=not is_official_sample_bundle(raw))
     config = CaptureConfig.model_validate(row["config"])
     check_live_config(workspace, config)
     require_live_connection(workspace, config)
