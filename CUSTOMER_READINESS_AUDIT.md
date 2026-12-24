@@ -4,7 +4,7 @@
 
 - The free synthetic sample upload previously consumed a paid monthly run and passed its `ledger-demo/warehouse/events` scope into Design Partner prefix binding. For a Design Partner workspace, that could both reduce paid capacity and bind the workspace to the demo prefix, blocking the customer’s intended source.
 - Updated submission and retry handling so only byte-for-byte matches of Bergscope’s server-generated sample bundles are non-billable and skip customer prefix binding. Any modified bundle remains billable, even if its editable manifest says it is synthetic. The UI, pricing footnote, and docs now explain this rule.
-- Validation: full Python suite **272 passed**; web lint, TypeScript check, and production build passed. The official sample upload is covered through the bundle upload path, the modified-bundle case remains billable, and failed-run retries preserve the exemption. Deployment and a fresh live customer-session check are still pending.
+- Validation: full Python suite **272 passed**; web lint, TypeScript check, and production build passed. The official sample upload is covered through the bundle upload path, the modified-bundle case remains billable, and failed-run retries preserve the exemption. Commit `dbe29ae` passed Python and full-stack CI, then the container publish/deploy jobs passed. Live pricing and documentation pages show the updated rule; `/api/health` is `ready` and GitHub auth remains advertised. The signed-in customer session was not exercised. The later deletion-copy clarification passed web lint and type-check and is in the next deployment.
 
 ## Search visibility and directory privacy follow-up, 24 December 2026
 

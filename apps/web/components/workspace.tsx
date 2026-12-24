@@ -954,7 +954,7 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
       }
       if (!impact.deletable) { setMessage("Wait for this run to finish before deleting it."); return; }
       const accepted = window.confirm(
-        `Permanently delete this run and its bundle and report?\n\nLinked review: ${impact.review ? "will be removed" : "none"}. Alert records: ${impact.alerts}. Incidents currently linked to this run: ${impact.incidents}; these will be removed. Monitor history: ${impact.monitor_run ? "affected" : "no linked monitor"}.\n\n${impact.public_receipt ? "A published fingerprint receipt remains public. " : ""}Downloaded copies cannot be recalled. The minimal usage record remains and the run allowance is not refunded.`,
+        `Permanently delete this run and its bundle and report?\n\nLinked review: ${impact.review ? "will be removed" : "none"}. Alert records: ${impact.alerts}. Incidents currently linked to this run: ${impact.incidents}; these will be removed. Monitor history: ${impact.monitor_run ? "affected" : "no linked monitor"}.\n\n${impact.public_receipt ? "A published fingerprint receipt remains public. " : ""}Downloaded copies cannot be recalled. A limited usage/activity record may remain. Deleting a customer scan does not refund a charged allowance; exact official sample bundles do not consume one.`,
       );
       if (!accepted) return;
       const result = await api<{ deleted: boolean; public_receipt_remains: boolean }>(
@@ -963,8 +963,8 @@ function WorkspaceDetail({ current, initialPlan, billingReturn, account }: { acc
       if (selected === run.id) { setSelected(""); setResult(undefined); setStatus(""); }
       await refresh();
       setMessage(result.public_receipt_remains
-        ? "Evidence run and source bundle deleted. Its published fingerprint receipt remains public; the minimal usage record remains."
-        : "Evidence run and source bundle deleted. The minimal usage record remains; run allowance was not refunded.");
+        ? "Evidence run and source bundle deleted. Its published fingerprint receipt remains public. A limited usage/activity record may remain."
+        : "Evidence run and source bundle deleted. A limited usage/activity record may remain; deleting a customer scan does not refund its charged allowance.");
     });
   }
 
