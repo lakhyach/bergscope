@@ -656,19 +656,29 @@ export function Workspace({ initialSignup = false, initialPlan, billingReturn }:
 
 function Account({ user, reload, initialPlan, billingReturn }: { user: Person; reload: () => Promise<void>; initialPlan?: PlanId; billingReturn?: BillingReturn }) {
   const [workspace, setWorkspace] = useState(user.workspaces[0]?.id ?? "");
+  const [workspaceName, setWorkspaceName] = useState(user.workspaces[0]?.name ?? "");
+  const [workspaceNameError, setWorkspaceNameError] = useState("");
+  const [workspaceNameSaved, setWorkspaceNameSaved] = useState(false);
   const preferenceKey = "bergscope-workspace:" + user.email;
   useEffect(() => {
     let active = true;
     try {
       const saved = localStorage.getItem(preferenceKey);
       if (saved && user.workspaces.some(item => item.id === saved)) {
-        void Promise.resolve().then(() => { if (active) setWorkspace(saved); });
+        void Promise.resolve().then(() => {
+          if (!active) return;
+          setWorkspace(saved);
+          setWorkspaceName(user.workspaces.find(item => item.id === saved)?.name ?? "");
+        });
       }
     } catch { /* Storage may be disabled. */ }
     return () => { active = false; };
   }, [preferenceKey, user.workspaces]);
   function chooseWorkspace(id: string) {
     setWorkspace(id);
+    setWorkspaceName(user.workspaces.find(item => item.id === id)?.name ?? "");
+    setWorkspaceNameError("");
+    setWorkspaceNameSaved(false);
     try { localStorage.setItem(preferenceKey, id); } catch { /* Selection still works for this visit. */ }
   }
   const [inviteError, setInviteError] = useState("");
@@ -693,6 +703,28 @@ function Account({ user, reload, initialPlan, billingReturn }: { user: Person; r
           <LogOut size={16}/> Sign out</button>
       </div>
     </div>
+    {current?.role === "owner" && <details className="surface invite-panel">
+      <summary>Workspace profile</summary>
+      <form className="form-stack" onSubmit={async event => {
+        event.preventDefault();
+        setWorkspaceNameError(""); setWorkspaceNameSaved(false);
+        try {
+          await api(`workspaces/${current.id}/profile`, {
+            method: "PUT", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ name: workspaceName.trim() }),
+          });
+          await reload();
+          setWorkspaceNameSaved(true);
+        } catch (error) {
+          setWorkspaceNameError(error instanceof Error ? error.message : "Workspace name could not be saved.");
+        }
+      }}>
+        <label>Workspace name<input value={workspaceName} onChange={event => { setWorkspaceName(event.target.value); setWorkspaceNameSaved(false); }} required minLength={2} maxLength={100}/></label>
+        <button className="button outline-button compact" disabled={workspaceName.trim() === current.name || workspaceName.trim().length < 2}>Save workspace name</button>
+        {workspaceNameSaved && <p className="inline-note" role="status">Workspace name saved.</p>}
+        {workspaceNameError && <p className="errors" role="alert">{workspaceNameError}</p>}
+      </form>
+    </details>}
     <details className="surface invite-panel"><summary>Accept a workspace invitation</summary>
       <form className="form-stack" onSubmit={event => {
         event.preventDefault(); const data = new FormData(event.currentTarget);

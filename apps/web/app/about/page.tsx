@@ -36,7 +36,7 @@ export default function AboutPage() {
       <header className="utility-heading trust-heading">
         <div>
           <p className="eyebrow"><Database size={14}/> ABOUT BERGSCOPE</p>
-          <h1>Storage accountability<br/><em>for Apache Iceberg.</em></h1>
+          <h1>Storage accountability<br/> <em>for Apache Iceberg.</em></h1>
           <p className="page-intro">Bergscope is a read-only inspection and evidence product for teams that need to understand how Iceberg metadata relates to stored object versions, retention, and deletion outcomes.</p>
         </div>
         <aside className="utility-stamp trust-stamp"><span><ShieldCheck size={16}/> PRODUCT SCOPE</span><strong>Metadata to evidence</strong><small>Trace references, inspect object versions, and preserve a reviewable record.</small></aside>

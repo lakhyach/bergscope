@@ -679,6 +679,14 @@ def me(request: Request):
 class Label(Model):
     name: str = Field(min_length=2, max_length=100)
 
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value):
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Workspace name must contain at least 2 characters")
+        return value
+
 
 class Membership(Model):
     email: str = Field(min_length=3, max_length=254)
@@ -702,6 +710,21 @@ def create_workspace(data: Label, request: Request):
         identity = add_workspace(tx, user["id"], data.name)
         tx.execute("INSERT INTO telemetry(workspace_id,name) VALUES (%s,'workspace_created')", (identity,))
     return {"id": identity}
+
+
+@api.put("/workspaces/{workspace}/profile")
+def update_workspace_profile(workspace: UUID, data: Label, request: Request):
+    check_origin(request)
+    workspace_access(request, workspace, "owner", allow_key=False)
+    rate("workspace-profile:" + str(workspace), 20, 3600, request=request)
+    with transaction() as tx:
+        updated = tx.execute(
+            "UPDATE workspaces SET name=%s WHERE id=%s RETURNING id, name",
+            (data.name, workspace),
+        ).fetchone()
+    if not updated:
+        raise HTTPException(404, "Workspace not found")
+    return updated
 
 
 @api.get("/workspaces/{workspace}/members")

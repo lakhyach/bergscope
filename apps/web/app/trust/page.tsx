@@ -14,7 +14,7 @@ const controls = [
 export default function Page() {
   return <section className="shell inner-page utility-page trust-content">
     <header className="utility-heading trust-heading">
-      <div><p className="eyebrow"><ShieldCheck size={14}/> SECURITY &amp; EVIDENCE</p><h1>Trust the evidence.<br/><em>Know its boundary.</em></h1>
+      <div><p className="eyebrow"><ShieldCheck size={14}/> SECURITY &amp; EVIDENCE</p><h1>Trust the evidence.<br/> <em>Know its boundary.</em></h1>
         <p className="page-intro">Observe metadata and object versions with a scoped role, or upload a bundle produced locally. Bergscope records what it could inspect and where observation stops.</p>
       </div>
       <aside className="utility-stamp trust-stamp"><span><ShieldCheck size={16}/> OBSERVATION MODEL</span><strong>Metadata only</strong><small>No table row data is copied into an evidence run.</small></aside>
