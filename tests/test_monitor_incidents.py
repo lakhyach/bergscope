@@ -123,6 +123,41 @@ def test_pending_lifecycle_keeps_monitor_incidents_open(monkeypatch):
     assert not any("UPDATE monitors SET last_policy" in query for query, _ in statements)
 
 
+def test_unavailable_or_unstable_lifecycle_context_is_coverage_and_cannot_resolve_incidents(monkeypatch):
+    statements = []
+    incidents = []
+
+    class Result:
+        def fetchone(self):
+            return {"last_policy": {"orders": {"tableUuid": "stable"}}, "storage_alert_min_bytes": 0}
+
+    class Transaction:
+        def execute(self, query, params=()):
+            statements.append((query, params))
+            return Result()
+
+    monkeypatch.setattr(worker, "record_incident", lambda *_args: incidents.append(_args[-1]))
+    monkeypatch.setattr(worker, "queue_alert_deliveries", lambda *_args: None)
+    contexts = [
+        {"schema": "bergscope/lifecycle-context-v1", "inventoryCoverage": "complete",
+         "observationsStable": True, "lifecycle": {"status": "unavailable"}},
+        {"schema": "bergscope/lifecycle-context-v1", "inventoryCoverage": "incomplete",
+         "observationsStable": False, "lifecycle": {"status": "present"}},
+    ]
+
+    for context in contexts:
+        worker.record_monitor(Transaction(), uuid4(), uuid4(), uuid4(), {
+            "policy": {"orders": {"tableUuid": "stable"}}, "coverageIssues": [],
+            "options": {"lifecycle_pending": False}, "lifecycleContext": context,
+            "summary": {"wastedBytes": 0, "danglingReferences": []},
+            "danglingReferences": [], "proof": [],
+        })
+
+    assert incidents == ["coverage", "coverage"]
+    assert not any("UPDATE alert_incidents SET status='resolved'" in query for query, _ in statements)
+    assert not any("UPDATE monitors SET last_policy" in query for query, _ in statements)
+
+
 def test_storage_threshold_only_suppresses_storage_alerts(monkeypatch):
     alerts = []
     statements = []

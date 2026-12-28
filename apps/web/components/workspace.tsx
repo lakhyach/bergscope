@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Dashboard, type DashboardRun, type DashboardSummary, type PageId } from "./dashboard";
 import Link from "next/link";
 import { ArrowRight, Cloud, Download, Github, LogOut, ShieldCheck, Trash2, Upload } from "lucide-react";
-import { api, jsonPost, Report } from "@/lib/report";
+import { api, ApiError, jsonPost, Report } from "@/lib/report";
 import { campaignSource, trackAnalyticsEvent } from "@/lib/analytics";
 import { ReportView } from "./sandbox";
 import { RunFeedback } from "./run-feedback";
@@ -18,6 +18,12 @@ type Run = DashboardRun & { id: string; status: string; kind: string; created_at
 type RunResult = { status: string; report: Report | null; error?: string };
 type PendingInvitation = { recipient: string; role: string; expires_at: string };
 const workspacePages: PageId[] = ["overview", "runs", "monitor", "alerts", "reports", "keys", "team", "billing", "settings"];
+
+function sessionUnavailableMessage(error: unknown) {
+  if (error instanceof ApiError && error.status === 503) return "The workspace service is temporarily unavailable.";
+  if (error instanceof ApiError && error.status >= 500) return "Bergscope could not verify your session because a service is unavailable.";
+  return "Bergscope could not connect to the workspace service.";
+}
 
 function shellQuote(value: string) {
   return "'" + value.replaceAll("'", "'\"'\"'") + "'";
@@ -623,6 +629,7 @@ type BillingReturn = "return" | "cancel";
 export function Workspace({ initialSignup = false, initialPlan, billingReturn }: { initialSignup?: boolean; initialPlan?: PlanId; billingReturn?: BillingReturn }) {
   const router = useRouter();
   const [user, setUser] = useState<Person | null | undefined>(undefined);
+  const [authError, setAuthError] = useState("");
   const [resetLink, setResetLink] = useState(false);
   useEffect(() => {
     const hash = new URLSearchParams(window.location.hash.slice(1));
@@ -634,12 +641,27 @@ export function Workspace({ initialSignup = false, initialPlan, billingReturn }:
     void Promise.resolve().then(() => setResetLink(hash.has("reset")));
   }, []);
   const reload = useCallback(async () => {
-    try { setUser(await api<Person>("auth/me")); }
-    catch { setUser(null); }
+    try {
+      setUser(await api<Person>("auth/me"));
+      setAuthError("");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        setUser(null);
+        setAuthError("");
+      } else {
+        setAuthError(sessionUnavailableMessage(error));
+      }
+    }
   }, []);
   useEffect(() => {
     let active = true;
-    void api<Person>("auth/me").then(person => { if (active) setUser(person); }, () => { if (active) setUser(null); });
+    void api<Person>("auth/me").then(person => {
+      if (active) { setUser(person); setAuthError(""); }
+    }, error => {
+      if (!active) return;
+      if (error instanceof ApiError && error.status === 401) setUser(null);
+      else setAuthError(sessionUnavailableMessage(error));
+    });
     return () => { active = false; };
   }, []);
   useEffect(() => {
@@ -647,6 +669,12 @@ export function Workspace({ initialSignup = false, initialPlan, billingReturn }:
       router.replace(`/workspace${window.location.search}`);
     }
   }, [user, initialSignup, router]);
+  if (authError && (user === undefined || user === null)) return <div className="workspace-loading workspace-auth-unavailable" role="alert">
+    <div><ShieldCheck size={24} aria-hidden="true"/><h1>Workspace temporarily unavailable</h1>
+      <p>{authError} Your sign-in state has not been changed. Try again in a moment.</p>
+      <button type="button" className="button outline-button compact" onClick={() => void reload()}>Retry connection</button>
+    </div>
+  </div>;
   if (user === undefined) return <div className="workspace-loading" role="status">
     <span className="workspace-loading-indicator" aria-hidden="true"/>Loading workspace…
   </div>;

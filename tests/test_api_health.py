@@ -2,6 +2,16 @@ from fastapi.responses import JSONResponse
 from iceberg_ledger import api as api_module
 
 
+def test_liveness_does_not_touch_database_or_redis(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://unused.invalid/test")
+    monkeypatch.setattr(api_module, "transaction", lambda: (_ for _ in ()).throw(
+        AssertionError("liveness must not connect to PostgreSQL")))
+    monkeypatch.setattr(api_module, "redis_client", lambda: (_ for _ in ()).throw(
+        AssertionError("liveness must not connect to Redis")))
+
+    assert api_module.live() == {"status": "alive"}
+
+
 class RedisHealth:
     def __init__(self, heartbeat):
         self.heartbeat = heartbeat

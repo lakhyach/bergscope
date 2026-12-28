@@ -199,6 +199,126 @@ def test_lifecycle_sample_counts_overlapping_actions_once_per_version():
     assert sample["pastConfiguredAgeByAction"] == {"current_expiration": 1, "transition": 1}
 
 
+def test_lifecycle_report_context_is_signed_payload_safe_and_bounded():
+    from types import SimpleNamespace
+
+    now = datetime(2026, 12, 28, tzinfo=UTC)
+    config = CaptureConfig(scope={"bucket": "customer-lake", "prefix": "warehouse"})
+    inventory = SimpleNamespace(
+        versions=[
+            SimpleNamespace(key="warehouse/a", latest=True, marker=False, modified=now.replace(year=2025)),
+            SimpleNamespace(key="warehouse/a", latest=False, marker=True, modified=now.replace(year=2025)),
+        ],
+        coverage="complete", captured_at=now, versioning="Enabled",
+    )
+    bundle = SimpleNamespace(
+        inventory=inventory,
+        index=SimpleNamespace(observations_stable=True),
+    )
+
+    class S3:
+        def get_bucket_lifecycle_configuration(self, **_kwargs):
+            return {"Rules": [{
+                "Status": "Enabled",
+                "Filter": {"And": {"Prefix": "warehouse/", "Tags": [
+                    {"Key": "customer", "Value": "private-customer-value"}]}},
+                "Expiration": {"Days": 30, "private": "must-not-escape"},
+                "Transitions": [{"Days": 90, "StorageClass": "GLACIER"}],
+            }]}
+
+        def get_object_lock_configuration(self, **_kwargs):
+            return {"ObjectLockConfiguration": {"ObjectLockEnabled": "Enabled",
+                                                "Rule": {"DefaultRetention": {"Days": 999}}}}
+
+    context = live.lifecycle_report_context(S3(), config, bundle, observed_at=now)
+    encoded = str(context)
+    assert context["schema"] == "bergscope/lifecycle-context-v1"
+    assert context["lifecycle"]["status"] == "present"
+    assert context["lifecycle"]["overlappingRules"] == 1
+    assert context["objectLock"] == "enabled"
+    assert context["lifecycle"]["sample"]["sampledObjects"] == 1
+    assert context["lifecycle"]["sample"]["pastConfiguredAge"] == 0
+    assert "private-customer-value" not in encoded
+    assert "must-not-escape" not in encoded
+    assert "999" not in encoded
+    assert "not object eligibility" in encoded
+
+
+def test_lifecycle_report_context_marks_unreadable_provider_settings_without_leaking_errors():
+    from types import SimpleNamespace
+
+    config = CaptureConfig(scope={"bucket": "customer-lake", "prefix": "warehouse"})
+    now = datetime(2026, 12, 28, tzinfo=UTC)
+    bundle = SimpleNamespace(
+        inventory=SimpleNamespace(versions=[], coverage="complete", captured_at=now, versioning="Unversioned"),
+        index=SimpleNamespace(observations_stable=True),
+    )
+
+    class S3:
+        def get_bucket_lifecycle_configuration(self, **_kwargs):
+            raise ClientError({"Error": {"Code": "AccessDenied", "Message": "private provider details"}},
+                              "GetBucketLifecycleConfiguration")
+
+        def get_object_lock_configuration(self, **_kwargs):
+            raise ClientError({"Error": {"Code": "AccessDenied", "Message": "private provider details"}},
+                              "GetObjectLockConfiguration")
+
+    context = live.lifecycle_report_context(S3(), config, bundle, observed_at=now)
+    assert context["lifecycle"]["status"] == "unavailable"
+    assert context["objectLock"] == "unavailable"
+    assert context["lifecycle"]["sample"] is None
+    assert any("configuration was unavailable" in item for item in context["limitations"])
+    assert "private provider details" not in str(context)
+
+
+def test_lifecycle_report_context_handles_bucket_without_lifecycle_configuration():
+    from types import SimpleNamespace
+
+    now = datetime(2026, 12, 28, tzinfo=UTC)
+    config = CaptureConfig(scope={"bucket": "customer-lake", "prefix": "warehouse"})
+    bundle = SimpleNamespace(
+        inventory=SimpleNamespace(versions=[], coverage="complete", captured_at=now, versioning="Enabled"),
+        index=SimpleNamespace(observations_stable=True),
+    )
+
+    class S3:
+        def get_bucket_lifecycle_configuration(self, **_kwargs):
+            raise ClientError({"Error": {"Code": "NoSuchLifecycleConfiguration"}},
+                              "GetBucketLifecycleConfiguration")
+
+        def get_object_lock_configuration(self, **_kwargs):
+            raise ClientError({"Error": {"Code": "ObjectLockConfigurationNotFoundError"}},
+                              "GetObjectLockConfiguration")
+
+    context = live.lifecycle_report_context(S3(), config, bundle, observed_at=now)
+    assert context["lifecycle"]["status"] == "absent"
+    assert context["lifecycle"]["sample"]["scheduleListTruncated"] is False
+    assert context["lifecycle"]["sample"]["sampledObjects"] == 0
+
+
+def test_lifecycle_report_context_omits_sample_for_unstable_inventory():
+    from types import SimpleNamespace
+
+    now = datetime(2026, 12, 28, tzinfo=UTC)
+    config = CaptureConfig(scope={"bucket": "customer-lake", "prefix": "warehouse"})
+    bundle = SimpleNamespace(
+        inventory=SimpleNamespace(versions=[], coverage="complete", captured_at=now, versioning="Enabled"),
+        index=SimpleNamespace(observations_stable=False),
+    )
+
+    class S3:
+        def get_bucket_lifecycle_configuration(self, **_kwargs):
+            return {"Rules": []}
+
+        def get_object_lock_configuration(self, **_kwargs):
+            raise ClientError({"Error": {"Code": "ObjectLockConfigurationNotFoundError"}},
+                              "GetObjectLockConfiguration")
+
+    context = live.lifecycle_report_context(S3(), config, bundle, observed_at=now)
+    assert context["lifecycle"]["sample"] is None
+    assert any("incomplete or changed" in item for item in context["limitations"])
+
+
 def test_lifecycle_sample_rounds_age_to_next_utc_midnight():
     from datetime import timedelta, timezone
 

@@ -106,6 +106,7 @@ def test_dashboard_summary_uses_workspace_aggregates(monkeypatch):
                 "failed": 10,
                 "practice_retained": 1,
                 "practice_completed": 1,
+                "practice_failed": 0,
             }
 
         def fetchall(self):
@@ -129,13 +130,17 @@ def test_dashboard_summary_uses_workspace_aggregates(monkeypatch):
     assert response.status_code == 200
     assert response.json()["runs"]["retained"] == 139
     assert response.json()["runs"]["completed"] == 129
+    assert response.json()["runs"]["failed"] == 10
     assert response.json()["runs"]["practice_retained"] == 1
     assert response.json()["runs"]["practice_completed"] == 1
+    assert response.json()["runs"]["practice_failed"] == 0
     assert response.json()["alertActivity"][0]["alerts"] == 125
     assert access == [(workspace, False)]
     assert all(params == (workspace,) for _, params in queries)
     assert all("LIMIT" not in query for query, _ in queries[:-1])
     assert "report->'payload'->>'source' IS DISTINCT FROM 'Synthetic sandbox'" in queries[0][0]
     assert "AS practice_retained" in queries[0][0]
+    assert "AS practice_failed" in queries[0][0]
+    assert "status='failed'" in queries[0][0]
     assert "IS DISTINCT FROM 'Synthetic sandbox'" in queries[-1][0]
     assert response.json()["latestCustomerRun"]["retained"] == 139

@@ -1,6 +1,7 @@
 import hashlib
 import logging
 import os
+import traceback
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -32,6 +33,8 @@ from .live import CaptureConfig, captured
 from .model import AnalysisOptions
 from .signing import key_from_env, sign
 
+logger = logging.getLogger(__name__)
+
 log = logging.getLogger(__name__)
 _instance = hashlib.sha256(os.environ.get("APP_ORIGIN", "").encode()).hexdigest()[:16]
 WORKER_HEARTBEAT_KEY = f"ledger:worker:recovery:{_instance}"
@@ -53,7 +56,41 @@ queue.conf.update(
 
 def coverage_complete(payload):
     """A finished analysis can still have incomplete observation coverage."""
-    return not payload["coverageIssues"] and not payload["options"].get("lifecycle_pending", False)
+    if not isinstance(payload, dict) or payload.get("coverageIssues"):
+        return False
+    options = payload.get("options", {})
+    if not isinstance(options, dict) or options.get("lifecycle_pending", False):
+        return False
+    lifecycle = payload.get("lifecycleContext")
+    if lifecycle is None:
+        return True
+    if not isinstance(lifecycle, dict) or lifecycle.get("schema") != "bergscope/lifecycle-context-v1":
+        return False
+    return (
+        isinstance(lifecycle.get("lifecycle"), dict)
+        and lifecycle["lifecycle"].get("status") in {"present", "present_empty", "absent"}
+        and lifecycle.get("inventoryCoverage") == "complete"
+        and lifecycle.get("observationsStable") is True
+    )
+
+
+def lifecycle_coverage_issue(payload):
+    """Return a safe operator-facing reason when live lifecycle context is incomplete."""
+    lifecycle = payload.get("lifecycleContext")
+    if lifecycle is None or coverage_complete({
+        "coverageIssues": [], "options": {}, "lifecycleContext": lifecycle,
+    }):
+        return None
+    if isinstance(lifecycle, dict):
+        lifecycle_summary = lifecycle.get("lifecycle")
+        lifecycle_status = lifecycle_summary.get("status") if isinstance(lifecycle_summary, dict) else None
+        if lifecycle_status == "unavailable":
+            return "Lifecycle configuration could not be read"
+        if lifecycle.get("inventoryCoverage") != "complete":
+            return "Inventory coverage was incomplete"
+        if lifecycle.get("observationsStable") is not True:
+            return "Inventory changed during capture"
+    return "Lifecycle evidence context was incomplete"
 
 
 @queue.task(name="ledger.run", bind=True, max_retries=2)
@@ -69,18 +106,22 @@ def run_scan(self, workspace, run_id):
     if not job:
         return
     try:
+        lifecycle_context = None
         if job["kind"] == "offline":
             data = bytes(job["bundle"])
             options = AnalysisOptions.model_validate(job["config"] or {})
         else:
             configuration = CaptureConfig.model_validate(job["config"])
             options = configuration.options
-            data = captured(workspace, configuration)
+            data, lifecycle_context = captured(workspace, configuration, True)
         bundle = read_bundle(data)
         with transaction(workspace) as tx:
             _, table_limit = limits(tx, workspace)
         check_table_limit(bundle, table_limit)
-        report = sign(analyze(bundle, options), key_from_env())
+        payload = analyze(bundle, options)
+        if lifecycle_context is not None:
+            payload["lifecycleContext"] = lifecycle_context
+        report = sign(payload, key_from_env())
         with transaction(workspace) as tx:
             updated = tx.execute(
                 """UPDATE runs SET status='completed', changed_at=now(), report=%s, bundle=%s
@@ -109,6 +150,8 @@ def run_scan(self, workspace, run_id):
         NoCredentialsError, PartialCredentialsError, ValueError, KeyError,
         OSError, RuntimeError, TypeError, EOFError,
     ) as error:
+        logger.error("Scan worker failed run_id=%s error_type=%s traceback=%s", run_id,
+                     type(error).__name__, "".join(traceback.format_tb(error.__traceback__)))
         category = (str(error) if isinstance(error, GlueScopeCoverageError) or
                     isinstance(error, ValueError) and "Iceberg tables" in str(error)
                     else type(error).__name__)
@@ -124,6 +167,8 @@ def run_scan(self, workspace, run_id):
         elif not schedule_retry(workspace, run_id, attempt, job["retry_count"]):
             fail_run(workspace, run_id, attempt, "CloudServiceUnavailable")
     except Exception as error:  # noqa: BLE001 - persist bounded retries for unexpected worker failures
+        logger.error("Scan worker failed run_id=%s error_type=%s traceback=%s", run_id,
+                     type(error).__name__, "".join(traceback.format_tb(error.__traceback__)))
         if not schedule_retry(workspace, run_id, attempt, job["retry_count"]):
             fail_run(workspace, run_id, attempt, type(error).__name__)
 
@@ -214,6 +259,9 @@ def record_monitor(tx, workspace, run_id, monitor_id, payload):
     coverage_issues = list(payload["coverageIssues"])
     if payload.get("options", {}).get("lifecycle_pending", False) and "Lifecycle processing is pending" not in coverage_issues:
         coverage_issues.append("Lifecycle processing is pending")
+    lifecycle_issue = lifecycle_coverage_issue(payload)
+    if lifecycle_issue and lifecycle_issue not in coverage_issues:
+        coverage_issues.append(lifecycle_issue)
     if coverage_issues:
         alerts.append(("coverage", {"issues": coverage_issues}))
     else:
@@ -241,7 +289,7 @@ def record_monitor(tx, workspace, run_id, monitor_id, payload):
         record_incident(tx, workspace, monitor_id, run_id, kind)
     # A successful observation that no longer sees a condition closes its open
     # incident. Failed/partial captures never resolve prior evidence.
-    if not payload["coverageIssues"] and not payload.get("options", {}).get("lifecycle_pending", False):
+    if coverage_complete(payload):
         # A threshold may suppress a still-observed condition. Do not mark its
         # existing incident resolved until a complete scan observes zero bytes.
         resolution_exclusions = alert_kinds | ({"storage_leak"} if candidate_bytes else set())

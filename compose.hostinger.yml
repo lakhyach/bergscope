@@ -42,7 +42,7 @@ services:
     environment: *engine-environment
     expose: [8000]
     healthcheck:
-      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8000/health', timeout=3)"]
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8000/live', timeout=3)"]
       interval: 20s
       timeout: 5s
       retries: 4
@@ -81,7 +81,7 @@ services:
       NEXT_PUBLIC_GA_MEASUREMENT_ID: ${NEXT_PUBLIC_GA_MEASUREMENT_ID:-}
     expose: [3000]
     depends_on:
-      api: { condition: service_healthy }
+      api: { condition: service_started }
     labels:
       traefik.enable: "true"
       traefik.docker.network: proxy

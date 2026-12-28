@@ -106,6 +106,54 @@ test("workspace settings opens and exposes notification preferences", async ({ p
   await expect(page.getByRole("checkbox", { name: "Email alerts for my account" })).toBeVisible();
 });
 
+test("workspace overview keeps synthetic practice out of customer evidence metrics", async ({ page }) => {
+  const practice = {
+    id: "practice-run", kind: "offline", status: "completed", source: "Synthetic sandbox",
+    created_at: "2026-12-28T12:00:00Z", changed_at: "2026-12-28T12:00:01Z",
+    summary: { observedBytes: 480_000_000_000, wastedBytes: 96_000_000_000, monthlyUsd: "2.06",
+      findings: 3, versions: 12, tables: 1, coverageIssues: 0, snapshots: 1, unpricedBytes: 0,
+      storageMix: { data: 400_000_000_000 }, referenceCounts: { metadata: 1, manifests: 2, data: 3 } },
+  };
+  const failedPractice = {
+    id: "practice-failed-run", kind: "offline", status: "failed", source: "Synthetic sandbox",
+    created_at: "2026-12-28T12:01:00Z", changed_at: "2026-12-28T12:01:01Z",
+  };
+  await page.route("**/api/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/auth/me")) {
+      await route.fulfill({ json: { email: "practice@example.test", workspaces: [
+        { id: "workspace", name: "Practice workspace", role: "owner" },
+      ] } });
+    } else if (path.endsWith("/dashboard/summary")) {
+      await route.fulfill({ json: { runs: { retained: 0, completed: 0, failed: 0,
+        practice_retained: 2, practice_completed: 1, practice_failed: 1 }, latestCustomerRun: null,
+        incidents: { active: 0, unacknowledged: 0 }, alertActivity: [] } });
+    } else if (path.endsWith("/scans/activity")) {
+      await route.fulfill({ json: [] });
+    } else if (path.endsWith("/scans")) {
+      await route.fulfill({ json: [failedPractice, practice] });
+    } else if (path.endsWith("/billing")) {
+      await route.fulfill({ json: { account: { plan: "design_partner" }, runLimit: 3, usedRuns: 1 } });
+    } else if (/\/(monitors|alerts|alert-incidents|members|invitations)$/.test(path)) {
+      await route.fulfill({ json: [] });
+    } else if (path.endsWith("/notification-preferences")) {
+      await route.fulfill({ json: { email_alerts: false, email_configured: true } });
+    } else {
+      await route.fulfill({ status: 404, json: { detail: "Not available in test" } });
+    }
+  });
+
+  await page.goto("/workspace#page=overview");
+  await expect(page.getByText("Latest run · practice")).toBeVisible();
+  await expect(page.getByText("2 synthetic practice runs excluded from customer evidence totals.")).toBeVisible();
+  const failedMetric = page.locator(".ice-bottom span").filter({ hasText: "Failed runs" });
+  await expect(failedMetric).toContainText("0");
+  await expect(page.locator(".ice-totals strong")).toHaveText(["—", "—"]);
+  await expect(page.getByText("480 GB", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("96 GB", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("$2.06", { exact: true })).toHaveCount(0);
+});
+
 test("AWS monitor scope builds a safe customer-run CLI handoff", async ({ page }) => {
   await page.route("**/api/**", async route => {
     const path = new URL(route.request().url()).pathname;
@@ -572,6 +620,54 @@ test("public hero links offer signup without a session", async ({ page }) => {
   await page.route("**/api/auth/me", route => route.fulfill({ status: 401, body: "{}" }));
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Create a workspace" })).toHaveAttribute("href", "/workspace/signup");
+});
+
+test("workspace service failure shows a retry state instead of sign-in", async ({ page }) => {
+  let sessionChecks = 0;
+  await page.route("**/api/auth/me", route => {
+    sessionChecks += 1;
+    return sessionChecks === 1
+      ? route.fulfill({ status: 503, json: { status: "degraded" } })
+      : route.fulfill({ status: 401, json: { detail: "Authentication required." } });
+  });
+  await page.route("**/api/auth/providers", route => route.fulfill({ json: { github: false } }));
+
+  await page.goto("/workspace");
+  await expect(page.getByRole("heading", { name: "Workspace temporarily unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Retry connection" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  expect(sessionChecks).toBe(2);
+});
+
+test("public pages explain when workspace actions are unavailable", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let degraded = true;
+  let healthChecks = 0;
+  await page.route("**/api/health", route => route.fulfill({
+    headers: { "cache-control": "no-store" },
+    status: degraded ? 503 : 200,
+    json: degraded ? { status: "degraded" } : { status: "ready" },
+  }).then(() => { healthChecks += 1; }));
+
+  await page.goto("/");
+  const notice = page.getByRole("status").filter({ hasText: "Workspace actions are temporarily unavailable." });
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText("Public docs and sample reports remain available.");
+  const noticeFits = await notice.evaluate(element => element.getBoundingClientRect().right <= window.innerWidth);
+  expect(noticeFits).toBe(true);
+
+  await page.waitForTimeout(100);
+  const checksBeforeRecovery = healthChecks;
+  degraded = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByText("Workspace actions are temporarily unavailable.")).toHaveCount(0);
+  expect(healthChecks).toBe(checksBeforeRecovery + 1);
+
+  const checksAfterRecovery = healthChecks;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.waitForTimeout(200);
+  expect(healthChecks).toBe(checksAfterRecovery + 1);
 });
 
 test("versioning and clean cases run and the mobile calculator works", async ({ page }) => {

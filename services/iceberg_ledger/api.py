@@ -152,6 +152,12 @@ install(app)
 api = APIRouter(prefix="/api")
 
 
+@app.get("/live")
+def live():
+    """Report process liveness without waking external dependencies."""
+    return {"status": "alive"}
+
+
 @app.get("/health")
 def health():
     database_configured = bool(os.environ.get("DATABASE_URL"))
@@ -1060,14 +1066,21 @@ def dashboard_summary(workspace: UUID, request: Request):
                           WHERE status='completed'
                             AND report->'payload'->>'source' IS DISTINCT FROM 'Synthetic sandbox'
                       ) AS completed,
-                      count(*) FILTER (WHERE status='failed') AS failed,
+                      count(*) FILTER (
+                          WHERE status='failed'
+                            AND report->'payload'->>'source' IS DISTINCT FROM 'Synthetic sandbox'
+                      ) AS failed,
                       count(*) FILTER (
                           WHERE report->'payload'->>'source'='Synthetic sandbox'
                       ) AS practice_retained,
                       count(*) FILTER (
                           WHERE status='completed'
                             AND report->'payload'->>'source'='Synthetic sandbox'
-                      ) AS practice_completed
+                      ) AS practice_completed,
+                      count(*) FILTER (
+                          WHERE status='failed'
+                            AND report->'payload'->>'source'='Synthetic sandbox'
+                      ) AS practice_failed
                FROM runs WHERE workspace_id=%s""", (workspace,)
         ).fetchone()
         incidents = tx.execute(

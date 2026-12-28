@@ -1,0 +1,50 @@
+name: Production uptime
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-production:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check public pages and service readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          origin="https://bergscope.com"
+
+          for path in / /pricing /docs /calculator /about /trust /blog /events /robots.txt /sitemap.xml; do
+            status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+              --max-time 20 "$origin$path")
+            if [[ "$status" != "200" ]]; then
+              echo "Public route $path returned HTTP $status"
+              exit 1
+            fi
+          done
+
+          health_status=$(curl --silent --show-error --output /tmp/bergscope-health.json \
+            --write-out '%{http_code}' --max-time 20 "$origin/api/health")
+          if [[ "$health_status" != "200" ]]; then
+            echo "Production health endpoint returned HTTP $health_status"
+            exit 1
+          fi
+          if ! jq -e '.status == "ready"' /tmp/bergscope-health.json >/dev/null; then
+            echo "Production health endpoint did not report ready"
+            exit 1
+          fi
+
+          providers_status=$(curl --silent --show-error --output /tmp/bergscope-auth-providers.json \
+            --write-out '%{http_code}' --max-time 20 "$origin/api/auth/providers")
+          if [[ "$providers_status" != "200" ]] || ! jq -e '.github == true' \
+            /tmp/bergscope-auth-providers.json >/dev/null; then
+            echo "GitHub sign-in provider check failed (HTTP $providers_status)"
+            exit 1
+          fi
+
+          echo "Public routes, API readiness, and GitHub sign-in provider are healthy."

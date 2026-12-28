@@ -6,11 +6,31 @@ export type Finding = {
   eligibilityReasons?: string[];
 };
 export type Edge = { path: string; table: string; snapshot: string; kind: string; via: string; metadata: string };
+export type LifecycleContext = {
+  schema: string; provider: string; observedAt: string; inventoryCapturedAt: string;
+  inventoryCoverage: string; observationsStable: boolean; versioning: string; objectLock: string;
+  lifecycle: {
+    status: string; enabledRules: number | null; overlappingRules: number | null;
+    possibleActions: Record<string, number | null>;
+    schedules: { action: string; scope: string; schedule: Record<string, string | number | boolean> }[];
+    scheduleCount: number | null;
+    sample: {
+      sampledObjects: number; sampledVersions: number; sampleLimitVersions: number; sampleTruncated: boolean;
+      currentVersionsSampled: number; pastConfiguredAge: number;
+      pastConfiguredAgeByAction: Record<string, number>;
+      noncurrentVersionsEvaluated: number;
+      noncurrentPastConfiguredAgeByAction: Record<string, number>;
+      limitations: string;
+    } | null;
+  };
+  limitations: string[];
+};
 export type Report = {
   fingerprint: string; signature: string; publicKey: string; issuedAt: string;
   payload: {
     source: string; scope: Scope; selector: string; verdict: ProofStatus;
     options?: { lifecycle_pending?: boolean };
+    lifecycleContext?: LifecycleContext;
     coverageIssues: string[]; danglingReferences?: string[]; findings: Finding[];
     proof: { path: string; status: ProofStatus; reason: string }[];
     lineage: Edge[];
@@ -30,12 +50,19 @@ export const usd = new Intl.NumberFormat("en-US", { style: "currency", currency:
 export const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 export const leaf = (uri: string) => uri.split("/").at(-1) ?? uri;
 
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch("/api/" + path, { ...init, cache: "no-store" });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     const detail = body.detail;
-    if (typeof detail === "string") throw new Error(detail);
+    if (typeof detail === "string") throw new ApiError(detail, response.status);
     if (detail && typeof detail === "object" && typeof detail.message === "string") {
       const checks = (Array.isArray(detail.checks) ? detail.checks as unknown[] : []).flatMap((entry): string[] => {
         if (!entry || typeof entry !== "object") return [];
@@ -43,9 +70,14 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
         return typeof item.name === "string" && typeof item.detail === "string"
           ? [`${item.name}: ${item.detail}`] : [];
       });
-      throw new Error([detail.message, ...checks].join("\n"));
+      throw new ApiError([detail.message, ...checks].join("\n"), response.status);
     }
-    throw new Error("Check the input and try again.");
+    const message = response.status === 503
+      ? "The workspace service is temporarily unavailable. Try again shortly."
+      : response.status >= 500
+        ? "Bergscope could not complete that request. Try again shortly."
+        : "Check the input and try again.";
+    throw new ApiError(message, response.status);
   }
   return body as T;
 }

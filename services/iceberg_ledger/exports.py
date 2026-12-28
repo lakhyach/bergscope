@@ -232,6 +232,21 @@ def capture_context(payload):
     fields = [("Evidence schema", payload.get("schema")), ("Engine version", payload.get("engine")),
               ("Input bundle SHA-256", payload.get("inputSha256")),
               ("Selection", payload.get("selection")), ("Analysis settings", payload.get("options"))]
+    lifecycle = payload.get("lifecycleContext")
+    if isinstance(lifecycle, dict):
+        fields.extend([
+            ("Lifecycle context schema", lifecycle.get("schema")),
+            ("Lifecycle provider", lifecycle.get("provider")),
+            ("Lifecycle observed at", lifecycle.get("observedAt")),
+            ("Inventory captured at", lifecycle.get("inventoryCapturedAt")),
+            ("Inventory coverage", lifecycle.get("inventoryCoverage")),
+            ("Versioning status", lifecycle.get("versioning")),
+            ("Object Lock status", lifecycle.get("objectLock")),
+            ("Lifecycle configuration", lifecycle.get("lifecycle")),
+            ("Lifecycle interpretation limits", lifecycle.get("limitations")),
+        ])
+    elif str(payload.get("source", "")).startswith("Offline"):
+        fields.append(("Provider lifecycle context", "Not recorded; offline bundles do not include bucket configuration."))
     return [(label, "Not recorded" if value is None else
              json.dumps(value, sort_keys=True, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value))
             for label, value in fields]

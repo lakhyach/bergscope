@@ -6,6 +6,7 @@ import { HomeBrandLink } from "@/components/home-brand-link";
 import { AnalyticsConsent } from "@/components/analytics-consent";
 import { SandboxNavAction } from "@/components/sandbox-nav-action";
 import { SiteSearch } from "@/components/site-search";
+import { ServiceStatusNotice } from "@/components/service-status-notice";
 import "./globals.css";
 
 const origin = process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXT_PUBLIC_SITE_URL ?? "https://bergscope.com";
@@ -45,6 +46,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           </div>
         </div>
       </header>
+      <ServiceStatusNotice />
       <main id="main">{children}</main>
       <footer className="site-footer">
         <div className="shell footer-main">
