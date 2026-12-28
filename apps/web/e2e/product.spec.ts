@@ -106,6 +106,48 @@ test("workspace settings opens and exposes notification preferences", async ({ p
   await expect(page.getByRole("checkbox", { name: "Email alerts for my account" })).toBeVisible();
 });
 
+test("workspace overview keeps synthetic practice out of customer evidence metrics", async ({ page }) => {
+  const practice = {
+    id: "practice-run", kind: "offline", status: "completed", source: "Synthetic sandbox",
+    created_at: "2026-12-28T12:00:00Z", changed_at: "2026-12-28T12:00:01Z",
+    summary: { observedBytes: 480_000_000_000, wastedBytes: 96_000_000_000, monthlyUsd: "2.06",
+      findings: 3, versions: 12, tables: 1, coverageIssues: 0, snapshots: 1, unpricedBytes: 0,
+      storageMix: { data: 400_000_000_000 }, referenceCounts: { metadata: 1, manifests: 2, data: 3 } },
+  };
+  await page.route("**/api/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/auth/me")) {
+      await route.fulfill({ json: { email: "practice@example.test", workspaces: [
+        { id: "workspace", name: "Practice workspace", role: "owner" },
+      ] } });
+    } else if (path.endsWith("/dashboard/summary")) {
+      await route.fulfill({ json: { runs: { retained: 0, completed: 0, failed: 0,
+        practice_retained: 1, practice_completed: 1 }, latestCustomerRun: null,
+        incidents: { active: 0, unacknowledged: 0 }, alertActivity: [] } });
+    } else if (path.endsWith("/scans/activity")) {
+      await route.fulfill({ json: [] });
+    } else if (path.endsWith("/scans")) {
+      await route.fulfill({ json: [practice] });
+    } else if (path.endsWith("/billing")) {
+      await route.fulfill({ json: { account: { plan: "design_partner" }, runLimit: 3, usedRuns: 1 } });
+    } else if (/\/(monitors|alerts|alert-incidents|members|invitations)$/.test(path)) {
+      await route.fulfill({ json: [] });
+    } else if (path.endsWith("/notification-preferences")) {
+      await route.fulfill({ json: { email_alerts: false, email_configured: true } });
+    } else {
+      await route.fulfill({ status: 404, json: { detail: "Not available in test" } });
+    }
+  });
+
+  await page.goto("/workspace#page=overview");
+  await expect(page.getByText("Latest run · practice")).toBeVisible();
+  await expect(page.getByText("1 synthetic practice run excluded from customer evidence totals.")).toBeVisible();
+  await expect(page.locator(".ice-totals strong")).toHaveText(["—", "—"]);
+  await expect(page.getByText("480 GB", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("96 GB", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("$2.06", { exact: true })).toHaveCount(0);
+});
+
 test("AWS monitor scope builds a safe customer-run CLI handoff", async ({ page }) => {
   await page.route("**/api/**", async route => {
     const path = new URL(route.request().url()).pathname;
