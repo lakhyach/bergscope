@@ -53,7 +53,15 @@ queue.conf.update(
 
 def coverage_complete(payload):
     """A finished analysis can still have incomplete observation coverage."""
-    return not payload["coverageIssues"] and not payload["options"].get("lifecycle_pending", False)
+    lifecycle = payload.get("lifecycleContext")
+    lifecycle_complete = lifecycle is None or (
+        isinstance(lifecycle, dict)
+        and lifecycle.get("lifecycle", {}).get("status") != "unavailable"
+        and lifecycle.get("inventoryCoverage") == "complete"
+        and lifecycle.get("observationsStable") is True
+    )
+    return (not payload["coverageIssues"] and not payload["options"].get("lifecycle_pending", False)
+            and lifecycle_complete)
 
 
 @queue.task(name="ledger.run", bind=True, max_retries=2)

@@ -14,6 +14,19 @@ def test_coverage_complete_is_distinct_from_finished_analysis(issues, pending, c
     assert worker.coverage_complete({"coverageIssues": issues, "options": {"lifecycle_pending": pending}}) is complete
 
 
+def test_unavailable_or_unstable_live_lifecycle_context_does_not_clear_monitor_incidents():
+    payload = {"coverageIssues": [], "options": {"lifecycle_pending": False}, "lifecycleContext": {
+        "inventoryCoverage": "complete", "observationsStable": True,
+        "lifecycle": {"status": "present"},
+    }}
+    assert worker.coverage_complete(payload)
+    payload["lifecycleContext"]["lifecycle"]["status"] = "unavailable"
+    assert not worker.coverage_complete(payload)
+    payload["lifecycleContext"]["lifecycle"]["status"] = "present"
+    payload["lifecycleContext"]["observationsStable"] = False
+    assert not worker.coverage_complete(payload)
+
+
 def test_recover_reports_scope_block_without_charging_or_dispatch(monkeypatch):
     workspace, monitor = uuid4(), uuid4()
     statements, incidents = [], []

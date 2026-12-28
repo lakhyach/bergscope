@@ -69,8 +69,12 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
   }
   const verdictClass = payload.verdict === "Verified Purged" ? "success" :
     payload.verdict === "Retained / Leaked" ? "attention" : "muted";
-  const limitedCoverage = !!payload.coverageIssues.length || !!payload.options?.lifecycle_pending;
   const lifecycleContext = payload.lifecycleContext;
+  const lifecycleContextIncomplete = !!lifecycleContext &&
+    (lifecycleContext.lifecycle.status === "unavailable" ||
+      lifecycleContext.inventoryCoverage !== "complete" || !lifecycleContext.observationsStable);
+  const limitedCoverage = !!payload.coverageIssues.length || !!payload.options?.lifecycle_pending ||
+    lifecycleContextIncomplete;
   return <div className="report-view">
     <div className="metric-row">
       <Metric label="Recoverable storage" value={number.format(Number(payload.summary.wastedGb)) + " GB"} note={number.format(payload.summary.wastedBytes) + " eligible bytes"}/>
