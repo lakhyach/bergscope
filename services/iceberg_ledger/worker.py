@@ -1,6 +1,7 @@
 import hashlib
 import logging
 import os
+import traceback
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -31,6 +32,8 @@ from .engine import analyze
 from .live import CaptureConfig, captured
 from .model import AnalysisOptions
 from .signing import key_from_env, sign
+
+logger = logging.getLogger(__name__)
 
 log = logging.getLogger(__name__)
 _instance = hashlib.sha256(os.environ.get("APP_ORIGIN", "").encode()).hexdigest()[:16]
@@ -147,6 +150,8 @@ def run_scan(self, workspace, run_id):
         NoCredentialsError, PartialCredentialsError, ValueError, KeyError,
         OSError, RuntimeError, TypeError, EOFError,
     ) as error:
+        logger.error("Scan worker failed run_id=%s error_type=%s traceback=%s", run_id,
+                     type(error).__name__, "".join(traceback.format_tb(error.__traceback__)))
         category = (str(error) if isinstance(error, GlueScopeCoverageError) or
                     isinstance(error, ValueError) and "Iceberg tables" in str(error)
                     else type(error).__name__)
@@ -162,6 +167,8 @@ def run_scan(self, workspace, run_id):
         elif not schedule_retry(workspace, run_id, attempt, job["retry_count"]):
             fail_run(workspace, run_id, attempt, "CloudServiceUnavailable")
     except Exception as error:  # noqa: BLE001 - persist bounded retries for unexpected worker failures
+        logger.error("Scan worker failed run_id=%s error_type=%s traceback=%s", run_id,
+                     type(error).__name__, "".join(traceback.format_tb(error.__traceback__)))
         if not schedule_retry(workspace, run_id, attempt, job["retry_count"]):
             fail_run(workspace, run_id, attempt, type(error).__name__)
 
