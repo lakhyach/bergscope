@@ -1,5 +1,13 @@
 # Bergscope live product audit
 
+## Current follow-up — 28 December 2026
+
+- **Customer-path availability is blocked by the database provider.** Public `/api/health` returns HTTP 503 (`degraded`); the production API container is running but unhealthy. Fresh API logs show Neon rejecting connections because the account/project quota has been exceeded. Public `/pricing` and `/workspace` HTML return 200 and `/api/auth/providers` reports GitHub enabled, but these do not establish successful sign-in, customer-data access, checkout, webhook processing, or paid entitlement. No database plan, account billing, credentials, or production data were changed.
+- **Discovery is mixed by search engine.** A fresh Google exact-brand search for `"Bergscope" Apache Iceberg` shows the official domain first with multiple official pages below. Google Search Console's three-month Generative AI report shows 6 impressions and 0 clicks. Bing's first page for the same query shows LinkedIn and SaaSHub, not bergscope.com. All 28 sitemap URLs returned HTTP 200.
+- **Bing URL notification is failing, not completed.** The public root IndexNow key file returns the same text as the local notification script's key. A 28-URL notification to IndexNow and a single-root notification to Bing both return HTTP 403, including when `keyLocation` is explicit. The response asks to verify the site using the key. The available Bing Webmaster tab is signed out, so authenticated property verification and URL-submission status remain unknown.
+- **Current implementation evidence:** backend tests for monitor history, monitor status, review cases, and signed review-packet verification passed (**28 passed**). Source code includes comparable monitor snapshots, suppressed comparisons for changed scope/settings/coverage, bounded signed drift exports, assigned review cases, and fingerprint-linked signed packets. These features are 2.0 functionality in code, not unfinished 3.0 promises. This targeted test result does not prove the live database-backed customer path while production health is degraded.
+- **Local, not released:** the current working tree includes a retryable workspace-service-unavailable state instead of treating every `auth/me` failure as sign-out, plus a shared public notice when `/api/health` returns an error. Lint, type-check, production build, and targeted Playwright coverage passed for the notice’s degraded and recovered states. Homepage/report copy changes are also described in the customer-readiness audit. These edits are not live. The production deploy health gate must stay closed until Neon accepts connections and `/api/health` returns ready.
+
 **Reviewed:** 15 December 2026 (post-rollout)
 **Target:** `https://bergscope.com`
 **Scope:** Public customer journey, discovery pages, synthetic analysis, pricing and plan implementation, live health, and publicly observable integration readiness. The approved Bergscope image rollout is recorded below. No account, subscription, message, or customer data was created.
@@ -146,19 +154,20 @@ The live app is deployed. The application-level Dodo lifecycle and signature che
 
 ### P1 — Make recurring operations dependable
 
+- Monitor snapshots, comparable drift history, latest-success/latest-failure/next-run status, and signed bounded drift exports are implemented in the current code. Keep them behind worker/scheduler health and verify operation using a customer-safe pilot; container health or a successful synthetic integration is not enough.
 - Monitor-alert email is deployed: each member opts in individually, pending sends are cancelled when they opt out, delivery history is visible to workspace admins, transient failures retry with bounded backoff, and Resend requests use an idempotency key. Customer-owned webhooks, configurable routing, and an owner-approved provider delivery check remain future work.
-- Give monitors a clear last-success, last-failure, next-run, and queue-delay state. The public `/api/health` response does not demonstrate that workers or scheduled scans are processing work.
-- Add guided preflight-generated least-privilege policy validation and actionable remediation. The current local preflight checks a bounded subset of S3/Glue calls; it does not yet prove that a complete scan can read every required metadata object or version. Preserve the product's core guarantee: missing inventory must stay inconclusive, never be presented as proof of absence.
-- Verify the deployed API-key rotation, scope enforcement, and usage counts against a dedicated test workspace before marketing keys as general integration credentials.
+- Add guided preflight-generated least-privilege policy validation and actionable remediation. Current preflight checks a bounded subset of S3/Glue calls; it does not prove a complete scan can read every required metadata object or version. Missing inventory must remain inconclusive, never appear as proof of absence.
+- Verify API-key rotation, scope enforcement, and usage counts in a dedicated test workspace before marketing keys as general integration credentials.
 
-### P2 — Build the valuable 3.0 capabilities around real workflows
+### P2 — Extend 2.0 workflows into a customer-validated 3.0
 
-1. **Cross-run drift history:** persist normalized, comparable snapshots; show what changed in references, object versions, retention state, cost estimates, and evidence coverage. Provide a time series and stable diff export. Do not infer change when a source was unavailable.
-2. **Governed review:** the first local slice now provides explicit reviewer assignment, approve/reject/request-more-evidence states, report-fingerprint-linked event history, and a downloadable signed-report review packet. Remaining work: stronger retention/tamper-evidence controls for regulated use, include an optional customer-approved source bundle, and validate with a pilot. Keep remediation as a separate customer-controlled action.
-3. **Enterprise evidence exports:** produce a portable evidence packet with source scope, capture time, coverage gaps, report signature/key identity, reviewer decisions, and verification instructions. Keep customer data private and make retention/deletion behavior configurable.
-4. **Lifecycle context and broader storage/catalog support:** surface pending lifecycle transitions and add connectors only after conformance tests prove version-listing semantics for each provider. The current supported boundary is Iceberg with S3/Glue and documented S3-compatible/CLI workflows; do not imply Azure, GCS, Hive, or other catalog support.
+1. **Lifecycle context:** read and explain the applicable object-store lifecycle rules alongside observed object versions, with permission and rule-coverage gaps called out. Do not predict deletion as fact or treat a configured rule as proof it ran.
+2. **Stronger evidence retention:** make report and review-history retention configurable, provide explicit export/expiry controls, and document which fingerprints remain public after workspace deletion. Regulated-use claims require external review and customer validation.
+3. **Portable review packet extensions:** the current signed report and review packet already include scope, signature identity, and fingerprint-linked reviewer history. Any future extension should add only customer-approved source evidence and make data minimization, redaction, and retention behavior clear.
+4. **Broader storage/catalog support:** add providers only after conformance tests cover version listing, delete markers, pagination, lifecycle semantics, permissions, and incomplete-inventory behavior. The current supported boundary remains Iceberg with S3/Glue and documented S3-compatible/CLI workflows; do not imply Azure, GCS, Hive, or other catalog support.
+5. **Cross-scope analysis:** consider fleet-level views only after customers can compare scopes without exposing another workspace’s names, object paths, or reports. Preserve tenant isolation and report scope in every aggregate.
 
-These belong in v3 only after the v1 paid activation, first-scan onboarding, monitors, alerts, and support path are proven with real design partners. The roadmap cards are themes, not delivered features or committed dates.
+These are candidate directions, not shipped capabilities, committed release contents, or dates. Prioritize them only after database availability, first-customer onboarding, a successful scoped report, monitoring continuity, provider delivery, and a paid activation path are verified with design partners.
 
 ## Commercial and onboarding risks
 

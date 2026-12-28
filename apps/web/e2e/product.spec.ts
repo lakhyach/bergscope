@@ -574,6 +574,44 @@ test("public hero links offer signup without a session", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Create a workspace" })).toHaveAttribute("href", "/workspace/signup");
 });
 
+test("workspace service failure shows a retry state instead of sign-in", async ({ page }) => {
+  let sessionChecks = 0;
+  await page.route("**/api/auth/me", route => {
+    sessionChecks += 1;
+    return sessionChecks === 1
+      ? route.fulfill({ status: 503, json: { status: "degraded" } })
+      : route.fulfill({ status: 401, json: { detail: "Authentication required." } });
+  });
+  await page.route("**/api/auth/providers", route => route.fulfill({ json: { github: false } }));
+
+  await page.goto("/workspace");
+  await expect(page.getByRole("heading", { name: "Workspace temporarily unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Retry connection" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  expect(sessionChecks).toBe(2);
+});
+
+test("public pages explain when workspace actions are unavailable", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let degraded = true;
+  await page.route("**/api/health", route => route.fulfill({
+    status: degraded ? 503 : 200,
+    json: degraded ? { status: "degraded" } : { status: "ready" },
+  }));
+
+  await page.goto("/");
+  const notice = page.getByRole("status").filter({ hasText: "Workspace actions are temporarily unavailable." });
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText("Public docs and sample reports remain available.");
+  const noticeFits = await notice.evaluate(element => element.getBoundingClientRect().right <= window.innerWidth);
+  expect(noticeFits).toBe(true);
+
+  degraded = false;
+  await page.reload();
+  await expect(page.getByText("Workspace actions are temporarily unavailable.")).toHaveCount(0);
+});
+
 test("versioning and clean cases run and the mobile calculator works", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");

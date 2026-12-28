@@ -43,7 +43,7 @@ export default function Home({ productPage = false }: { productPage?: boolean })
     <section id="product" className="hero shell">
       <div className="hero-copy">
         <div className="eyebrow"><span className="status-dot"/> {productPage ? "BERGSCOPE INSPECTOR 2.0" : "ICEBERG STORAGE ACCOUNTABILITY"}</div>
-        <h1>{productPage ? <>The evidence layer for Iceberg storage you run in production today.</> : <>Find hidden storage.<br/> <em>Prove what was deleted.</em></>}</h1>
+        <h1>{productPage ? <>The evidence layer for Iceberg storage you run in production today.</> : <>Find hidden storage. Prove what was deleted.</>}</h1>
         <p>{productPage ? "Reconcile Iceberg’s declared file references with observable object versions. Find reviewable recovery candidates and produce scope-bounded evidence without changing your tables or deleting storage." : "Trace orphan files and hidden S3 versions back to Iceberg metadata. Estimate potentially recoverable storage spend and give reviewers signed, replayable evidence."}</p>
         <div className="hero-actions">
           <WorkspaceEntryLink/>
@@ -125,6 +125,8 @@ export default function Home({ productPage = false }: { productPage?: boolean })
       <div className="shell">
         <div className="section-head section-head-single"><div><p className="eyebrow">WHAT YOU GET WITH BERGSCOPE</p><h2>Evidence your platform and audit teams can both use.</h2></div></div>
         <p className="section-note">One bounded observation, presented as an engineering finding and a reviewable workpaper.</p>
+        <h3 className="product-definition-title">What is Bergscope?</h3>
+        <p className="product-definition">Bergscope is read-only storage-accountability software for teams operating Apache Iceberg on object storage. It follows file references in table metadata, snapshots, and manifests, then compares them with the objects and versions visible within the scan’s permissions and capture window. This helps platform, FinOps, security, and audit teams investigate candidate orphan files, retained noncurrent S3 versions, and deletion checks that need follow-up. Teams can submit a metadata bundle produced locally or configure a scoped online inventory. Bergscope exports signed, replayable workpapers so reviewers can inspect findings and their limits. For versioned Amazon S3 scopes, a review can include current and noncurrent object versions and delete markers, subject to granted permissions. It does not read table rows, delete or restore customer objects, or guarantee that a candidate is safe to remove; storage owners verify any proposed action against their own policies and complete inventory.</p>
         <div className="included-grid">
           <article><span className="feature-icon"><Boxes/></span><div><h3>File-level lineage</h3><p>Trace candidate data and delete files through metadata and retained snapshots.</p></div></article>
           <article><span className="feature-icon"><ScanSearch/></span><div><h3>Storage recovery estimates</h3><p>Separate eligible bytes from reachable, unpriced, or inconclusive objects.</p></div></article>
