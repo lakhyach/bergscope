@@ -114,6 +114,10 @@ test("workspace overview keeps synthetic practice out of customer evidence metri
       findings: 3, versions: 12, tables: 1, coverageIssues: 0, snapshots: 1, unpricedBytes: 0,
       storageMix: { data: 400_000_000_000 }, referenceCounts: { metadata: 1, manifests: 2, data: 3 } },
   };
+  const failedPractice = {
+    id: "practice-failed-run", kind: "offline", status: "failed", source: "Synthetic sandbox",
+    created_at: "2026-12-28T12:01:00Z", changed_at: "2026-12-28T12:01:01Z",
+  };
   await page.route("**/api/**", async route => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith("/auth/me")) {
@@ -122,12 +126,12 @@ test("workspace overview keeps synthetic practice out of customer evidence metri
       ] } });
     } else if (path.endsWith("/dashboard/summary")) {
       await route.fulfill({ json: { runs: { retained: 0, completed: 0, failed: 0,
-        practice_retained: 1, practice_completed: 1 }, latestCustomerRun: null,
+        practice_retained: 2, practice_completed: 1, practice_failed: 1 }, latestCustomerRun: null,
         incidents: { active: 0, unacknowledged: 0 }, alertActivity: [] } });
     } else if (path.endsWith("/scans/activity")) {
       await route.fulfill({ json: [] });
     } else if (path.endsWith("/scans")) {
-      await route.fulfill({ json: [practice] });
+      await route.fulfill({ json: [failedPractice, practice] });
     } else if (path.endsWith("/billing")) {
       await route.fulfill({ json: { account: { plan: "design_partner" }, runLimit: 3, usedRuns: 1 } });
     } else if (/\/(monitors|alerts|alert-incidents|members|invitations)$/.test(path)) {
@@ -141,7 +145,9 @@ test("workspace overview keeps synthetic practice out of customer evidence metri
 
   await page.goto("/workspace#page=overview");
   await expect(page.getByText("Latest run · practice")).toBeVisible();
-  await expect(page.getByText("1 synthetic practice run excluded from customer evidence totals.")).toBeVisible();
+  await expect(page.getByText("2 synthetic practice runs excluded from customer evidence totals.")).toBeVisible();
+  const failedMetric = page.locator(".ice-bottom span").filter({ hasText: "Failed runs" });
+  await expect(failedMetric).toContainText("0");
   await expect(page.locator(".ice-totals strong")).toHaveText(["—", "—"]);
   await expect(page.getByText("480 GB", { exact: true })).toHaveCount(0);
   await expect(page.getByText("96 GB", { exact: true })).toHaveCount(0);
