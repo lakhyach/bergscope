@@ -16,6 +16,7 @@ def test_coverage_complete_is_distinct_from_finished_analysis(issues, pending, c
 
 def test_unavailable_or_unstable_live_lifecycle_context_does_not_clear_monitor_incidents():
     payload = {"coverageIssues": [], "options": {"lifecycle_pending": False}, "lifecycleContext": {
+        "schema": "bergscope/lifecycle-context-v1",
         "inventoryCoverage": "complete", "observationsStable": True,
         "lifecycle": {"status": "present"},
     }}
@@ -24,6 +25,14 @@ def test_unavailable_or_unstable_live_lifecycle_context_does_not_clear_monitor_i
     assert not worker.coverage_complete(payload)
     payload["lifecycleContext"]["lifecycle"]["status"] = "present"
     payload["lifecycleContext"]["observationsStable"] = False
+    assert not worker.coverage_complete(payload)
+
+
+def test_malformed_live_lifecycle_context_is_not_complete():
+    payload = {"coverageIssues": [], "options": {}, "lifecycleContext": {
+        "schema": "bergscope/lifecycle-context-v1", "inventoryCoverage": "complete",
+        "observationsStable": True, "lifecycle": None,
+    }}
     assert not worker.coverage_complete(payload)
 
 

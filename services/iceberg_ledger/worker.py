@@ -53,15 +53,41 @@ queue.conf.update(
 
 def coverage_complete(payload):
     """A finished analysis can still have incomplete observation coverage."""
+    if not isinstance(payload, dict) or payload.get("coverageIssues"):
+        return False
+    options = payload.get("options", {})
+    if not isinstance(options, dict) or options.get("lifecycle_pending", False):
+        return False
     lifecycle = payload.get("lifecycleContext")
-    lifecycle_complete = lifecycle is None or (
-        isinstance(lifecycle, dict)
-        and lifecycle.get("lifecycle", {}).get("status") != "unavailable"
+    if lifecycle is None:
+        return True
+    if not isinstance(lifecycle, dict) or lifecycle.get("schema") != "bergscope/lifecycle-context-v1":
+        return False
+    return (
+        isinstance(lifecycle.get("lifecycle"), dict)
+        and lifecycle["lifecycle"].get("status") in {"present", "present_empty", "absent"}
         and lifecycle.get("inventoryCoverage") == "complete"
         and lifecycle.get("observationsStable") is True
     )
-    return (not payload["coverageIssues"] and not payload["options"].get("lifecycle_pending", False)
-            and lifecycle_complete)
+
+
+def lifecycle_coverage_issue(payload):
+    """Return a safe operator-facing reason when live lifecycle context is incomplete."""
+    lifecycle = payload.get("lifecycleContext")
+    if lifecycle is None or coverage_complete({
+        "coverageIssues": [], "options": {}, "lifecycleContext": lifecycle,
+    }):
+        return None
+    if isinstance(lifecycle, dict):
+        lifecycle_summary = lifecycle.get("lifecycle")
+        lifecycle_status = lifecycle_summary.get("status") if isinstance(lifecycle_summary, dict) else None
+        if lifecycle_status == "unavailable":
+            return "Lifecycle configuration could not be read"
+        if lifecycle.get("inventoryCoverage") != "complete":
+            return "Inventory coverage was incomplete"
+        if lifecycle.get("observationsStable") is not True:
+            return "Inventory changed during capture"
+    return "Lifecycle evidence context was incomplete"
 
 
 @queue.task(name="ledger.run", bind=True, max_retries=2)
@@ -226,6 +252,9 @@ def record_monitor(tx, workspace, run_id, monitor_id, payload):
     coverage_issues = list(payload["coverageIssues"])
     if payload.get("options", {}).get("lifecycle_pending", False) and "Lifecycle processing is pending" not in coverage_issues:
         coverage_issues.append("Lifecycle processing is pending")
+    lifecycle_issue = lifecycle_coverage_issue(payload)
+    if lifecycle_issue and lifecycle_issue not in coverage_issues:
+        coverage_issues.append(lifecycle_issue)
     if coverage_issues:
         alerts.append(("coverage", {"issues": coverage_issues}))
     else:
@@ -253,7 +282,7 @@ def record_monitor(tx, workspace, run_id, monitor_id, payload):
         record_incident(tx, workspace, monitor_id, run_id, kind)
     # A successful observation that no longer sees a condition closes its open
     # incident. Failed/partial captures never resolve prior evidence.
-    if not payload["coverageIssues"] and not payload.get("options", {}).get("lifecycle_pending", False):
+    if coverage_complete(payload):
         # A threshold may suppress a still-observed condition. Do not mark its
         # existing incident resolved until a complete scan observes zero bytes.
         resolution_exclusions = alert_kinds | ({"storage_leak"} if candidate_bytes else set())
