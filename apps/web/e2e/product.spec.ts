@@ -643,10 +643,12 @@ test("workspace service failure shows a retry state instead of sign-in", async (
 test("public pages explain when workspace actions are unavailable", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   let degraded = true;
+  let healthChecks = 0;
   await page.route("**/api/health", route => route.fulfill({
+    headers: { "cache-control": "no-store" },
     status: degraded ? 503 : 200,
     json: degraded ? { status: "degraded" } : { status: "ready" },
-  }));
+  }).then(() => { healthChecks += 1; }));
 
   await page.goto("/");
   const notice = page.getByRole("status").filter({ hasText: "Workspace actions are temporarily unavailable." });
@@ -655,9 +657,17 @@ test("public pages explain when workspace actions are unavailable", async ({ pag
   const noticeFits = await notice.evaluate(element => element.getBoundingClientRect().right <= window.innerWidth);
   expect(noticeFits).toBe(true);
 
+  await page.waitForTimeout(100);
+  const checksBeforeRecovery = healthChecks;
   degraded = false;
-  await page.reload();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.getByText("Workspace actions are temporarily unavailable.")).toHaveCount(0);
+  expect(healthChecks).toBe(checksBeforeRecovery + 1);
+
+  const checksAfterRecovery = healthChecks;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.waitForTimeout(200);
+  expect(healthChecks).toBe(checksAfterRecovery + 1);
 });
 
 test("versioning and clean cases run and the mobile calculator works", async ({ page }) => {

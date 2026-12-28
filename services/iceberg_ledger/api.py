@@ -152,6 +152,12 @@ install(app)
 api = APIRouter(prefix="/api")
 
 
+@app.get("/live")
+def live():
+    """Report process liveness without waking external dependencies."""
+    return {"status": "alive"}
+
+
 @app.get("/health")
 def health():
     database_configured = bool(os.environ.get("DATABASE_URL"))

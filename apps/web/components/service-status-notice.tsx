@@ -8,20 +8,35 @@ export function ServiceStatusNotice() {
 
   useEffect(() => {
     let active = true;
+    let retryTimer: number | undefined;
     const check = async () => {
+      let failed = false;
       try {
         const response = await fetch("/api/health", { cache: "no-store" });
-        if (active) setUnavailable(!response.ok);
+        failed = !response.ok;
       } catch {
-        if (active) setUnavailable(false);
+        failed = true;
       }
+
+      if (!active) return;
+      setUnavailable(failed);
+      if (failed) retryTimer = window.setTimeout(() => void check(), 60_000);
     };
 
     void check();
-    const interval = window.setInterval(() => void check(), 60_000);
+    const checkWhenVisible = () => {
+      if (document.visibilityState === "visible") {
+        if (retryTimer !== undefined) window.clearTimeout(retryTimer);
+        void check();
+      }
+    };
+    window.addEventListener("focus", checkWhenVisible);
+    document.addEventListener("visibilitychange", checkWhenVisible);
     return () => {
       active = false;
-      window.clearInterval(interval);
+      window.removeEventListener("focus", checkWhenVisible);
+      document.removeEventListener("visibilitychange", checkWhenVisible);
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
     };
   }, []);
 
