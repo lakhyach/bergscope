@@ -271,6 +271,31 @@ def test_lifecycle_report_context_marks_unreadable_provider_settings_without_lea
     assert "private provider details" not in str(context)
 
 
+def test_lifecycle_report_context_handles_bucket_without_lifecycle_configuration():
+    from types import SimpleNamespace
+
+    now = datetime(2026, 12, 28, tzinfo=UTC)
+    config = CaptureConfig(scope={"bucket": "customer-lake", "prefix": "warehouse"})
+    bundle = SimpleNamespace(
+        inventory=SimpleNamespace(versions=[], coverage="complete", captured_at=now, versioning="Enabled"),
+        index=SimpleNamespace(observations_stable=True),
+    )
+
+    class S3:
+        def get_bucket_lifecycle_configuration(self, **_kwargs):
+            raise ClientError({"Error": {"Code": "NoSuchLifecycleConfiguration"}},
+                              "GetBucketLifecycleConfiguration")
+
+        def get_object_lock_configuration(self, **_kwargs):
+            raise ClientError({"Error": {"Code": "ObjectLockConfigurationNotFoundError"}},
+                              "GetObjectLockConfiguration")
+
+    context = live.lifecycle_report_context(S3(), config, bundle, observed_at=now)
+    assert context["lifecycle"]["status"] == "absent"
+    assert context["lifecycle"]["sample"]["scheduleListTruncated"] is False
+    assert context["lifecycle"]["sample"]["sampledObjects"] == 0
+
+
 def test_lifecycle_report_context_omits_sample_for_unstable_inventory():
     from types import SimpleNamespace
 

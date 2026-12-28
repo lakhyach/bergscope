@@ -265,6 +265,7 @@ def lifecycle_projection(rules, scope_prefix):
 def lifecycle_sample(projection, versions, now, delete_markers=()):
     """Estimate age overlap for a bounded listing. Never assert lifecycle eligibility."""
     schedules = projection.get("schedules", []) if projection else []
+    schedule_count = projection.get("scheduleCount") if projection else None
     current = [v for v in versions if v.get("IsLatest") is True and v.get("LastModified")]
     matches = set()
     by_action = {"current_expiration": set(), "transition": set()}
@@ -345,7 +346,7 @@ def lifecycle_sample(projection, versions, now, delete_markers=()):
     return {"currentVersionsSampled": len(current), "pastConfiguredAge": len(matches),
             "noncurrentVersionsEvaluated": evaluated, "noncurrentPastConfiguredAgeByAction": noncurrent,
             "pastConfiguredAgeByAction": {action: len(indices) for action, indices in by_action.items()},
-            "scheduleListTruncated": bool(projection and projection["scheduleCount"] > len(schedules)),
+            "scheduleListTruncated": bool(type(schedule_count) is int and schedule_count > len(schedules)),
             "limitations": "Bounded listing only. Age rules use the next UTC midnight as in AWS S3. "
                            "Other S3-compatible providers may differ. Noncurrent age uses an observed successor; "
                            "rules with retained-version counts and ambiguous timestamps are excluded. "
