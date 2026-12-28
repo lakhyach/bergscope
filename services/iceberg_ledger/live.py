@@ -7,7 +7,7 @@ import boto3
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError, PartialCredentialsError
 from pydantic import Field
 
-from .bundle import MAX_TABLES, Root, Selection
+from .bundle import MAX_TABLES, Root, Selection, read_bundle
 from .connectors import CLIENT_CONFIG, capture_bundle, glue_roots, s3_client
 from .model import AnalysisOptions, Model, Scope, location
 
@@ -28,7 +28,7 @@ class CaptureConfig(Model):
     options: AnalysisOptions = Field(default_factory=AnalysisOptions)
 
 
-def captured(workspace, config: CaptureConfig):
+def captured(workspace, config: CaptureConfig, include_lifecycle_context=False):
     if config.connection == "minio":
         endpoint = os.environ.get("CUSTOMER_MINIO_ENDPOINT")
         if not endpoint or config.catalog:
@@ -67,10 +67,113 @@ def captured(workspace, config: CaptureConfig):
         roots = [Root.from_location(uri, "manual", index) for index, uri in enumerate(config.metadata)]
     roots += [Root.from_location(uri, "baseline", index, baseline=True)
               for index, uri in enumerate(config.baseline)]
-    return capture_bundle(s3, config.scope, roots, targets=config.targets, ownership_complete=config.ownership_complete,
+    data = capture_bundle(s3, config.scope, roots, targets=config.targets, ownership_complete=config.ownership_complete,
                           root_check=check, selection=config.selection,
                           confirmed_empty=config.confirm_no_active_tables,
                           source="Live MinIO" if endpoint else "Live AWS")
+    if not include_lifecycle_context:
+        return data
+    bundle = read_bundle(data)
+    provider = "Operator-configured S3-compatible storage" if endpoint else "Amazon S3"
+    return data, lifecycle_report_context(s3, config, bundle, provider)
+
+
+def lifecycle_report_context(s3, config, bundle, provider="Amazon S3", observed_at=None):
+    """Return a bounded, sanitized provider snapshot for inclusion in a signed live report."""
+    observed_at = observed_at or datetime.now(UTC)
+    lifecycle_status = "unavailable"
+    rules = []
+    try:
+        response = s3.get_bucket_lifecycle_configuration(Bucket=config.scope.bucket)
+        rules = response.get("Rules", [])
+        lifecycle_status = "present" if rules else "present_empty"
+    except ClientError as error:
+        code = error.response.get("Error", {}).get("Code", "")
+        if code == "NoSuchLifecycleConfiguration":
+            lifecycle_status = "absent"
+        # Deliberately omit provider messages and rule contents from failures.
+    except (BotoCoreError, OSError):
+        pass
+
+    projection = lifecycle_projection(rules, config.scope.prefix) if lifecycle_status in {"present", "present_empty"} else {
+        "overlappingRules": None,
+        "possibleActions": {"current_expiration": None, "noncurrent_expiration": None,
+                            "transition": None, "noncurrent_transition": None, "multipart_cleanup": None},
+        "schedules": [], "scheduleCount": None,
+        "limitations": "Lifecycle configuration could not be read; verify provider rules and processing state separately.",
+    }
+
+    object_lock_status = "unavailable"
+    try:
+        lock = s3.get_object_lock_configuration(Bucket=config.scope.bucket).get("ObjectLockConfiguration", {})
+        object_lock_status = "enabled" if lock.get("ObjectLockEnabled") == "Enabled" else "not_enabled"
+    except ClientError as error:
+        if error.response.get("Error", {}).get("Code") == "ObjectLockConfigurationNotFoundError":
+            object_lock_status = "not_enabled"
+    except (BotoCoreError, OSError):
+        pass
+
+    # Preserve complete object-version groups in a deterministic bounded sample. The report never
+    # includes these object keys; only the sample counts are retained.
+    grouped = {}
+    for item in bundle.inventory.versions:
+        grouped.setdefault(item.key, []).append(item)
+    sampled = []
+    sampled_keys = 0
+    truncated = False
+    for key in sorted(grouped):
+        group = grouped[key]
+        if len(sampled) + len(group) > 5000:
+            truncated = True
+            continue
+        sampled_keys += 1
+        sampled.extend(group)
+    if len(bundle.inventory.versions) > len(sampled):
+        truncated = True
+    sample = None
+    if (bundle.inventory.coverage == "complete" and bundle.index.observations_stable
+            and lifecycle_status != "unavailable"):
+        versions = [{"Key": item.key, "IsLatest": item.latest, "LastModified": item.modified}
+                    for item in sampled if not item.marker]
+        markers = [{"Key": item.key, "IsLatest": item.latest, "LastModified": item.modified}
+                   for item in sampled if item.marker]
+        sample = lifecycle_sample(projection, versions, observed_at, markers)
+        sample.update({"sampledObjects": sampled_keys, "sampledVersions": len(sampled),
+                       "sampleLimitVersions": 5000, "sampleTruncated": truncated})
+
+    schedules = [{"action": entry["action"], "scope": entry["scope"], "schedule": entry["schedule"]}
+                 for entry in projection["schedules"]]
+    limitations = [projection["limitations"],
+                   "A schedule-age overlap is not object eligibility, a deletion, or completed provider processing.",
+                   "The lifecycle snapshot is observed after the inventory capture and is not an atomic provider snapshot.",
+                   "Object Lock status is bucket-level only; individual retention dates and legal holds were not evaluated."]
+    if bundle.inventory.coverage != "complete" or not bundle.index.observations_stable:
+        limitations.append("The inventory was incomplete or changed during capture; no age-overlap sample is reported.")
+    elif lifecycle_status == "unavailable":
+        limitations.append("No age-overlap sample is reported because the provider lifecycle configuration was unavailable.")
+    elif truncated:
+        limitations.append("The deterministic object-key sample is capped at 5,000 versions and may not represent the full prefix.")
+    return {
+        "schema": "bergscope/lifecycle-context-v1",
+        "provider": provider,
+        "observedAt": observed_at.isoformat(),
+        "inventoryCapturedAt": bundle.inventory.captured_at.isoformat(),
+        "inventoryCoverage": bundle.inventory.coverage,
+        "observationsStable": bundle.index.observations_stable,
+        "versioning": bundle.inventory.versioning,
+        "objectLock": object_lock_status,
+        "lifecycle": {
+            "status": lifecycle_status,
+            "enabledRules": sum(rule.get("Status") == "Enabled" for rule in rules)
+            if lifecycle_status in {"present", "present_empty"} else None,
+            "overlappingRules": projection["overlappingRules"],
+            "possibleActions": projection["possibleActions"],
+            "schedules": schedules,
+            "scheduleCount": projection["scheduleCount"],
+            "sample": sample,
+        },
+        "limitations": limitations,
+    }
 
 
 def trust_policy(workspace, principal):

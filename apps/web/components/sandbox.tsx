@@ -70,6 +70,7 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
   const verdictClass = payload.verdict === "Verified Purged" ? "success" :
     payload.verdict === "Retained / Leaked" ? "attention" : "muted";
   const limitedCoverage = !!payload.coverageIssues.length || !!payload.options?.lifecycle_pending;
+  const lifecycleContext = payload.lifecycleContext;
   return <div className="report-view">
     <div className="metric-row">
       <Metric label="Recoverable storage" value={number.format(Number(payload.summary.wastedGb)) + " GB"} note={number.format(payload.summary.wastedBytes) + " eligible bytes"}/>
@@ -103,6 +104,28 @@ export function ReportView({ report, exportBase }: { report: Report; exportBase:
       <p>Confirm the declared catalog owners, read permissions, and lifecycle state before relying on absence or recovery estimates. Capture again after resolving the gaps.</p>
       <a href="/docs#coverage">Read the evidence guidance <ArrowRight size={14}/></a>
     </section>}
+    {lifecycleContext ? <details className="inline-note" aria-label="Storage lifecycle context">
+      <summary>Storage lifecycle context · {lifecycleContext.lifecycle.status.replaceAll("_", " ")}</summary>
+      <p>{lifecycleContext.provider} settings observed {new Date(lifecycleContext.observedAt).toLocaleString()}.
+        {" "}Inventory captured {new Date(lifecycleContext.inventoryCapturedAt).toLocaleString()} and is
+        {" "}{lifecycleContext.inventoryCoverage}{lifecycleContext.observationsStable ? " and stable" : " and not confirmed stable"}.</p>
+      <p>Versioning: {lifecycleContext.versioning} · Object Lock: {lifecycleContext.objectLock} · Enabled lifecycle rules:
+        {" "}{lifecycleContext.lifecycle.enabledRules ?? "not available"} · Overlapping rules:
+        {" "}{lifecycleContext.lifecycle.overlappingRules ?? "not available"}</p>
+      {lifecycleContext.lifecycle.schedules.length > 0 && <ul>
+        {lifecycleContext.lifecycle.schedules.map((item, index) => <li key={item.action + "-" + index}>
+          {item.action.replaceAll("_", " ")} · {item.scope} · {JSON.stringify(item.schedule)}
+        </li>)}
+      </ul>}
+      {lifecycleContext.lifecycle.sample && <p>Age-threshold overlap in a deterministic sample of
+        {" "}{lifecycleContext.lifecycle.sample.sampledObjects} objects and {lifecycleContext.lifecycle.sample.sampledVersions} versions:
+        {" "}{lifecycleContext.lifecycle.sample.pastConfiguredAge} current versions overlap a sampled configured age threshold.
+        {lifecycleContext.lifecycle.sample.sampleTruncated && " The sample reached its size limit."}</p>}
+      <ul>{lifecycleContext.limitations.map((item, index) => <li key={index}>{item}</li>)}</ul>
+    </details> : payload.source.startsWith("Offline") && <p className="inline-note">
+      <strong>Storage lifecycle context not recorded.</strong> Offline bundles do not include bucket lifecycle,
+      versioning, or Object Lock configuration. Verify those settings separately before interpreting retention or cleanup.
+    </p>}
     {payload.summary.unpricedBytes > 0 && <p className="inline-note">{number.format(payload.summary.unpricedBytes)} eligible bytes are missing a storage-class rate.</p>}
     {!!minimumDurationClasses.length && <details className="inline-note">
       <summary>Minimum storage duration charges may apply</summary>

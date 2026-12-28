@@ -29,7 +29,7 @@ function RoadmapSection() {
       <div className="roadmap-grid">
         <article><span>01</span><div><h3>More catalog backends</h3><p>Validate additional catalog connectors while preserving a clear evidence boundary.</p></div><small>CONNECTIVITY</small></article>
         <article><span>02</span><div><h3>Broader storage coverage</h3><p>Extend version-aware inspection to more object stores after provider conformance testing.</p></div><small>OBSERVABILITY</small></article>
-        <article><span>03</span><div><h3>Lifecycle context</h3><p>Explain pending transitions and lifecycle rules without overstating what a point-in-time scan can prove.</p></div><small>RETENTION</small></article>
+        <article><span>03</span><div><h3>Lifecycle evidence replay</h3><p>Carry sanitized provider settings into signed live reports, then expand rule and processing coverage through provider conformance tests.</p></div><small>RETENTION</small></article>
         <article><span>04</span><div><h3>Cross-scope drift analysis</h3><p>Build on today’s comparable monitor history to compare larger, explicitly matched evidence scopes.</p></div><small>MONITORING</small></article>
         <article><span>05</span><div><h3>Expanded review controls</h3><p>Build on fingerprint-linked review cases with customer-defined retention and approval policies.</p></div><small>CONTROL PLANE</small></article>
         <article><span>06</span><div><h3>Evidence delivery integrations</h3><p>Explore organization-wide retention and auditor handoff through customer-approved systems.</p></div><small>ASSURANCE</small></article>

@@ -69,18 +69,22 @@ def run_scan(self, workspace, run_id):
     if not job:
         return
     try:
+        lifecycle_context = None
         if job["kind"] == "offline":
             data = bytes(job["bundle"])
             options = AnalysisOptions.model_validate(job["config"] or {})
         else:
             configuration = CaptureConfig.model_validate(job["config"])
             options = configuration.options
-            data = captured(workspace, configuration)
+            data, lifecycle_context = captured(workspace, configuration, True)
         bundle = read_bundle(data)
         with transaction(workspace) as tx:
             _, table_limit = limits(tx, workspace)
         check_table_limit(bundle, table_limit)
-        report = sign(analyze(bundle, options), key_from_env())
+        payload = analyze(bundle, options)
+        if lifecycle_context is not None:
+            payload["lifecycleContext"] = lifecycle_context
+        report = sign(payload, key_from_env())
         with transaction(workspace) as tx:
             updated = tx.execute(
                 """UPDATE runs SET status='completed', changed_at=now(), report=%s, bundle=%s

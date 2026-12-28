@@ -6,11 +6,31 @@ export type Finding = {
   eligibilityReasons?: string[];
 };
 export type Edge = { path: string; table: string; snapshot: string; kind: string; via: string; metadata: string };
+export type LifecycleContext = {
+  schema: string; provider: string; observedAt: string; inventoryCapturedAt: string;
+  inventoryCoverage: string; observationsStable: boolean; versioning: string; objectLock: string;
+  lifecycle: {
+    status: string; enabledRules: number | null; overlappingRules: number | null;
+    possibleActions: Record<string, number | null>;
+    schedules: { action: string; scope: string; schedule: Record<string, string | number | boolean> }[];
+    scheduleCount: number | null;
+    sample: {
+      sampledObjects: number; sampledVersions: number; sampleLimitVersions: number; sampleTruncated: boolean;
+      currentVersionsSampled: number; pastConfiguredAge: number;
+      pastConfiguredAgeByAction: Record<string, number>;
+      noncurrentVersionsEvaluated: number;
+      noncurrentPastConfiguredAgeByAction: Record<string, number>;
+      limitations: string;
+    } | null;
+  };
+  limitations: string[];
+};
 export type Report = {
   fingerprint: string; signature: string; publicKey: string; issuedAt: string;
   payload: {
     source: string; scope: Scope; selector: string; verdict: ProofStatus;
     options?: { lifecycle_pending?: boolean };
+    lifecycleContext?: LifecycleContext;
     coverageIssues: string[]; danglingReferences?: string[]; findings: Finding[];
     proof: { path: string; status: ProofStatus; reason: string }[];
     lineage: Edge[];

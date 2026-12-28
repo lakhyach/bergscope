@@ -161,6 +161,8 @@ Live capture requires read access to the scoped bucket and metadata, manifests, 
 
 Cost is an estimate based on visible object sizes and configured rates. The estimate is not a cloud bill and may exclude minimum-duration charges, archival overhead, request costs, taxes, and provider-specific billing rules. Referenced objects and candidates with incomplete evidence are not presented as confirmed savings.
 
+Live S3 reports can also carry a signed snapshot of bucket versioning, lifecycle configuration status and sanitized overlapping schedules, plus bucket-level Object Lock status. When capture coverage is complete and stable, a deterministic sample of up to 5,000 object versions can show overlap with simple prefix-only age thresholds. This sample does not establish lifecycle eligibility or completed provider processing. Conditional tag/size rules, per-version retention and legal holds are not evaluated; lifecycle settings are read after inventory capture and are not an atomic snapshot. Offline bundles do not contain provider configuration, so their reports identify that context as not recorded.
+
 Ed25519 signatures let a reviewer verify that a report matches its signing key and canonical payload. Signature verification does not establish that the input inventory was complete, that the source operator’s assertions were true, or that the report came from an independently trusted timestamp authority. An optional RFC 3161 token can be checked when supplied with a separately trusted certificate chain.
 
 ## Plans and usage limits
